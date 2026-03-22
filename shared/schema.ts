@@ -4,6 +4,7 @@ import { z } from "zod";
 export const insertUserSchema = z.object({
   username: z.string().min(1),
   displayName: z.string().min(1),
+  email: z.string().email().optional().nullable(),
   preferredLanguage: z.enum(["en", "ru"]).default("en"),
   preferredScript: z.enum(["latin", "cyrillic"]).default("latin"),
   password: z.string().optional(),
@@ -14,12 +15,13 @@ export type InsertUser = z.infer<typeof insertUserSchema>;
 
 export const registerUserSchema = insertUserSchema.extend({
   password: z.string().min(6, "Пароль должен содержать минимум 6 символов"),
+  email: z.string().email("Введите корректный email").optional().or(z.literal("")),
 });
 
 export type RegisterUser = z.infer<typeof registerUserSchema>;
 
 export const loginSchema = z.object({
-  username: z.string().min(1),
+  usernameOrEmail: z.string().min(1),
   password: z.string().min(1),
 });
 
@@ -29,6 +31,7 @@ export interface User {
   id: string;
   username: string;
   displayName: string;
+  email: string | null;
   preferredLanguage: string;
   preferredScript: string;
   role: string;
