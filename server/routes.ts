@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
 import { storage } from "./storage";
 import { randomBytes } from "crypto";
+import { sendPasswordResetEmail } from "./email";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
   insertSuggestionSchema, insertSuggestionVoteSchema,
@@ -83,6 +84,9 @@ function isLoginRateLimited(ip: string): boolean {
 
 const AUTO_APPROVE_THRESHOLD = 5;
 
+// In-memory password reset tokens (15-minute expiry, cleared on use)
+const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export async function registerRoutes(
   httpServer: Server,
@@ -98,6 +102,15 @@ export async function registerRoutes(
   app.post("/api/auth/register", async (req, res) => {
     try {
       const parsed = registerUserSchema.parse(req.body);
+      const email = parsed.email && parsed.email.trim() !== "" ? parsed.email.trim().toLowerCase() : null;
+
+      // Check email uniqueness if provided
+      if (email) {
+        const emailTaken = await storage.getUserByEmail(email);
+        if (emailTaken) {
+          return res.status(409).json({ error: "Этот email уже используется" });
+        }
+      }
 
       const existing = await storage.getUserByUsername(parsed.username.trim());
 
@@ -109,6 +122,7 @@ export async function registerRoutes(
         }
         const passwordHash = await bcrypt.hash(parsed.password, 10);
         await storage.setPasswordHash(existing.id, passwordHash);
+        if (email) await storage.setUserEmail(existing.id, email);
         req.session.userId = existing.id;
         req.session.role = existing.role;
         return res.json(safeUser(existing));
@@ -120,6 +134,7 @@ export async function registerRoutes(
         {
           username: parsed.username.trim(),
           displayName: parsed.displayName.trim(),
+          email,
           preferredLanguage: parsed.preferredLanguage || "ru",
           preferredScript: parsed.preferredScript || "latin",
         },
@@ -137,7 +152,7 @@ export async function registerRoutes(
     }
   });
 
-  // Auth - Login
+  // Auth - Login (accepts username or email)
   app.post("/api/auth/login", async (req, res) => {
     const ip = req.ip || req.socket.remoteAddress || "unknown";
     if (isLoginRateLimited(ip)) {
@@ -145,20 +160,31 @@ export async function registerRoutes(
     }
     try {
       const parsed = loginSchema.parse(req.body);
+      const identifier = parsed.usernameOrEmail.trim();
 
-      const user = await storage.getUserByUsername(parsed.username.trim());
+      // Try username first, then email
+      const isEmail = identifier.includes("@");
+      let user = isEmail
+        ? await storage.getUserByEmail(identifier.toLowerCase())
+        : await storage.getUserByUsername(identifier);
+
+      // Fallback: if looks like username but not found, also try as email
+      if (!user && !isEmail) {
+        user = await storage.getUserByEmail(identifier.toLowerCase());
+      }
+
       if (!user) {
-        return res.status(401).json({ error: "Неверное имя пользователя или пароль" });
+        return res.status(401).json({ error: "Неверные данные для входа" });
       }
 
       const storedHash = await storage.getPasswordHash(user.id);
       if (!storedHash) {
-        return res.status(401).json({ error: "Неверное имя пользователя или пароль" });
+        return res.status(401).json({ error: "Неверные данные для входа" });
       }
 
       const valid = await bcrypt.compare(parsed.password, storedHash);
       if (!valid) {
-        return res.status(401).json({ error: "Неверное имя пользователя или пароль" });
+        return res.status(401).json({ error: "Неверные данные для входа" });
       }
 
       req.session.userId = user.id;
@@ -166,7 +192,7 @@ export async function registerRoutes(
       return res.json(safeUser(user));
     } catch (e: any) {
       if (e.name === "ZodError") {
-        return res.status(400).json({ error: "Имя пользователя и пароль обязательны" });
+        return res.status(400).json({ error: "Введите имя пользователя / email и пароль" });
       }
       return res.status(500).json({ error: e.message });
     }
@@ -191,6 +217,92 @@ export async function registerRoutes(
       res.clearCookie("connect.sid");
       return res.json({ success: true });
     });
+  });
+
+  // Change password (authenticated user knows their current password)
+  app.post("/api/auth/change-password", requireAuth, async (req, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      if (!currentPassword || !newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: "Новый пароль должен содержать минимум 6 символов" });
+      }
+      const userId = req.session.userId!;
+      const storedHash = await storage.getPasswordHash(userId);
+      if (!storedHash) {
+        return res.status(400).json({ error: "Аккаунт не защищён паролем" });
+      }
+      const valid = await bcrypt.compare(currentPassword, storedHash);
+      if (!valid) {
+        return res.status(401).json({ error: "Неверный текущий пароль" });
+      }
+      const newHash = await bcrypt.hash(newPassword, 10);
+      await storage.setPasswordHash(userId, newHash);
+      return res.json({ success: true });
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Forgot password — sends reset token to user's email
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email || !email.includes("@")) {
+        return res.status(400).json({ error: "Введите корректный email" });
+      }
+      const user = await storage.getUserByEmail(email.trim().toLowerCase());
+
+      // Always return success to avoid user enumeration
+      if (!user) {
+        return res.json({ sent: true });
+      }
+
+      if (!user.email) {
+        return res.status(400).json({ error: "К этому аккаунту не привязан email" });
+      }
+
+      const token = randomBytes(4).toString("hex").toUpperCase();
+      const appUrl = process.env.APP_URL || `http://localhost:${process.env.PORT || 5000}`;
+      const emailSent = await sendPasswordResetEmail(user.email, token, appUrl);
+
+      if (!emailSent) {
+        // SMTP not configured
+        if (process.env.NODE_ENV === "production") {
+          // In production: refuse — no secure channel to deliver the token
+          return res.status(503).json({ error: "Сервис email не настроен. Обратитесь к администратору." });
+        }
+        // In development: allow for testing (token already logged to console by sendPasswordResetEmail)
+      }
+
+      // Only store the token after the email is confirmed sent (or in dev)
+      const expiresAt = Date.now() + 15 * 60 * 1000;
+      resetTokenMap.set(token, { userId: user.id, expiresAt });
+      setTimeout(() => resetTokenMap.delete(token), 15 * 60 * 1000);
+
+      return res.json({ sent: true });
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
+  // Reset password using the token from forgot-password
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, newPassword } = req.body;
+      if (!token || !newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: "Новый пароль должен содержать минимум 6 символов" });
+      }
+      const entry = resetTokenMap.get(token.toUpperCase());
+      if (!entry || Date.now() > entry.expiresAt) {
+        return res.status(400).json({ error: "Неверный или истёкший код сброса" });
+      }
+      const newHash = await bcrypt.hash(newPassword, 10);
+      await storage.setPasswordHash(entry.userId, newHash);
+      resetTokenMap.delete(token.toUpperCase());
+      return res.json({ success: true });
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
   });
 
   // ===== PUBLIC STATS ENDPOINT =====
@@ -247,6 +359,18 @@ export async function registerRoutes(
   });
 
   // ===== WORDS =====
+
+  // Check if a word already exists (by latin spelling)
+  app.get("/api/words/check-duplicate", async (req, res) => {
+    const latin = ((req.query.latin as string) || "").trim().toLowerCase();
+    if (!latin) return res.json({ exists: false, word: null });
+    const allWords = await storage.getAllVerifiedWords();
+    const unverified = await storage.getUnverifiedWords();
+    const match = [...allWords, ...unverified].find(
+      w => w.latinPamiri.toLowerCase() === latin
+    );
+    return res.json({ exists: !!match, word: match || null });
+  });
 
   app.get("/api/words", async (req, res) => {
     const category = req.query.category as string | undefined;

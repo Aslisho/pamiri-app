@@ -12,6 +12,7 @@ import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
+import ResetPasswordPage from "@/pages/reset-password";
 
 const LandingPage = lazy(() => import("@/pages/landing"));
 const HomePage = lazy(() => import("@/pages/home"));
@@ -56,6 +57,7 @@ function AppRouter() {
       <Switch>
         <Route path="/" component={lazyWrap(LandingPage)} />
         <Route path="/login" component={LoginPage} />
+        <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={lazyWrap(DictionaryPage)} />
         <Route><Redirect to="/" /></Route>
       </Switch>
