@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, Languages } from "lucide-react";
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -43,6 +45,34 @@ export default function ProfilePage() {
   const { user, setUser, logout } = useUser();
   const { t, lang } = useLanguage();
   const [, navigate] = useLocation();
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changePasswordError, setChangePasswordError] = useState<string | null>(null);
+  const [changePasswordDone, setChangePasswordDone] = useState(false);
+
+  const changePasswordMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/auth/change-password", {
+        currentPassword,
+        newPassword,
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Ошибка");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      setChangePasswordError(null);
+      setChangePasswordDone(true);
+      setCurrentPassword("");
+      setNewPassword("");
+    },
+    onError: (err: Error) => {
+      setChangePasswordError(err.message || "Что-то пошло не так");
+    },
+  });
 
   const { data: stats, isLoading } = useQuery({
     queryKey: ["/api/users", user?.id, "stats"],
@@ -137,58 +167,6 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Script Preference */}
-      <div>
-        <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-          <Languages size={14} className="text-primary" />
-          {t("profile.script")}
-        </h3>
-        <Card>
-          <CardContent className="pt-3 pb-3">
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant={user.preferredScript === "latin" ? "default" : "secondary"}
-                size="sm"
-                className="h-9 transition-all duration-200"
-                onClick={async () => {
-                  if (user.preferredScript === "latin") return;
-                  try {
-                    const res = await apiRequest("PUT", "/api/users/preferences", {
-                      preferredScript: "latin",
-                      preferredLanguage: user.preferredLanguage,
-                    });
-                    setUser(await res.json());
-                  } catch { /* ignore */ }
-                }}
-                data-testid="script-latin"
-              >
-                {t("profile.latin")}
-              </Button>
-              <Button
-                type="button"
-                variant={user.preferredScript === "cyrillic" ? "default" : "secondary"}
-                size="sm"
-                className="h-9 transition-all duration-200"
-                onClick={async () => {
-                  if (user.preferredScript === "cyrillic") return;
-                  try {
-                    const res = await apiRequest("PUT", "/api/users/preferences", {
-                      preferredScript: "cyrillic",
-                      preferredLanguage: user.preferredLanguage,
-                    });
-                    setUser(await res.json());
-                  } catch { /* ignore */ }
-                }}
-                data-testid="script-cyrillic"
-              >
-                {t("profile.cyrillic")}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Badges */}
       <div>
         <h3 className="text-sm font-semibold mb-2">{t("profile.badges")}</h3>
@@ -230,6 +208,58 @@ export default function ProfilePage() {
           </Card>
         </div>
       )}
+
+      {/* Change Password */}
+      <div>
+        <button
+          type="button"
+          className="flex items-center gap-1.5 text-sm font-semibold mb-2 text-muted-foreground hover:text-foreground transition-colors"
+          onClick={() => { setShowChangePassword(v => !v); setChangePasswordError(null); setChangePasswordDone(false); }}
+        >
+          <KeyRound size={14} className="text-primary" />
+          Сменить пароль
+        </button>
+        {showChangePassword && (
+          <Card>
+            <CardContent className="pt-4 pb-4 space-y-3">
+              {changePasswordDone ? (
+                <div className="flex items-center gap-2 text-green-600 text-sm py-2">
+                  <CheckCircle size={16} />
+                  <span>Пароль успешно изменён!</span>
+                </div>
+              ) : (
+                <>
+                  <Input
+                    type="password"
+                    placeholder="Текущий пароль"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="h-10"
+                  />
+                  <Input
+                    type="password"
+                    placeholder="Новый пароль (минимум 6 символов)"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="h-10"
+                  />
+                  {changePasswordError && (
+                    <p className="text-destructive text-xs">{changePasswordError}</p>
+                  )}
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={!currentPassword || newPassword.length < 6 || changePasswordMutation.isPending}
+                    onClick={() => changePasswordMutation.mutate()}
+                  >
+                    {changePasswordMutation.isPending ? "..." : "Сохранить новый пароль"}
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
 
       {/* Logout */}
       <Button

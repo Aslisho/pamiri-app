@@ -23,8 +23,10 @@ export interface IStorage {
   createUser(user: InsertUser, passwordHash?: string): Promise<User>;
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   getPasswordHash(userId: string): Promise<string | null>;
   setPasswordHash(userId: string, passwordHash: string): Promise<void>;
+  setUserEmail(userId: string, email: string): Promise<void>;
   updateUserXp(id: string, xp: number): Promise<User | undefined>;
   updateUserStreak(id: string): Promise<User | undefined>;
   updateUserPreferences(id: string, lang: string, script: string): Promise<User | undefined>;
@@ -227,6 +229,9 @@ export class PostgresStorage implements IStorage {
       END $$;
     `);
 
+    // Add email column if it doesn't exist
+    await this.pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT UNIQUE`);
+
     // Add tajik column if it doesn't exist (migration for existing DBs)
     await this.pool.query(`ALTER TABLE words ADD COLUMN IF NOT EXISTS tajik TEXT NOT NULL DEFAULT ''`);
 
@@ -341,6 +346,7 @@ export class PostgresStorage implements IStorage {
       id: row.id,
       username: row.username,
       displayName: row.display_name,
+      email: row.email ?? null,
       preferredLanguage: row.preferred_language,
       preferredScript: row.preferred_script,
       role: row.role,
@@ -458,10 +464,11 @@ export class PostgresStorage implements IStorage {
     const id = randomUUID();
     const now = new Date().toISOString();
     const role = insert.username === "kalkut2014" ? "moderator" : "user";
+    const email = insert.email || null;
     await this.pool.query(
-      `INSERT INTO users (id, username, display_name, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, 1, 0, 0, NULL, $7, $8)`,
-      [id, insert.username, insert.displayName, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null]
+      `INSERT INTO users (id, username, display_name, email, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 1, 0, 0, NULL, $8, $9)`,
+      [id, insert.username, insert.displayName, email, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null]
     );
     return (await this.getUser(id))!;
   }
@@ -476,6 +483,11 @@ export class PostgresStorage implements IStorage {
     return rows[0] ? this.rowToUser(rows[0]) : undefined;
   }
 
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const { rows } = await this.pool.query("SELECT * FROM users WHERE LOWER(email) = LOWER($1)", [email]);
+    return rows[0] ? this.rowToUser(rows[0]) : undefined;
+  }
+
   async getPasswordHash(userId: string): Promise<string | null> {
     const { rows } = await this.pool.query("SELECT password_hash FROM users WHERE id = $1", [userId]);
     return rows[0]?.password_hash || null;
@@ -483,6 +495,10 @@ export class PostgresStorage implements IStorage {
 
   async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
     await this.pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
+  }
+
+  async setUserEmail(userId: string, email: string): Promise<void> {
+    await this.pool.query("UPDATE users SET email = $1 WHERE id = $2", [email, userId]);
   }
 
   async updateUserXp(id: string, xp: number): Promise<User | undefined> {
@@ -983,6 +999,8 @@ if (process.env.DATABASE_URL) {
       try { this.db.exec("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''"); } catch (_e) { /* column already exists */ }
       // Migrate: add tajik column if missing (for existing databases)
       try { this.db.exec("ALTER TABLE words ADD COLUMN tajik TEXT NOT NULL DEFAULT ''"); } catch (_e) { /* column already exists */ }
+      // Migrate: add email column if missing
+      try { this.db.exec("ALTER TABLE users ADD COLUMN email TEXT UNIQUE"); } catch (_e) { /* column already exists */ }
       this.loadSeedData();
       this.updateSeedData();
     }
@@ -1066,7 +1084,7 @@ if (process.env.DATABASE_URL) {
         if (inserted > 0) console.log(`Inserted ${inserted} new seed words`);
       } catch (e) { console.error("Failed to update seed data:", e); }
     }
-    private rowToUser(row: any): User { return { id: row.id, username: row.username, displayName: row.display_name, preferredLanguage: row.preferred_language, preferredScript: row.preferred_script, role: row.role, totalXp: row.total_xp, level: row.level, currentStreak: row.current_streak, longestStreak: row.longest_streak, lastActiveDate: row.last_active_date, createdAt: row.created_at, password: row.password_hash ?? undefined }; }
+    private rowToUser(row: any): User { return { id: row.id, username: row.username, displayName: row.display_name, email: row.email ?? null, preferredLanguage: row.preferred_language, preferredScript: row.preferred_script, role: row.role, totalXp: row.total_xp, level: row.level, currentStreak: row.current_streak, longestStreak: row.longest_streak, lastActiveDate: row.last_active_date, createdAt: row.created_at, password: row.password_hash ?? undefined }; }
     private rowToWord(row: any): Word { return { id: row.id, latinPamiri: row.latin_pamiri, cyrillicPamiri: row.cyrillic_pamiri, english: row.english, russian: row.russian, tajik: row.tajik || "", category: row.category, source: row.source, addedByUserId: row.added_by_user_id, verified: !!row.verified, upvotesCount: row.upvotes_count, createdAt: row.created_at }; }
     private rowToProgress(row: any): UserProgress { return { id: row.id, userId: row.user_id, wordId: row.word_id, correctCount: row.correct_count, incorrectCount: row.incorrect_count, masteryLevel: row.mastery_level, lastReviewedAt: row.last_reviewed_at }; }
     private rowToVote(row: any): WordVote { return { id: row.id, wordId: row.word_id, userId: row.user_id, voteType: row.vote_type, createdAt: row.created_at }; }
@@ -1074,11 +1092,13 @@ if (process.env.DATABASE_URL) {
     private rowToBadge(row: any): Badge { return { id: row.id, userId: row.user_id, badgeType: row.badge_type, earnedAt: row.earned_at }; }
     private rowToNews(row: any): NewsItem { return { id: row.id, title: row.title, content: row.content, authorId: row.author_id, createdAt: row.created_at }; }
 
-    async createUser(insert: InsertUser, passwordHash?: string): Promise<User> { const id = randomUUID(); const now = new Date().toISOString(); const role = insert.username === "kalkut2014" ? "moderator" : "user"; this.db.prepare(`INSERT INTO users (id, username, display_name, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, 0, 1, 0, 0, NULL, ?, ?)`).run(id, insert.username, insert.displayName, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null); return (await this.getUser(id))!; }
+    async createUser(insert: InsertUser, passwordHash?: string): Promise<User> { const id = randomUUID(); const now = new Date().toISOString(); const role = insert.username === "kalkut2014" ? "moderator" : "user"; const email = insert.email || null; this.db.prepare(`INSERT INTO users (id, username, display_name, email, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 0, 0, NULL, ?, ?)`).run(id, insert.username, insert.displayName, email, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null); return (await this.getUser(id))!; }
     async getUser(id: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE id = ?").get(id) as any; return row ? this.rowToUser(row) : undefined; }
     async getUserByUsername(username: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE username = ?").get(username) as any; return row ? this.rowToUser(row) : undefined; }
+    async getUserByEmail(email: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?)").get(email) as any; return row ? this.rowToUser(row) : undefined; }
     async getPasswordHash(userId: string): Promise<string | null> { const row = this.db.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId) as any; return row?.password_hash || null; }
     async setPasswordHash(userId: string, passwordHash: string): Promise<void> { this.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, userId); }
+    async setUserEmail(userId: string, email: string): Promise<void> { this.db.prepare("UPDATE users SET email = ? WHERE id = ?").run(email, userId); }
     async updateUserXp(id: string, xp: number): Promise<User | undefined> { const user = await this.getUser(id); if (!user) return undefined; const newXp = user.totalXp + xp; const newLevel = getLevelFromXp(newXp); this.db.prepare("UPDATE users SET total_xp = ?, level = ? WHERE id = ?").run(newXp, newLevel, id); return this.getUser(id); }
     async updateUserStreak(id: string): Promise<User | undefined> { const user = await this.getUser(id); if (!user) return undefined; const today = new Date().toISOString().split("T")[0]; if (user.lastActiveDate === today) return user; const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0]; let newStreak: number; if (user.lastActiveDate === yesterday) { newStreak = user.currentStreak + 1; } else { newStreak = 1; } const newLongest = Math.max(newStreak, user.longestStreak); this.db.prepare("UPDATE users SET current_streak = ?, longest_streak = ?, last_active_date = ? WHERE id = ?").run(newStreak, newLongest, today, id); return this.getUser(id); }
     async updateUserPreferences(id: string, lang: string, script: string): Promise<User | undefined> { this.db.prepare("UPDATE users SET preferred_language = ?, preferred_script = ? WHERE id = ?").run(lang, script, id); return this.getUser(id); }
