@@ -24,7 +24,7 @@ export default function LoginPage() {
   const loginMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/auth/login", {
-        username: username.trim(),
+        usernameOrEmail: username.trim(),
         password,
       });
       return res.json();
