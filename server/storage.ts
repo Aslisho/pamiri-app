@@ -999,8 +999,9 @@ if (process.env.DATABASE_URL) {
       try { this.db.exec("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''"); } catch (_e) { /* column already exists */ }
       // Migrate: add tajik column if missing (for existing databases)
       try { this.db.exec("ALTER TABLE words ADD COLUMN tajik TEXT NOT NULL DEFAULT ''"); } catch (_e) { /* column already exists */ }
-      // Migrate: add email column if missing
-      try { this.db.exec("ALTER TABLE users ADD COLUMN email TEXT UNIQUE"); } catch (_e) { /* column already exists */ }
+      // Migrate: add email column if missing (SQLite doesn't support UNIQUE on ADD COLUMN, use separate index)
+      try { this.db.exec("ALTER TABLE users ADD COLUMN email TEXT"); } catch (_e) { /* column already exists */ }
+      try { this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL"); } catch (_e) { /* index already exists */ }
       this.loadSeedData();
       this.updateSeedData();
     }
