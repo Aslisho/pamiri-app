@@ -4,8 +4,8 @@
   "description": "Gamified Shughni language learning app. Learn words, earn XP, preserve a language.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0f0f1a",
-  "theme_color": "#f97316",
+  "background_color": "#160534",
+  "theme_color": "#7c3aed",
   "orientation": "portrait",
   "lang": "ru",
   "icons": [
