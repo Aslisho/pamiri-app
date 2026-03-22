@@ -341,6 +341,28 @@ export async function registerRoutes(
     });
   });
 
+  // Connect / update email (authenticated)
+  app.put("/api/users/email", requireAuth, async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email || !email.includes("@")) {
+        return res.status(400).json({ error: "Введите корректный email" });
+      }
+      const normalised = email.trim().toLowerCase();
+      const userId = req.session.userId!;
+      // Check not taken by another user
+      const existing = await storage.getUserByEmail(normalised);
+      if (existing && existing.id !== userId) {
+        return res.status(409).json({ error: "Этот email уже используется другим аккаунтом" });
+      }
+      await storage.setUserEmail(userId, normalised);
+      const updated = await storage.getUser(userId);
+      return res.json(safeUser(updated!));
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
   // Update preferences (authenticated)
   app.put("/api/users/preferences", requireAuth, async (req, res) => {
     const { preferredLanguage, preferredScript } = req.body;

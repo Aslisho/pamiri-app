@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle } from "lucide-react";
+import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle, Mail } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,31 @@ export default function ProfilePage() {
   const [newPassword, setNewPassword] = useState("");
   const [changePasswordError, setChangePasswordError] = useState<string | null>(null);
   const [changePasswordDone, setChangePasswordDone] = useState(false);
+
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [emailInput, setEmailInput] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailDone, setEmailDone] = useState(false);
+
+  const connectEmailMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("PUT", "/api/users/email", { email: emailInput.trim() });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Ошибка");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setEmailError(null);
+      setEmailDone(true);
+      setUser(data);
+      setEmailInput("");
+    },
+    onError: (err: Error) => {
+      setEmailError(err.message || "Что-то пошло не так");
+    },
+  });
 
   const changePasswordMutation = useMutation({
     mutationFn: async () => {
@@ -208,6 +233,51 @@ export default function ProfilePage() {
           </Card>
         </div>
       )}
+
+      {/* Email */}
+      <div>
+        <button
+          type="button"
+          className="flex items-center gap-1.5 text-sm font-semibold mb-2 text-muted-foreground hover:text-foreground transition-colors"
+          onClick={() => { setShowEmailForm(v => !v); setEmailError(null); setEmailDone(false); setEmailInput(user.email || ""); }}
+        >
+          <Mail size={14} className="text-primary" />
+          {user.email ? "Email: " + user.email : "Привязать email"}
+        </button>
+        {showEmailForm && (
+          <Card>
+            <CardContent className="pt-4 pb-4 space-y-3">
+              {emailDone ? (
+                <div className="flex items-center gap-2 text-green-600 text-sm py-2">
+                  <CheckCircle size={16} />
+                  <span>Email успешно привязан!</span>
+                </div>
+              ) : (
+                <>
+                  <Input
+                    type="email"
+                    placeholder="your@email.com"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="h-10"
+                  />
+                  {emailError && (
+                    <p className="text-destructive text-xs">{emailError}</p>
+                  )}
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={!emailInput.includes("@") || connectEmailMutation.isPending}
+                    onClick={() => { setEmailError(null); connectEmailMutation.mutate(); }}
+                  >
+                    {connectEmailMutation.isPending ? "..." : user.email ? "Обновить email" : "Привязать email"}
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
 
       {/* Change Password */}
       <div>
