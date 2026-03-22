@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Flame, BookOpen, Globe, ChevronRight, Zap, Lock } from "lucide-react";
+import { Flame, BookOpen, Globe, ChevronRight, Zap, Lock, Sparkles, Megaphone } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -65,6 +65,15 @@ export default function HomePage() {
     enabled: !!user,
   });
 
+  const { data: news } = useQuery<{ id: number; title: string; body: string; createdAt: string }[]>({
+    queryKey: ["/api/news"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/news");
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000, // 5 min
+  });
+
   const wordOfTheDay = unlockedWords && unlockedWords.length > 0
     ? unlockedWords[Math.floor(new Date().getDate() * 7 + new Date().getMonth() * 31) % unlockedWords.length]
     : null;
@@ -110,6 +119,17 @@ export default function HomePage() {
           <span className="text-[9px] text-muted-foreground uppercase tracking-wide">{t("home.streak")}</span>
         </div>
       </div>
+
+      {/* New user empty state — no categories loaded yet */}
+      {!nextCategory && categories && categories.length === 0 && (
+        <Link href="/learn">
+          <div className="rounded-2xl border-2 border-dashed border-primary/30 p-6 text-center cursor-pointer hover:border-primary/60 transition-colors">
+            <Sparkles size={32} className="mx-auto mb-3 text-primary/60" />
+            <p className="font-semibold text-base mb-1">Начните первый урок!</p>
+            <p className="text-sm text-muted-foreground">Откройте категорию и заработайте первые XP</p>
+          </div>
+        </Link>
+      )}
 
       {/* Next Lesson — hero CTA */}
       {nextCategory && (
@@ -246,6 +266,26 @@ export default function HomePage() {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* News / Announcements */}
+      {news && news.length > 0 && (
+        <div className="space-y-2">
+          {news.slice(0, 3).map((item) => (
+            <div
+              key={item.id}
+              className="flex gap-3 items-start rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"
+            >
+              <Megaphone size={16} className="text-primary mt-0.5 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold leading-snug">{item.title}</p>
+                {item.body && (
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.body}</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Teaser: next locked level */}
