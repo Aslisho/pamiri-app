@@ -17,6 +17,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [script, setScript] = useState<"latin" | "cyrillic">("latin");
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +52,7 @@ export default function LoginPage() {
         password,
         preferredLanguage: "ru",
         preferredScript: script,
+        ...(email.trim() ? { email: email.trim() } : {}),
       });
       return res.json();
     },
@@ -179,6 +181,22 @@ export default function LoginPage() {
                   placeholder="Как вас называть? (необязательно)"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
+                  className="h-11"
+                />
+              </div>
+            )}
+
+            {/* Email - register only, optional */}
+            {mode === "register" && (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">
+                  Email <span className="text-muted-foreground font-normal">(необязательно)</span>
+                </label>
+                <Input
+                  type="email"
+                  placeholder="Для напоминаний о серии"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   className="h-11"
                 />
               </div>

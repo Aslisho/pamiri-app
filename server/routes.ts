@@ -2,6 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
 import { storage } from "./storage";
+import { sendStreakReminder } from "./email";
 import { randomBytes } from "crypto";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -122,6 +123,7 @@ export async function registerRoutes(
           displayName: parsed.displayName.trim(),
           preferredLanguage: parsed.preferredLanguage || "ru",
           preferredScript: parsed.preferredScript || "latin",
+          email: parsed.email?.trim() || undefined,
         },
         passwordHash
       );
@@ -712,6 +714,37 @@ export async function registerRoutes(
     const deleted = await storage.deleteNews(Number(req.params.id));
     if (!deleted) return res.status(404).json({ error: "News not found" });
     return res.json({ success: true });
+  });
+
+  // Streak reminders — can be triggered by a cron job or external scheduler
+  // POST /api/admin/streak-reminders (moderator only)
+  app.post("/api/admin/streak-reminders", requireModerator, async (_req, res) => {
+    const users = await storage.getAllUsers();
+    const today = new Date().toISOString().slice(0, 10);
+    const sent: string[] = [];
+    const skipped: string[] = [];
+
+    for (const user of users) {
+      if (!user.email) { skipped.push(user.username); continue; }
+      if (user.currentStreak === 0) { skipped.push(user.username); continue; }
+      // Only remind users who haven't been active today
+      const lastActive = user.lastActiveDate?.slice(0, 10);
+      if (lastActive === today) { skipped.push(user.username); continue; }
+
+      try {
+        await sendStreakReminder({
+          displayName: user.displayName,
+          email: user.email,
+          streak: user.currentStreak,
+        });
+        sent.push(user.username);
+      } catch (err: any) {
+        console.error(`[streak-reminder] Failed to send to ${user.email}: ${err.message}`);
+        skipped.push(user.username);
+      }
+    }
+
+    return res.json({ sent, skipped, total: users.length });
   });
 
   return httpServer;

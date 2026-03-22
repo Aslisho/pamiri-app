@@ -213,11 +213,11 @@ export default function ProfilePage() {
       </div>
 
       {/* XP Log */}
-      {xpLog && xpLog.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold mb-2">
-            {t("profile.recentActions")}
-          </h3>
+      <div>
+        <h3 className="text-sm font-semibold mb-2">
+          {t("profile.recentActions")}
+        </h3>
+        {xpLog && xpLog.length > 0 ? (
           <Card>
             <CardContent className="pt-3 pb-3 space-y-2">
               {xpLog.slice(0, 10).map((entry) => (
@@ -228,8 +228,15 @@ export default function ProfilePage() {
               ))}
             </CardContent>
           </Card>
-        </div>
-      )}
+        ) : (
+          <Card className="border-dashed">
+            <CardContent className="pt-4 pb-4 text-center text-muted-foreground">
+              <Zap size={24} className="mx-auto mb-2 opacity-30" />
+              <p className="text-xs">Пройдите первый урок, чтобы заработать XP!</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
 
       {/* Logout */}
       <Button

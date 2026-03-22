@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Lock, CheckCircle, XCircle, ChevronLeft, Shuffle, Play, Flame, Zap, Star } from "lucide-react";
+import { Lock, CheckCircle, XCircle, ChevronLeft, Shuffle, Play, Flame, Zap, Star, Megaphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -80,6 +80,16 @@ export default function LearnPage() {
     },
     enabled: !!user,
   });
+
+  const { data: news } = useQuery<{ id: number; title: string; body: string }[]>({
+    queryKey: ["/api/news"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/news");
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
 
   const startQuizMutation = useMutation({
     mutationFn: async (category: string) => {
@@ -462,6 +472,26 @@ export default function LearnPage() {
           </div>
         )}
 
+        {/* News / Announcements */}
+        {news && news.length > 0 && (
+          <div className="mb-4 space-y-2">
+            {news.slice(0, 3).map((item) => (
+              <div
+                key={item.id}
+                className="flex gap-3 items-start rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"
+              >
+                <Megaphone size={15} className="text-primary mt-0.5 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold leading-snug">{item.title}</p>
+                  {item.body && (
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.body}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Section label */}
         <div className="pb-2">
           <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider" data-testid="text-learn-title">{t("learn.title")}</h3>
@@ -472,6 +502,12 @@ export default function LearnPage() {
             {[1, 2, 3, 4].map(i => (
               <Skeleton key={i} className="w-20 h-20 rounded-full" />
             ))}
+          </div>
+        ) : !categories || categories.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-12 text-center">
+            <div className="text-5xl">🏔️</div>
+            <p className="font-semibold text-base">Слова ещё не добавлены</p>
+            <p className="text-sm text-muted-foreground">Будьте первым — добавьте слово в словарь!</p>
           </div>
         ) : (
           <div className="relative pt-4 pb-4">

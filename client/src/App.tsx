@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ComponentType } from "react";
+import { Suspense, lazy, useState, useEffect, type ComponentType } from "react";
 import { Switch, Route, Router, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
+import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 
@@ -42,6 +43,13 @@ function lazyWrap(C: ComponentType) {
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  useEffect(() => {
+    if (isLoggedIn && !hasCompletedOnboarding()) {
+      setShowOnboarding(true);
+    }
+  }, [isLoggedIn]);
 
   if (isLoading) {
     return (
@@ -77,6 +85,7 @@ function AppRouter() {
         <Route component={NotFound} />
       </Switch>
       <BottomNav />
+      {showOnboarding && <Onboarding onDone={() => setShowOnboarding(false)} />}
     </>
   );
 }
