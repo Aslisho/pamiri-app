@@ -61,6 +61,38 @@ export async function sendStreakReminder(data: StreakReminderData): Promise<void
   await transporter.sendMail({ from: FROM, to: data.email, subject, html });
 }
 
+export async function sendPasswordResetEmail(
+  email: string,
+  token: string,
+  appUrl: string
+): Promise<boolean> {
+  const subject = "🔑 Сброс пароля — Deve";
+  const resetUrl = `${appUrl}/#/reset-password?token=${token}`;
+  const html = `
+    <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
+      <h1 style="color: #f97316; margin-bottom: 8px;">🏔️ Deve</h1>
+      <h2 style="margin-bottom: 16px;">Сброс пароля</h2>
+      <p>Ваш код для сброса пароля:</p>
+      <div style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #f97316; margin: 16px 0;">${token}</div>
+      <p>Или перейдите по ссылке:</p>
+      <a href="${resetUrl}" style="display:inline-block;margin-top:8px;padding:12px 24px;background:#f97316;color:white;border-radius:12px;text-decoration:none;font-weight:bold;">
+        Сбросить пароль
+      </a>
+      <p style="margin-top:24px;color:#888;font-size:12px;">
+        Ссылка действительна 15 минут. Если вы не запрашивали сброс — просто проигнорируйте это письмо.
+      </p>
+    </div>
+  `;
+
+  if (!transporter) {
+    console.log(`[email] SMTP not configured — password reset token for ${email}: ${token}`);
+    return false;
+  }
+
+  await transporter.sendMail({ from: FROM, to: email, subject, html });
+  return true;
+}
+
 function pluralDays(n: number): string {
   if (n % 10 === 1 && n % 100 !== 11) return "день";
   if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return "дня";

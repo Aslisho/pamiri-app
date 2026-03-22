@@ -2,9 +2,8 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
 import { storage } from "./storage";
-import { sendStreakReminder } from "./email";
+import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
-import { sendPasswordResetEmail } from "./email";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
   insertSuggestionSchema, insertSuggestionVoteSchema,
@@ -138,7 +137,6 @@ export async function registerRoutes(
           email,
           preferredLanguage: parsed.preferredLanguage || "ru",
           preferredScript: parsed.preferredScript || "latin",
-          email: parsed.email?.trim() || undefined,
         },
         passwordHash
       );

@@ -8,7 +8,6 @@ export const insertUserSchema = z.object({
   preferredLanguage: z.enum(["en", "ru"]).default("en"),
   preferredScript: z.enum(["latin", "cyrillic"]).default("latin"),
   password: z.string().optional(),
-  email: z.string().email().optional(),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
