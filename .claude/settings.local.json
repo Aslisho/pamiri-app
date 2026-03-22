@@ -16,7 +16,11 @@
       "Bash(npm run check)",
       "Bash(git add client/src/pages/login.tsx server/index.ts server/routes.ts server/storage.ts shared/schema.ts)",
       "Bash(git commit:*)",
-      "Bash(\"C:/Program Files/GitHub CLI/gh.exe\" pr list --head claude/recursing-kirch)"
+      "Bash(\"C:/Program Files/GitHub CLI/gh.exe\" pr list --head claude/recursing-kirch)",
+      "Bash(grep -E \"\\\\.\\(ts|tsx\\)$\")",
+      "Bash(where npm:*)",
+      "Bash(npm run:*)",
+      "Bash(npm install:*)"
     ]
   }
 }
