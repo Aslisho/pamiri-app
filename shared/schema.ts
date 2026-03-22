@@ -8,6 +8,7 @@ export const insertUserSchema = z.object({
   preferredLanguage: z.enum(["en", "ru"]).default("en"),
   preferredScript: z.enum(["latin", "cyrillic"]).default("latin"),
   password: z.string().optional(),
+  email: z.string().email().optional(),
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -40,6 +41,7 @@ export interface User {
   longestStreak: number;
   lastActiveDate: string | null;
   createdAt: string;
+  email?: string | null;
   /** Only present server-side; stripped before sending to client */
   password?: string;
 }
@@ -186,6 +188,7 @@ export interface WordSuggestion {
   cyrillicPamiri: string;
   english: string;
   russian: string;
+  tajik?: string;
   upvotesCount: number;
   status: string; // 'pending' | 'approved' | 'rejected'
   createdAt: string;

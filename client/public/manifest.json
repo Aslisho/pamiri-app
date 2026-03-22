@@ -1,0 +1,21 @@
+{
+  "name": "Deve — Учи шугнанский",
+  "short_name": "Deve",
+  "description": "Gamified Shughni language learning app. Learn words, earn XP, preserve a language.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f0f1a",
+  "theme_color": "#f97316",
+  "orientation": "portrait",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["education", "language"],
+  "screenshots": []
+}
