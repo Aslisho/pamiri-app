@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pamiri App · Learn Shugni words</title>
+<meta name="description" content="223 Shugni (Pamiri) words with English, Russian and Tajik translations. Browse the dictionary, take quizzes, earn XP and keep a daily streak.">
+<meta name="theme-color" content="#0e0d12">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230e0d12'/%3E%3Crect x='4' y='4' width='16' height='16' fill='none' stroke='%237e9bff' stroke-width='2'/%3E%3Crect x='8' y='8' width='8' height='8' fill='%23f0a35e' transform='rotate(45 12 12)'/%3E%3C/svg%3E">
+<style>
+/* Same visual language as the portfolio; this project's own colour is the lapis blue of Pamiri embroidery. */
+:root{
+  --ink:#0e0d12;--ink2:#1a1820;--paper:#efeae1;--paper2:#f7f3ec;--card:#fffdf9;--line:rgba(14,13,18,.12);--line2:rgba(14,13,18,.22);
+  --lapis:#3a5bd9;--lapis2:#2c46ad;--lapisSoft:rgba(58,91,217,.1);--amber:#f0a35e;--amber2:#d9822b;--ruby:#c8303f;--green:#2f9e5b;--muted:#6a6370;--soft:#918a96;
+  --display:'Montserrat','Arial Black',system-ui,sans-serif;
+  --body:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,'Roboto Mono',monospace;color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink)}
+body{font-family:var(--body);-webkit-font-smoothing:antialiased;min-height:100vh;
+  background:radial-gradient(1000px 460px at 90% -10%,rgba(58,91,217,.14),transparent 60%),var(--paper)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--lapis);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-left)) 0 max(18px,env(safe-area-inset-right))}
+.eyebrow{font:500 11px var(--mono);letter-spacing:.16em;text-transform:uppercase}
+.pm{font-family:var(--body);font-feature-settings:"ccmp"}
+
+.bar{position:sticky;top:0;z-index:10;background:rgba(14,13,18,.97);color:#fff}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;height:58px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font:800 15px var(--display)}
+.brand svg{width:22px;height:22px}
+.brand small{font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.55);margin-left:4px}
+.right{display:flex;align-items:center;gap:12px}
+.xpchip{display:flex;align-items:center;gap:8px;font:600 12px var(--mono);color:rgba(255,255,255,.8)}
+.xpchip b{color:var(--amber)}
+.lang{display:flex;border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:2px}
+.lang button{font:600 11px var(--mono);letter-spacing:.08em;color:#fff;background:none;border:0;border-radius:999px;padding:6px 10px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:var(--paper);color:var(--ink)}
+@media(max-width:520px){.xpchip span{display:none}}
+
+.hero{padding:clamp(34px,6vw,64px) 0 clamp(18px,3vw,28px);display:grid;gap:22px}
+@media(min-width:900px){.hero{grid-template-columns:1.2fr 1fr;align-items:end}}
+.hero .eyebrow{color:var(--lapis)}
+h1{font:800 clamp(42px,9vw,96px)/.92 var(--display);letter-spacing:-.04em;text-transform:uppercase;margin:12px 0 14px}
+h1 span{color:var(--lapis)}
+.lead{font-size:clamp(16px,2.1vw,19px);line-height:1.5;color:var(--muted);max-width:48ch;margin:0}
+.wotd{background:var(--ink);color:#fff;border-radius:20px;padding:22px;position:relative;overflow:hidden;isolation:isolate}
+.wotd::before,.wotd::after{content:"";position:absolute;z-index:-1;border:2px solid rgba(126,155,255,.22);pointer-events:none}
+.wotd::before{width:170px;height:170px;right:-55px;top:-55px}
+.wotd::after{width:100px;height:100px;right:-20px;top:-20px;transform:rotate(45deg);border-color:rgba(240,163,94,.3)}
+.wotd .eyebrow{color:var(--amber)}
+.wotd .w{font:800 clamp(38px,7vw,56px)/1 var(--display);letter-spacing:-.02em;margin:12px 0 8px;text-transform:none}
+.wotd .tr{font-size:18px;color:rgba(255,255,255,.85)}
+.wotd .ot{font-size:13px;color:rgba(255,255,255,.5);margin-top:6px}
+
+.tabs{display:flex;gap:4px;padding:4px;background:rgba(14,13,18,.06);border-radius:999px;width:max-content;max-width:100%;margin:8px 0 18px}
+.tabs button{border:0;background:none;border-radius:999px;padding:10px 18px;font:700 14px var(--body);color:var(--muted);cursor:pointer;transition:.2s}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--paper)}
+.view{display:none;padding-bottom:48px}.view.on{display:block;animation:in .3s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+
+/* dictionary */
+.dtools{display:grid;gap:10px;margin-bottom:12px}
+@media(min-width:760px){.dtools{grid-template-columns:1fr 300px}}
+.fld{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:13px 15px;font-size:16px;outline:none;transition:border-color .2s,box-shadow .2s}
+.fld:focus{border-color:var(--lapis);box-shadow:0 0 0 4px rgba(58,91,217,.15)}
+select.fld{appearance:none;-webkit-appearance:none;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 55%,calc(100% - 15px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:38px}
+.count{font:500 11.5px var(--mono);color:var(--soft);margin:4px 0 12px}
+.words{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.word{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:6px;transition:transform .2s,border-color .2s,box-shadow .2s}
+.word:hover{transform:translateY(-2px);border-color:rgba(58,91,217,.35);box-shadow:0 18px 36px -24px rgba(14,13,18,.4)}
+.word .top{display:flex;justify-content:space-between;align-items:start;gap:8px}
+.word .pm{font:800 24px var(--display);letter-spacing:-.01em;color:var(--lapis2);text-transform:none}
+.word .ok{font:600 10px var(--mono);color:var(--green);border:1px solid rgba(47,158,91,.35);border-radius:999px;padding:3px 8px;white-space:nowrap}
+.word .tr{font-size:16px;font-weight:600}
+.word .ot{font-size:13px;color:var(--muted)}
+.word .cat{font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin-top:4px}
+mark{background:rgba(240,163,94,.35);color:inherit;border-radius:3px}
+.empty{grid-column:1/-1;text-align:center;padding:50px 16px;color:var(--muted)}
+
+/* learn */
+.learn{display:grid;gap:16px}
+@media(min-width:900px){.learn{grid-template-columns:1.4fr 1fr;align-items:start}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(18px,3vw,26px);box-shadow:0 30px 60px -40px rgba(14,13,18,.45)}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.qhead .eyebrow{color:var(--soft)}
+.prog{height:5px;background:var(--line);border-radius:5px;overflow:hidden;margin-bottom:22px}
+.prog i{display:block;height:100%;width:0;background:var(--lapis);transition:width .35s ease}
+.prompt{text-align:center;padding:8px 0 22px}
+.prompt small{display:block;font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--soft);margin-bottom:10px}
+.prompt .pm{font:800 clamp(40px,9vw,64px)/1 var(--display);letter-spacing:-.02em;color:var(--lapis2);text-transform:none}
+.opts{display:grid;gap:8px}
+@media(min-width:560px){.opts{grid-template-columns:1fr 1fr}}
+.opt{text-align:left;background:var(--paper2);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;font:600 15.5px var(--body);cursor:pointer;transition:background .15s,border-color .15s,transform .1s;display:flex;gap:10px;align-items:center}
+.opt kbd{font:600 11px var(--mono);color:var(--soft);border:1px solid var(--line2);border-radius:6px;padding:1px 6px}
+.opt:hover:not(:disabled){border-color:var(--lapis);background:#fff}
+.opt:active:not(:disabled){transform:scale(.99)}
+.opt.right{background:rgba(47,158,91,.12);border-color:var(--green)}
+.opt.wrong{background:rgba(200,48,63,.1);border-color:var(--ruby)}
+.opt:disabled{cursor:default}
+.feedback{min-height:52px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
+.feedback span{font-weight:700}
+.feedback .g{color:var(--green)}.feedback .b{color:var(--ruby)}
+.next{background:var(--ink);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:800 14px var(--body);cursor:pointer}
+.start{display:grid;gap:12px}
+.start h3{font:800 26px var(--display);letter-spacing:-.02em;margin:0;text-transform:uppercase}
+.start p{margin:0;color:var(--muted);line-height:1.5}
+.go{background:var(--lapis);color:#fff;border:0;border-radius:14px;padding:15px 20px;font:800 16px var(--body);cursor:pointer;transition:background .2s}
+.go:hover{background:var(--lapis2)}
+.result{text-align:center;display:grid;gap:8px;padding:10px 0}
+.result b{font:800 56px var(--display);color:var(--lapis)}
+.result .xpgain{font:700 15px var(--mono);color:var(--amber2)}
+.miss{display:grid;gap:6px;margin-top:10px;text-align:left}
+.miss div{display:flex;justify-content:space-between;gap:10px;background:var(--paper2);border-radius:10px;padding:9px 12px;font-size:14px}
+.miss .pm{font-weight:800;color:var(--lapis2)}
+
+/* stats */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--paper2);border-radius:14px;padding:14px}
+.stat small{display:block;font:500 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.stat b{font:800 28px var(--display);letter-spacing:-.02em}
+.stat b.flame::after{content:" 🔥";font-size:.7em}
+.lvl{margin-top:14px}
+.lvl .row{display:flex;justify-content:space-between;font:600 12px var(--mono);color:var(--muted);margin-bottom:6px}
+.bar2{height:10px;background:var(--line);border-radius:10px;overflow:hidden}
+.bar2 i{display:block;height:100%;background:linear-gradient(90deg,var(--lapis),var(--amber));border-radius:10px;transition:width .5s ease}
+.mast{display:grid;gap:9px;margin-top:6px}
+.mast div{display:grid;grid-template-columns:minmax(0,1fr) 120px 42px;gap:10px;align-items:center;font-size:13.5px}
+.mast span:last-child{font:600 12px var(--mono);color:var(--soft);text-align:right}
+.mast .bar2{height:7px}
+.mast .bar2 i{background:var(--lapis)}
+.sec{font:800 18px var(--display);letter-spacing:-.01em;text-transform:uppercase;margin:0 0 12px}
+.reset{background:none;border:0;color:var(--soft);text-decoration:underline;cursor:pointer;font:500 12px var(--mono);margin-top:14px}
+
+.note{background:var(--lapisSoft);border:1px solid rgba(58,91,217,.25);border-radius:14px;padding:14px 16px;font-size:14px;line-height:1.5;color:var(--ink);margin-top:16px}
+.note a{color:var(--lapis2);font-weight:700}
+footer{border-top:1px solid var(--line);padding:22px 0 calc(28px + env(safe-area-inset-bottom));font:500 11px var(--mono);letter-spacing:.06em;color:var(--muted)}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+footer a{color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font:700 13px var(--body);transition:.3s;pointer-events:none;z-index:40}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <a class="brand" href="https://github.com/Aslisho"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="#fff" stroke-width="2"/><rect x="6.3" y="6.3" width="11.4" height="11.4" fill="none" stroke="#7e9bff" stroke-width="2" transform="rotate(45 12 12)"/><rect x="9" y="9" width="6" height="6" fill="#f0a35e"/></svg>Aslisho<small>Pamiri</small></a>
+  <div class="right"><span class="xpchip"><b id="xpTop">0</b><span>XP</span> · <b id="stTop">0</b><span data-t="dayShort"></span></span>
+  <div class="lang" role="group" aria-label="Language"><button data-lang="tg">TJ</button><button data-lang="ru">RU</button><button data-lang="en">EN</button></div></div>
+</div></div>
+
+<main class="wrap">
+  <section class="hero">
+    <div><span class="eyebrow" data-t="eye"></span><h1 data-t-html="title"></h1><p class="lead" data-t="lead"></p></div>
+    <aside class="wotd" aria-labelledby="wotdL"><span class="eyebrow" id="wotdL" data-t="wotd"></span><div class="w pm" id="wW"></div><div class="tr" id="wT"></div><div class="ot" id="wO"></div></aside>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-view="dict" data-t="tDict"></button>
+    <button role="tab" aria-selected="false" data-view="learn" data-t="tLearn"></button>
+  </div>
+
+  <section class="view on" id="dict" role="tabpanel">
+    <div class="dtools"><input class="fld" id="q" type="search" autocomplete="off" spellcheck="false" data-t-ph="search" data-t-aria="search"><select class="fld" id="cat" data-t-aria="category"></select></div>
+    <div class="count" id="count" aria-live="polite"></div>
+    <div class="words" id="words"></div>
+  </section>
+
+  <section class="view" id="learn" role="tabpanel">
+    <div class="learn">
+      <div class="panel" id="quiz"></div>
+      <div class="panel">
+        <h2 class="sec" data-t="progress"></h2>
+        <div class="stats"><div class="stat"><small>XP</small><b id="sXp">0</b></div><div class="stat"><small data-t="level"></small><b id="sLvl">1</b></div>
+          <div class="stat"><small data-t="streak"></small><b id="sSt">0</b></div><div class="stat"><small data-t="learned"></small><b id="sLe">0</b></div></div>
+        <div class="lvl"><div class="row"><span id="lvlA"></span><span id="lvlB"></span></div><div class="bar2"><i id="lvlBar"></i></div></div>
+        <h2 class="sec" style="margin-top:22px" data-t="byCat"></h2>
+        <div class="mast" id="mast"></div>
+        <button class="reset" id="reset" type="button" data-t="reset"></button>
+      </div>
+    </div>
+    <p class="note" data-t-html="fullApp"></p>
+  </section>
+</main>
+
+<footer><div class="wrap"><span data-t="foot"></span><a href="https://github.com/Aslisho/pamiri-app" data-t="code"></a></div></footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+/* 223 Shugni words from the repository's seed_words.json (source: I. I. Zarubin's Shugni dictionary) */
+const WORDS = [{"latin_pamiri":"nān","english":"mother","russian":"мать","tajik":"модар","category":"Family and Kinship"},{"latin_pamiri":"tāt","english":"father","russian":"отец","tajik":"падар","category":"Family and Kinship"},{"latin_pamiri":"bōb","english":"grandfather","russian":"дедушка","tajik":"бобо","category":"Family and Kinship"},{"latin_pamiri":"mum","english":"grandmother","russian":"бабушка","tajik":"момо; биби","category":"Family and Kinship"},{"latin_pamiri":"vrōd","english":"brother","russian":"брат","tajik":"бародар","category":"Family and Kinship"},{"latin_pamiri":"rizīn","english":"daughter; wife","russian":"дочь; жена","tajik":"духтар; зан","category":"Family and Kinship"},{"latin_pamiri":"puc","english":"son","russian":"сын","tajik":"писар","category":"Family and Kinship"},{"latin_pamiri":"amāk","english":"uncle (father's brother)","russian":"дядя (брат отца)","tajik":"амак; тағо","category":"Family and Kinship"},{"latin_pamiri":"amā","english":"aunt (father's sister)","russian":"тётя (сестра отца)","tajik":"амма; хола","category":"Family and Kinship"},{"latin_pamiri":"bajgalā","english":"children","russian":"дети","tajik":"кӯдакон; бачаҳо","category":"Family and Kinship"},{"latin_pamiri":"kūdak","english":"child","russian":"ребёнок","tajik":"кӯдак","category":"Family and Kinship"},{"latin_pamiri":"mardūm","english":"people; relatives","russian":"люди; родственники","tajik":"мардум; хешовандон","category":"Family and Kinship"},{"latin_pamiri":"sōyib","english":"owner; master; husband","russian":"хозяин; муж","tajik":"соҳиб; шавҳар","category":"Family and Kinship"},{"latin_pamiri":"sōyibxūna","english":"host; head of household","russian":"хозяин дома","tajik":"соҳибхона","category":"Family and Kinship"},{"latin_pamiri":"xēẋ","english":"relative; kinsman","russian":"родственник","tajik":"хешованд","category":"Family and Kinship"},{"latin_pamiri":"amsōyā","english":"neighbour","russian":"сосед","tajik":"ҳамсоя","category":"Family and Kinship"},{"latin_pamiri":"dōdeʓ","english":"stepfather","russian":"отчим","tajik":"падарандар","category":"Family and Kinship"},{"latin_pamiri":"dūmōd","english":"son-in-law","russian":"зять","tajik":"домод","category":"Family and Kinship"},{"latin_pamiri":"dōya","english":"wet nurse; midwife","russian":"кормилица; акушерка","tajik":"доя; момо","category":"Family and Kinship"},{"latin_pamiri":"kāl","english":"head","russian":"голова","tajik":"сар","category":"The Human Body"},{"latin_pamiri":"cem","english":"eye","russian":"глаз","tajik":"чашм","category":"The Human Body"},{"latin_pamiri":"gōɣ̌ ","english":"ear","russian":"ухо","tajik":"гӯш","category":"The Human Body"},{"latin_pamiri":"neʓ","english":"nose","russian":"нос","tajik":"бинӣ","category":"The Human Body"},{"latin_pamiri":"ɣev","english":"mouth","russian":"рот","tajik":"даҳон","category":"The Human Body"},{"latin_pamiri":"ziv","english":"tongue","russian":"язык","tajik":"забон","category":"The Human Body"},{"latin_pamiri":"δindūn","english":"tooth","russian":"зуб","tajik":"дандон","category":"The Human Body"},{"latin_pamiri":"būn","english":"chin; beard","russian":"подбородок; борода","tajik":"манаҳ; риш","category":"The Human Body"},{"latin_pamiri":"δust","english":"hand","russian":"рука","tajik":"даст","category":"The Human Body"},{"latin_pamiri":"poδ","english":"foot; leg","russian":"нога; стопа","tajik":"по; пой","category":"The Human Body"},{"latin_pamiri":"perʓ","english":"rib","russian":"ребро","tajik":"қабурға","category":"The Human Body"},{"latin_pamiri":"sīna","english":"chest; embrace","russian":"грудь; объятие","tajik":"сина","category":"The Human Body"},{"latin_pamiri":"šil","english":"breast","russian":"грудь (женская)","tajik":"сина; пистон","category":"The Human Body"},{"latin_pamiri":"dil","english":"heart","russian":"сердце","tajik":"дил","category":"The Human Body"},{"latin_pamiri":"xun","english":"blood","russian":"кровь","tajik":"хун","category":"The Human Body"},{"latin_pamiri":"didā","english":"eye (poetic); tear","russian":"глаз (поэт.); слеза","tajik":"дида; ашк","category":"The Human Body"},{"latin_pamiri":"silg","english":"temple (of the head)","russian":"висок","tajik":"чокак","category":"The Human Body"},{"latin_pamiri":"pernak","english":"heel","russian":"пятка","tajik":"пошна","category":"The Human Body"},{"latin_pamiri":"čīd","english":"house; home","russian":"дом","tajik":"хона","category":"House and Home"},{"latin_pamiri":"qišlōq","english":"village; settlement","russian":"кишлак; посёлок","tajik":"қишлоқ; деҳа","category":"House and Home"},{"latin_pamiri":"deve","english":"door","russian":"дверь","tajik":"дар","category":"House and Home"},{"latin_pamiri":"dišid","english":"roof","russian":"крыша","tajik":"бом","category":"House and Home"},{"latin_pamiri":"dewōl","english":"wall","russian":"стена","tajik":"девор","category":"House and Home"},{"latin_pamiri":"čōg","english":"fireplace; hearth","russian":"очаг; камин","tajik":"ӯҷоқ; оташдон","category":"House and Home"},{"latin_pamiri":"duwōt","english":"inkwell","russian":"чернильница","tajik":"давот","category":"House and Home"},{"latin_pamiri":"wilūm","english":"household belongings; luggage","russian":"домашние вещи; багаж","tajik":"ашёи хона; бор","category":"Household Objects and Tools"},{"latin_pamiri":"ched","english":"knife","russian":"нож","tajik":"корд","category":"Household Objects and Tools"},{"latin_pamiri":"sēx","english":"spit; skewer; rod","russian":"вертел; шампур","tajik":"сих","category":"Household Objects and Tools"},{"latin_pamiri":"qamcī","english":"whip; lash","russian":"кнут; плеть","tajik":"қамчин","category":"Household Objects and Tools"},{"latin_pamiri":"fay","english":"wooden shovel","russian":"деревянная лопата","tajik":"бел","category":"Household Objects and Tools"},{"latin_pamiri":"qecī","english":"scissors","russian":"ножницы","tajik":"қайчӣ","category":"Household Objects and Tools"},{"latin_pamiri":"barmāy","english":"drill; auger","russian":"дрель; бурав","tajik":"парма","category":"Household Objects and Tools"},{"latin_pamiri":"band","english":"tie; rope; knot","russian":"верёвка; узел","tajik":"банд; ресмон","category":"Household Objects and Tools"},{"latin_pamiri":"ambūr","english":"pincers; tongs; pliers","russian":"клещи; щипцы","tajik":"анбӯр","category":"Household Objects and Tools"},{"latin_pamiri":"gīgurd","english":"matches","russian":"спички","tajik":"гӯгирд","category":"Household Objects and Tools"},{"latin_pamiri":"stakān","english":"glass; cup","russian":"стакан","tajik":"стакон; пиёла","category":"Household Objects and Tools"},{"latin_pamiri":"rūcka","english":"pen","russian":"ручка","tajik":"қалам","category":"Household Objects and Tools"},{"latin_pamiri":"kurtā","english":"shirt","russian":"рубашка","tajik":"курта","category":"Clothing and Appearance"},{"latin_pamiri":"jirīb","english":"stockings; socks","russian":"чулки; носки","tajik":"ҷӯроб","category":"Clothing and Appearance"},{"latin_pamiri":"pēx","english":"high soft boots","russian":"мягкие высокие сапоги","tajik":"мӯза","category":"Clothing and Appearance"},{"latin_pamiri":"zib","english":"gold embroidery","russian":"золотое шитьё","tajik":"зардӯзӣ","category":"Clothing and Appearance"},{"latin_pamiri":"alwān","english":"bright red cotton cloth","russian":"яркая красная ткань","tajik":"матои сурхи равшан","category":"Clothing and Appearance"},{"latin_pamiri":"tōqī","english":"skullcap","russian":"тюбетейка","tajik":"тоқӣ; тӯппӣ","category":"Clothing and Appearance"},{"latin_pamiri":"baxmāl","english":"velvet","russian":"бархат","tajik":"бахмал","category":"Clothing and Appearance"},{"latin_pamiri":"tūδ","english":"mulberry","russian":"тутовник","tajik":"тут","category":"Food and Drink"},{"latin_pamiri":"žūvd","english":"milk","russian":"молоко","tajik":"шир","category":"Food and Drink"},{"latin_pamiri":"maskā","english":"butter","russian":"масло","tajik":"равған; маска","category":"Food and Drink"},{"latin_pamiri":"rūɣān","english":"clarified butter; cooking oil","russian":"топлёное масло; масло для готовки","tajik":"равғани тоза; равған","category":"Food and Drink"},{"latin_pamiri":"klēšcāk","english":"millet flatbread","russian":"просяная лепёшка","tajik":"нони арзан","category":"Food and Drink"},{"latin_pamiri":"qamōč","english":"large round loaf of bread","russian":"большая круглая лепёшка","tajik":"нони калон","category":"Food and Drink"},{"latin_pamiri":"xūmnigūl","english":"walnut-flour soup with bread","russian":"суп из ореховой муки с хлебом","tajik":"шӯрбои чормағзӣ","category":"Food and Drink"},{"latin_pamiri":"bāt","english":"porridge; gruel","russian":"каша","tajik":"оши ҳалим; атола","category":"Food and Drink"},{"latin_pamiri":"garδa","english":"bread; food","russian":"хлеб; еда","tajik":"нон; хӯрок","category":"Food and Drink"},{"latin_pamiri":"mēwa","english":"fruit","russian":"фрукт","tajik":"мева","category":"Food and Drink"},{"latin_pamiri":"alfanjōl","english":"plum","russian":"слива","tajik":"олу","category":"Food and Drink"},{"latin_pamiri":"ang","english":"grape","russian":"виноград","tajik":"ангур","category":"Food and Drink"},{"latin_pamiri":"alyōk","english":"cheese","russian":"сыр","tajik":"панир","category":"Food and Drink"},{"latin_pamiri":"xārbūza","english":"melon","russian":"дыня","tajik":"харбуза","category":"Food and Drink"},{"latin_pamiri":"piyōz","english":"onion","russian":"лук","tajik":"пиёз","category":"Food and Drink"},{"latin_pamiri":"kartušk","english":"potato","russian":"картофель","tajik":"картошка","category":"Food and Drink"},{"latin_pamiri":"mōl","english":"livestock; cattle","russian":"скот","tajik":"чорво; мол","category":"Agriculture and Livestock"},{"latin_pamiri":"cōw","english":"cow; bull; ox","russian":"корова; бык","tajik":"гов; барзагов","category":"Agriculture and Livestock"},{"latin_pamiri":"xij","english":"ox (for ploughing)","russian":"вол (для пахоты)","tajik":"говнар","category":"Agriculture and Livestock"},{"latin_pamiri":"vōrj","english":"horse","russian":"лошадь","tajik":"асп","category":"Agriculture and Livestock"},{"latin_pamiri":"žitūr","english":"camel","russian":"верблюд","tajik":"шутур","category":"Agriculture and Livestock"},{"latin_pamiri":"mūrg","english":"hen; chicken","russian":"курица","tajik":"мурғ","category":"Agriculture and Livestock"},{"latin_pamiri":"vaz","english":"goat","russian":"коза","tajik":"буз","category":"Agriculture and Livestock"},{"latin_pamiri":"ambōr","english":"grain storehouse","russian":"зернохранилище","tajik":"анбор","category":"Agriculture and Livestock"},{"latin_pamiri":"žindām","english":"wheat","russian":"пшеница","tajik":"гандум","category":"Agriculture and Livestock"},{"latin_pamiri":"xāc","english":"water","russian":"вода","tajik":"об","category":"Nature and Landscape"},{"latin_pamiri":"xūʓ","english":"wind","russian":"ветер","tajik":"бод; шамол","category":"Nature and Landscape"},{"latin_pamiri":"žinij","english":"snow","russian":"снег","tajik":"барф","category":"Nature and Landscape"},{"latin_pamiri":"dinyo","english":"rain; world","russian":"дождь; мир","tajik":"борон; дунё","category":"Nature and Landscape"},{"latin_pamiri":"yoc","english":"fire; flame","russian":"огонь; пламя","tajik":"оташ; алав","category":"Nature and Landscape"},{"latin_pamiri":"xāk","english":"dust; earth; soil","russian":"пыль; земля; почва","tajik":"хок; замин","category":"Nature and Landscape"},{"latin_pamiri":"wōẋ","english":"grass; hay","russian":"трава; сено","tajik":"алаф; хашак","category":"Nature and Landscape"},{"latin_pamiri":"wōẋzōr","english":"meadow; field","russian":"луг; поле","tajik":"чаман; дашт","category":"Nature and Landscape"},{"latin_pamiri":"diraxt","english":"tree","russian":"дерево","tajik":"дарахт","category":"Nature and Landscape"},{"latin_pamiri":"diraxtzōr","english":"forest; grove","russian":"лес; роща","tajik":"ҷангал; боғ","category":"Nature and Landscape"},{"latin_pamiri":"diyor","english":"settlement; homeland","russian":"поселение; родина","tajik":"диёр; ватан","category":"Nature and Landscape"},{"latin_pamiri":"kūh","english":"mountain","russian":"гора","tajik":"кӯҳ","category":"Nature and Landscape"},{"latin_pamiri":"tāx","english":"cliff; gorge; ravine","russian":"утёс; ущелье","tajik":"тахт; танги","category":"Nature and Landscape"},{"latin_pamiri":"daryo","english":"river","russian":"река","tajik":"дарё","category":"Nature and Landscape"},{"latin_pamiri":"čaẋmā","english":"spring; source","russian":"родник; источник","tajik":"чашма","category":"Nature and Landscape"},{"latin_pamiri":"wurj","english":"wolf","russian":"волк","tajik":"гург","category":"Animals and Birds"},{"latin_pamiri":"rūbcak","english":"fox","russian":"лиса","tajik":"рӯбоҳ","category":"Animals and Birds"},{"latin_pamiri":"xirs","english":"bear","russian":"медведь","tajik":"хирс","category":"Animals and Birds"},{"latin_pamiri":"abūbāk","english":"hoopoe bird","russian":"удод","tajik":"ҳудҳуд","category":"Animals and Birds"},{"latin_pamiri":"difvēr","english":"young she-goat","russian":"молодая козочка","tajik":"бузғола","category":"Animals and Birds"},{"latin_pamiri":"divūsk","english":"snake","russian":"змея","tajik":"мор","category":"Animals and Birds"},{"latin_pamiri":"zarīʓāk","english":"partridge","russian":"куропатка","tajik":"кабк","category":"Animals and Birds"},{"latin_pamiri":"mēϑ","english":"day","russian":"день","tajik":"рӯз","category":"Time and Seasons"},{"latin_pamiri":"ẋāb","english":"night","russian":"ночь","tajik":"шаб","category":"Time and Seasons"},{"latin_pamiri":"sōl","english":"year","russian":"год","tajik":"сол","category":"Time and Seasons"},{"latin_pamiri":"mest","english":"month; moon","russian":"месяц; луна","tajik":"моҳ","category":"Time and Seasons"},{"latin_pamiri":"amāl","english":"March","russian":"март","tajik":"март","category":"Time and Seasons"},{"latin_pamiri":"pēžīn","english":"afternoon","russian":"после обеда","tajik":"баъдиниҳорӣ; пешин","category":"Time and Seasons"},{"latin_pamiri":"sārakī","english":"in the morning","russian":"утром","tajik":"субҳ; саҳарӣ","category":"Time and Seasons"},{"latin_pamiri":"vēgakī","english":"in the evening","russian":"вечером","tajik":"бегоҳӣ","category":"Time and Seasons"},{"latin_pamiri":"xābakī","english":"at night","russian":"ночью","tajik":"шабона","category":"Time and Seasons"},{"latin_pamiri":"armēϑakī","english":"every day; daily","russian":"каждый день; ежедневно","tajik":"ҳаррӯза","category":"Time and Seasons"},{"latin_pamiri":"aftā","english":"week","russian":"неделя","tajik":"ҳафта","category":"Time and Seasons"},{"latin_pamiri":"dušanbe","english":"Monday","russian":"понедельник","tajik":"душанбе","category":"Time and Seasons"},{"latin_pamiri":"amēẋā","english":"always","russian":"всегда","tajik":"ҳамеша","category":"Time and Seasons"},{"latin_pamiri":"cawōr","english":"four","russian":"четыре","tajik":"чор","category":"Numbers and Quantities"},{"latin_pamiri":"panj","english":"five","russian":"пять","tajik":"панҷ","category":"Numbers and Quantities"},{"latin_pamiri":"šaš","english":"six","russian":"шесть","tajik":"шаш","category":"Numbers and Quantities"},{"latin_pamiri":"wūvd","english":"seven","russian":"семь","tajik":"ҳафт","category":"Numbers and Quantities"},{"latin_pamiri":"waẋt","english":"eight","russian":"восемь","tajik":"ҳашт","category":"Numbers and Quantities"},{"latin_pamiri":"δis","english":"ten","russian":"десять","tajik":"даҳ","category":"Numbers and Quantities"},{"latin_pamiri":"panjo","english":"fifty","russian":"пятьдесят","tajik":"панҷоҳ","category":"Numbers and Quantities"},{"latin_pamiri":"sad","english":"hundred","russian":"сто","tajik":"сад","category":"Numbers and Quantities"},{"latin_pamiri":"hazōr","english":"thousand","russian":"тысяча","tajik":"ҳазор","category":"Numbers and Quantities"},{"latin_pamiri":"yullā","english":"big; large; great","russian":"большой; великий","tajik":"калон; бузург","category":"Adjectives and Qualities"},{"latin_pamiri":"dūndik","english":"small; little","russian":"маленький","tajik":"хурд; майда","category":"Adjectives and Qualities"},{"latin_pamiri":"tīr","english":"sharp; fast","russian":"острый; быстрый","tajik":"тез; тунд","category":"Adjectives and Qualities"},{"latin_pamiri":"gārm","english":"warm; hot","russian":"тёплый; горячий","tajik":"гарм","category":"Adjectives and Qualities"},{"latin_pamiri":"yāx","english":"cold","russian":"холодный","tajik":"хунук; сард","category":"Adjectives and Qualities"},{"latin_pamiri":"rōšn","english":"light; bright","russian":"светлый; яркий","tajik":"равшан","category":"Adjectives and Qualities"},{"latin_pamiri":"tōrīk","english":"dark","russian":"тёмный","tajik":"торик","category":"Adjectives and Qualities"},{"latin_pamiri":"naw","english":"new","russian":"новый","tajik":"нав","category":"Adjectives and Qualities"},{"latin_pamiri":"kūhna","english":"old (things)","russian":"старый (вещь)","tajik":"кӯҳна","category":"Adjectives and Qualities"},{"latin_pamiri":"pīr","english":"old (person); elder","russian":"старый (человек); старик","tajik":"пир; кампир","category":"Adjectives and Qualities"},{"latin_pamiri":"rōst","english":"true; right","russian":"правда; верный","tajik":"рост; дуруст","category":"Adjectives and Qualities"},{"latin_pamiri":"xub","english":"good; well","russian":"хороший; хорошо","tajik":"хуб; нағз","category":"Adjectives and Qualities"},{"latin_pamiri":"gandā","english":"bad","russian":"плохой","tajik":"бад; ганда","category":"Adjectives and Qualities"},{"latin_pamiri":"safed","english":"white","russian":"белый","tajik":"сафед","category":"Adjectives and Qualities"},{"latin_pamiri":"tēr","english":"black; dark","russian":"чёрный; тёмный","tajik":"сиёҳ","category":"Adjectives and Qualities"},{"latin_pamiri":"rušt","english":"red","russian":"красный","tajik":"сурх","category":"Adjectives and Qualities"},{"latin_pamiri":"zīrd","english":"yellow","russian":"жёлтый","tajik":"зард","category":"Adjectives and Qualities"},{"latin_pamiri":"sāvz","english":"green","russian":"зелёный","tajik":"сабз","category":"Adjectives and Qualities"},{"latin_pamiri":"yattō","english":"to come","russian":"приходить","tajik":"омадан","category":"Verbs and Actions"},{"latin_pamiri":"tīdō","english":"to go; to leave","russian":"идти; уходить","tajik":"рафтан","category":"Verbs and Actions"},{"latin_pamiri":"wīntō","english":"to see; to look","russian":"видеть; смотреть","tajik":"дидан; нигоҳ кардан","category":"Verbs and Actions"},{"latin_pamiri":"xīdō","english":"to eat","russian":"есть; кушать","tajik":"хӯрдан","category":"Verbs and Actions"},{"latin_pamiri":"čīdōw","english":"to do; to make","russian":"делать","tajik":"кардан; сохтан","category":"Verbs and Actions"},{"latin_pamiri":"sittō","english":"to sit; to stay","russian":"сидеть; оставаться","tajik":"нишастан; мондан","category":"Verbs and Actions"},{"latin_pamiri":"ẋēvdō","english":"to sleep; to lie down","russian":"спать; ложиться","tajik":"хобидан","category":"Verbs and Actions"},{"latin_pamiri":"daktō","english":"to give","russian":"давать","tajik":"додан","category":"Verbs and Actions"},{"latin_pamiri":"zēkhtō","english":"to take","russian":"брать","tajik":"гирифтан","category":"Verbs and Actions"},{"latin_pamiri":"luvdō","english":"to say; to speak","russian":"говорить; сказать","tajik":"гуфтан; гап задан","category":"Verbs and Actions"},{"latin_pamiri":"šīčδēd","english":"to throw","russian":"бросать","tajik":"партофтан","category":"Verbs and Actions"},{"latin_pamiri":"wirivdō","english":"to stand; to rise","russian":"стоять; вставать","tajik":"истодан; хестан","category":"Verbs and Actions"},{"latin_pamiri":"pēxtō","english":"to cook; to boil","russian":"варить; готовить","tajik":"пухтан","category":"Verbs and Actions"},{"latin_pamiri":"raqschīdō","english":"to dance","russian":"танцевать","tajik":"рақсидан","category":"Verbs and Actions"},{"latin_pamiri":"shīntō","english":"to laugh","russian":"смеяться","tajik":"хандидан","category":"Verbs and Actions"},{"latin_pamiri":"nīwdō","english":"to cry; to weep","russian":"плакать","tajik":"гиристан","category":"Verbs and Actions"},{"latin_pamiri":"zhēẋtō","english":"to run","russian":"бежать","tajik":"давидан","category":"Verbs and Actions"},{"latin_pamiri":"fāmtō","english":"to know; to understand","russian":"знать; понимать","tajik":"донистан; фаҳмидан","category":"Verbs and Actions"},{"latin_pamiri":"māš","english":"we","russian":"мы","tajik":"мо","category":"Pronouns and Particles"},{"latin_pamiri":"tama","english":"you (plural)","russian":"вы","tajik":"шумо","category":"Pronouns and Particles"},{"latin_pamiri":"yid","english":"he; she; it","russian":"он; она; оно","tajik":"ӯ; вай","category":"Pronouns and Particles"},{"latin_pamiri":"chīz","english":"what","russian":"что","tajik":"чӣ","category":"Pronouns and Particles"},{"latin_pamiri":"chāy","english":"who","russian":"кто","tajik":"кӣ","category":"Pronouns and Particles"},{"latin_pamiri":"kande","english":"where","russian":"где","tajik":"куҷо","category":"Pronouns and Particles"},{"latin_pamiri":"carāng","english":"how","russian":"как","tajik":"чӣ тавр; чӣ хел","category":"Pronouns and Particles"},{"latin_pamiri":"sūr","english":"wedding; feast","russian":"свадьба; праздник","tajik":"тӯй; ҷашн","category":"Social Life and Ceremonies"},{"latin_pamiri":"oẋnō","english":"friend","russian":"друг","tajik":"дӯст; рафиқ","category":"Social Life and Ceremonies"},{"latin_pamiri":"mehmun","english":"guest","russian":"гость","tajik":"меҳмон","category":"Social Life and Ceremonies"},{"latin_pamiri":"chōrik","english":"man","russian":"мужчина","tajik":"мард","category":"Social Life and Ceremonies"},{"latin_pamiri":"ɣ̌inik","english":"woman","russian":"женщина","tajik":"зан","category":"Social Life and Ceremonies"},{"latin_pamiri":"bāy","english":"price; cost","russian":"цена","tajik":"нарх; баҳо","category":"Trade and Money"},{"latin_pamiri":"bozōr","english":"shop; bazaar","russian":"магазин; базар","tajik":"бозор; мағоза","category":"Trade and Money"},{"latin_pamiri":"alam","english":"sadness; grief","russian":"грусть; печаль","tajik":"ғам; андӯҳ","category":"Emotions and Mental States"},{"latin_pamiri":"xušī","english":"joy; happiness","russian":"радость; счастье","tajik":"хушӣ; шодӣ","category":"Emotions and Mental States"},{"latin_pamiri":"ẋōj","english":"fear","russian":"страх","tajik":"тарс","category":"Emotions and Mental States"},{"latin_pamiri":"ġam","english":"sorrow; worry","russian":"горе; беспокойство","tajik":"ғам; ташвиш","category":"Emotions and Mental States"},{"latin_pamiri":"kasal","english":"sick; ill","russian":"больной","tajik":"бемор; касал","category":"Health and Illness"},{"latin_pamiri":"gulāk","english":"smallpox","russian":"оспа","tajik":"обила","category":"Health and Illness"},{"latin_pamiri":"darδ","english":"pain","russian":"боль","tajik":"дард","category":"Health and Illness"},{"latin_pamiri":"dawō","english":"medicine","russian":"лекарство","tajik":"даво; дору","category":"Health and Illness"},{"latin_pamiri":"gāp","english":"talk; conversation","russian":"разговор","tajik":"гап; сӯҳбат","category":"Speech and Communication"},{"latin_pamiri":"num","english":"name","russian":"имя","tajik":"ном","category":"Speech and Communication"},{"latin_pamiri":"kitōb","english":"book","russian":"книга","tajik":"китоб","category":"Speech and Communication"},{"latin_pamiri":"xāt","english":"letter (written)","russian":"письмо","tajik":"хат; мактуб","category":"Speech and Communication"},{"latin_pamiri":"pūnd","english":"road; path","russian":"дорога; путь","tajik":"роҳ","category":"Movement and Travel"},{"latin_pamiri":"žêẋto","english":"run; running","russian":"бег","tajik":"давидан","category":"Movement and Travel"},{"latin_pamiri":"diwēnt","english":"to drive; to chase","russian":"гнать; преследовать","tajik":"рондан; пайгирӣ кардан","category":"Movement and Travel"},{"latin_pamiri":"δêd","english":"fight; war","russian":"борьба; война","tajik":"ҷанг; муҳориба","category":"War and Conflict"},{"latin_pamiri":"duẋman","english":"enemy; foe","russian":"враг","tajik":"душман","category":"War and Conflict"},{"latin_pamiri":"adāb","english":"good manners; courtesy","russian":"вежливость; учтивость","tajik":"адаб; одоб","category":"Descriptive and Abstract"},{"latin_pamiri":"adōlāt","english":"justice; fairness","russian":"справедливость","tajik":"адолат","category":"Descriptive and Abstract"},{"latin_pamiri":"bardōxt","english":"endurance; patience","russian":"терпение; выносливость","tajik":"тоқат; сабр","category":"Descriptive and Abstract"},{"latin_pamiri":"wūz","english":"I","russian":"Я","tajik":"Ман","category":"Pronouns and Particles"},{"latin_pamiri":"tu","english":"You","russian":"Ты","tajik":"Ту","category":"Pronouns and Particles"},{"latin_pamiri":"wāδ","english":"They","russian":"Они","tajik":"Онҳо","category":"Pronouns and Particles"},{"latin_pamiri":"Salōmolek!","english":"Hi! Hello!","russian":"Привет! Здравствуйте!","tajik":"Салом!","category":"Greetings and Basics"},{"latin_pamiri":"Walek!","english":"Reply to Hi!","russian":"Ответ на приветствие!","tajik":"Ва алейкум!","category":"Greetings and Basics"},{"latin_pamiri":"Tu nōm čāy?","english":"What is your name?","russian":"Как тебя зовут?","tajik":"Номи ту чист?","category":"Greetings and Basics"},{"latin_pamiri":"Tu fāmēyo?","english":"Do you know?","russian":"Ты знаешь?","tajik":"Ту медонӣ?","category":"Greetings and Basics"},{"latin_pamiri":"Carang tu awōl?","english":"How are you?","russian":"Как дела?","tajik":"Ҳолатон чӣ тавр?","category":"Greetings and Basics"},{"latin_pamiri":"žīwj","english":"Love","russian":"Любовь","tajik":"Ишқ; Муҳаббат","category":"Emotions and Mental States"},{"latin_pamiri":"yīw","english":"One","russian":"Один","tajik":"Як","category":"Numbers and Quantities"},{"latin_pamiri":"δuyōn","english":"Two","russian":"Два","tajik":"Ду","category":"Numbers and Quantities"},{"latin_pamiri":"āray","english":"Three","russian":"Три","tajik":"Се","category":"Numbers and Quantities"},{"latin_pamiri":"kē","english":"Do","russian":"Делать","tajik":"Кардан","category":"Verbs and Actions"},{"latin_pamiri":"sā","english":"Go","russian":"Идти","tajik":"Рафтан","category":"Verbs and Actions"},{"latin_pamiri":"lāk","english":"Let; Yes","russian":"Давай; Да","tajik":"Биё; Ҳа","category":"Verbs and Actions"},{"latin_pamiri":"mā ke","english":"Don't do","russian":"Не делай","tajik":"Накун","category":"Verbs and Actions"},{"latin_pamiri":"mā sā","english":"Don't go","russian":"Не иди","tajik":"Нарав","category":"Verbs and Actions"},{"latin_pamiri":"mā lāk","english":"Don't let","russian":"Не позволяй","tajik":"Нагузор","category":"Verbs and Actions"},{"latin_pamiri":"Sarām čūd","english":"Let's start","russian":"Начнём","tajik":"Оғоз мекунем","category":"Greetings and Basics"},{"latin_pamiri":"jūr","english":"Okay","russian":"Ладно","tajik":"Хуб; Ҷур","category":"Greetings and Basics"},{"latin_pamiri":"xušrūy","english":"Beautiful","russian":"Красивый","tajik":"Зебо","category":"Adjectives and Qualities"}];
+
+const $ = id => document.getElementById(id);
+const T = {
+  en:{eye:'Shugni · Pamiri language',title:'Pamiri <span>words</span>',lead:'223 Shugni words with English, Russian and Tajik translations. Browse the dictionary, then test yourself: every right answer adds XP, and a day of practice keeps your streak.',
+    wotd:'Word of the day',dayShort:'d',tDict:'Dictionary',tLearn:'Learn',search:'Search Shugni, English, Russian or Tajik…',category:'Category',all:'All categories',
+    of:'of',words:'words',learnedTag:'learned',nothing:'Nothing found. Shugni letters can be typed plainly: “xac” finds “ẋac”.',
+    progress:'Progress',level:'Level',streak:'Streak',learned:'Learned',byCat:'By category',reset:'Reset progress',resetQ:'Reset all XP and progress?',
+    qTitle:'Quick quiz',qText:'Ten Shugni words, four answers each. Pick a category in the dictionary first to focus the quiz on it.',qGo:'Start',qFrom:'Words from',
+    question:'Question',what:'What does it mean?',right:'Right!',wrongA:'Answer:',next:'Next',finish:'See result',done:'Round complete',xpGain:'XP earned',missed:'To review',again:'New round',toLvl:'to level',
+    fullApp:'This is the browser version. The full app, with accounts, community word submissions, moderation and a leaderboard, is in the <a href="https://github.com/Aslisho/pamiri-app">source code</a>.',
+    foot:'Built by Aslisho · Words: Zarubin, Shugni dictionary',code:'Source code'},
+  ru:{eye:'Шугнанский · памирский язык',title:'Памирские <span>слова</span>',lead:'223 шугнанских слова с переводом на английский, русский и таджикский. Смотрите словарь, затем проверьте себя: каждый верный ответ даёт XP, а день практики продлевает серию.',
+    wotd:'Слово дня',dayShort:'дн.',tDict:'Словарь',tLearn:'Учить',search:'Поиск по-шугнански, английски, русски или таджикски…',category:'Категория',all:'Все категории',
+    of:'из',words:'слов',learnedTag:'выучено',nothing:'Ничего не найдено. Шугнанские буквы можно вводить просто: «xac» найдёт «ẋac».',
+    progress:'Прогресс',level:'Уровень',streak:'Серия',learned:'Выучено',byCat:'По категориям',reset:'Сбросить прогресс',resetQ:'Сбросить весь XP и прогресс?',
+    qTitle:'Быстрый тест',qText:'Десять шугнанских слов, по четыре ответа. Выберите категорию в словаре, чтобы тест был по ней.',qGo:'Начать',qFrom:'Слова из',
+    question:'Вопрос',what:'Что это значит?',right:'Верно!',wrongA:'Ответ:',next:'Дальше',finish:'Результат',done:'Раунд окончен',xpGain:'получено XP',missed:'Повторить',again:'Новый раунд',toLvl:'до уровня',
+    fullApp:'Это версия для браузера. Полное приложение — с аккаунтами, добавлением слов сообществом, модерацией и рейтингом — в <a href="https://github.com/Aslisho/pamiri-app">исходном коде</a>.',
+    foot:'Сделал Aslisho · Слова: Зарубин, шугнанский словарь',code:'Исходный код'},
+  tg:{eye:'Шуғнонӣ · забони помирӣ',title:'Калимаҳои <span>помирӣ</span>',lead:'223 калимаи шуғнонӣ бо тарҷумаи англисӣ, русӣ ва тоҷикӣ. Луғатро бинед, баъд худро санҷед: ҳар ҷавоби дуруст XP медиҳад ва як рӯзи машқ силсиларо идома медиҳад.',
+    wotd:'Калимаи рӯз',dayShort:'рӯз',tDict:'Луғат',tLearn:'Омӯзиш',search:'Ҷустуҷӯ бо шуғнонӣ, англисӣ, русӣ ё тоҷикӣ…',category:'Гурӯҳ',all:'Ҳамаи гурӯҳҳо',
+    of:'аз',words:'калима',learnedTag:'омӯхта',nothing:'Ҳеҷ чиз ёфт нашуд. Ҳарфҳои шуғнониро содда навиштан мумкин аст: «xac» «ẋac»-ро меёбад.',
+    progress:'Пешрафт',level:'Сатҳ',streak:'Силсила',learned:'Омӯхта',byCat:'Аз рӯи гурӯҳ',reset:'Пешрафтро аз нав',resetQ:'Ҳамаи XP ва пешрафт тоза шавад?',
+    qTitle:'Санҷиши зуд',qText:'Даҳ калимаи шуғнонӣ, ҳар кадом бо чор ҷавоб. Барои санҷиш аз як гурӯҳ, онро дар луғат интихоб кунед.',qGo:'Оғоз',qFrom:'Калимаҳо аз',
+    question:'Савол',what:'Маънояш чист?',right:'Дуруст!',wrongA:'Ҷавоб:',next:'Минбаъд',finish:'Натиҷа',done:'Давр тамом шуд',xpGain:'XP гирифтед',missed:'Такрор кунед',again:'Даври нав',toLvl:'то сатҳи',
+    fullApp:'Ин версияи браузер аст. Барномаи пурра — бо ҳисобҳо, илова кардани калимаҳо аз ҷониби ҷомеа, модератсия ва рейтинг — дар <a href="https://github.com/Aslisho/pamiri-app">коди манбаъ</a> аст.',
+    foot:'Сохтаи Aslisho · Калимаҳо: Зарубин, луғати шуғнонӣ',code:'Коди манбаъ'}
+};
+const CAT = {
+  'Verbs and Actions':['Глаголы и действия','Феълҳо ва амалҳо'],'Family and Kinship':['Семья и родство','Оила ва хешовандӣ'],
+  'Adjectives and Qualities':['Прилагательные и качества','Сифатҳо ва хусусиятҳо'],'The Human Body':['Тело человека','Бадани инсон'],
+  'Food and Drink':['Еда и напитки','Хӯрок ва нӯшокӣ'],'Nature and Landscape':['Природа и ландшафт','Табиат ва манзара'],
+  'Time and Seasons':['Время и времена года','Вақт ва фаслҳо'],'Household Objects and Tools':['Предметы быта и инструменты','Ашёи рӯзгор ва асбобҳо'],
+  'Numbers and Quantities':['Числа и количество','Рақамҳо ва миқдор'],'Pronouns and Particles':['Местоимения и частицы','Ҷонишинҳо ва ҳиссачаҳо'],
+  'Agriculture and Livestock':['Земледелие и скот','Кишоварзӣ ва чорводорӣ'],'House and Home':['Дом и жильё','Хона ва манзил'],
+  'Clothing and Appearance':['Одежда и внешность','Либос ва намуди зоҳирӣ'],'Animals and Birds':['Животные и птицы','Ҳайвонот ва паррандагон'],
+  'Greetings and Basics':['Приветствия и основы','Саломдиҳӣ ва асосҳо'],'Social Life and Ceremonies':['Общество и обряды','Ҳаёти иҷтимоӣ ва маросимҳо'],
+  'Emotions and Mental States':['Чувства и состояния','Эҳсосот ва ҳолатҳо'],'Health and Illness':['Здоровье и болезни','Саломатӣ ва беморӣ'],
+  'Speech and Communication':['Речь и общение','Нутқ ва муошират'],'Movement and Travel':['Движение и путешествия','Ҳаракат ва сафар'],
+  'Descriptive and Abstract':['Описательное и абстрактное','Тавсифӣ ва мавҳум'],'Trade and Money':['Торговля и деньги','Савдо ва пул'],
+  'War and Conflict':['Война и конфликт','Ҷанг ва низоъ']
+};
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const nav = (navigator.language||'').toLowerCase();
+let L = store.get('pa.lang') || (nav.startsWith('ru')?'ru':nav.startsWith('tg')?'tg':'en');
+const t = k => T[L][k];
+const FIELD = {en:'english',ru:'russian',tg:'tajik'};
+const tr = w => w[FIELD[L]] || w.english;
+const others = w => ['en','ru','tg'].filter(l=>l!==L).map(l=>w[FIELD[l]]).filter(Boolean).join(' · ');
+const catName = c => L==='en'?c:(CAT[c]?.[L==='ru'?0:1]||c);
+WORDS.forEach((w,i)=>w.id=i);
+const CATS = [...new Set(WORDS.map(w=>w.category))].sort((a,b)=>WORDS.filter(w=>w.category===b).length-WORDS.filter(w=>w.category===a).length);
+
+/* search folds Shugni and Tajik letters to plain ones: ẋ→x, ɣ̌→g, ʓ→z, δ→d, ϑ→t, ā→a, ҳ→х … */
+const SP = {'ɣ':'g','ʓ':'z','δ':'d','ϑ':'t','ҳ':'х','ӣ':'и','ӯ':'у','қ':'к','ғ':'г','ҷ':'ч','ё':'е','й':'и'};
+const fold = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[ɣʓδϑҳӣӯқғҷёй]/g,c=>SP[c]).normalize('NFC');
+const esc = s => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function mark(text, q){
+  if (!q) return esc(text);
+  // map folded positions back to the original string, so marks land on the right letters
+  const chars = [...text.normalize('NFC')]; let f = '', map = [];
+  chars.forEach((c,i)=>{ const k = fold(c); for (const _ of k) map.push(i); f += k; });
+  const at = f.indexOf(q); if (at<0) return esc(text);
+  const a = map[at], b = map[at+q.length-1]+1;
+  return esc(chars.slice(0,a).join(''))+'<mark>'+esc(chars.slice(a,b).join(''))+'</mark>'+esc(chars.slice(b).join(''));
+}
+
+/* ---------- progress (kept in this browser) ---------- */
+const P = Object.assign({xp:0,streak:0,last:null,known:{}}, store.get('pa.progress')||{});
+const today = () => new Date().toISOString().slice(0,10);
+const save = () => store.set('pa.progress',P);
+function touchStreak(){
+  const d = today(); if (P.last===d) return;
+  const y = new Date(Date.now()-864e5).toISOString().slice(0,10);
+  P.streak = P.last===y ? P.streak+1 : 1; P.last = d; save();
+}
+function liveStreak(){ const y = new Date(Date.now()-864e5).toISOString().slice(0,10); return P.last===today()||P.last===y ? P.streak : 0; }
+const level = xp => Math.floor(Math.sqrt(xp/50))+1, lvlXp = l => 50*(l-1)*(l-1);
+
+/* ---------- dictionary ---------- */
+function fillCats(){
+  const s = $('cat'), keep = s.value || store.get('pa.cat') || ''; s.textContent='';
+  s.appendChild(new Option(`${t('all')} (${WORDS.length})`,''));
+  CATS.forEach(c=>s.appendChild(new Option(`${catName(c)} (${WORDS.filter(w=>w.category===c).length})`,c)));
+  s.value = keep;
+}
+function list(){ const q = fold($('q').value.trim()), c = $('cat').value;
+  return WORDS.filter(w=>(!c||w.category===c) && (!q || [w.latin_pamiri,w.english,w.russian,w.tajik].some(x=>fold(x||'').includes(q)))); }
+function renderDict(){
+  const q = fold($('q').value.trim()), items = list(), box = $('words');
+  $('count').textContent = `${items.length} ${t('of')} ${WORDS.length} ${t('words')}`;
+  if (!items.length){ box.innerHTML = `<div class="empty">${esc(t('nothing'))}</div>`; return; }
+  box.innerHTML = items.map(w=>`<article class="word"><div class="top"><span class="pm" lang="sgh">${mark(w.latin_pamiri,q)}</span>${P.known[w.id]?`<span class="ok">✓ ${esc(t('learnedTag'))}</span>`:''}</div>
+    <div class="tr">${mark(tr(w),q)}</div><div class="ot">${mark(others(w),q)}</div><div class="cat">${esc(catName(w.category))}</div></article>`).join('');
+}
+function wotd(){
+  const n = Math.floor(Date.now()/864e5), w = WORDS[(n*97)%WORDS.length];
+  $('wW').textContent = w.latin_pamiri; $('wT').textContent = tr(w); $('wO').textContent = others(w);
+}
+
+/* ---------- quiz ---------- */
+let Q = null;
+const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.random()*(i+1)|0; [a[i],a[j]]=[a[j],a[i]]; } return a; };
+function quizStart(){
+  const c = $('cat').value, pool = c ? WORDS.filter(w=>w.category===c) : WORDS;
+  // unknown words first, so each round teaches something new
+  const sorted = shuffle(pool.slice()).sort((a,b)=>(P.known[a.id]?1:0)-(P.known[b.id]?1:0));
+  Q = {items: sorted.slice(0, Math.min(10, pool.length)), i:0, right:0, xp:0, missed:[], cat:c};
+  quizCard();
+}
+function choices(w){
+  const near = shuffle(WORDS.filter(x=>x.id!==w.id && x.category===w.category && tr(x)!==tr(w)));
+  const far = shuffle(WORDS.filter(x=>x.id!==w.id && x.category!==w.category && tr(x)!==tr(w)));
+  const picks = []; for (const x of [...near,...far]) { if (picks.length===3) break; if (!picks.some(p=>tr(p)===tr(x))) picks.push(x); }
+  return shuffle([w,...picks]);
+}
+function quizIntro(){
+  const c = $('cat').value;
+  $('quiz').innerHTML = `<div class="start"><span class="eyebrow" style="color:var(--lapis)">${esc(t('tLearn'))}</span><h3>${esc(t('qTitle'))}</h3><p>${esc(t('qText'))}</p>
+    <p><b>${esc(t('qFrom'))}:</b> ${esc(c?catName(c):t('all'))}</p><button class="go" id="go" type="button">${esc(t('qGo'))} →</button></div>`;
+  $('go').onclick = quizStart;
+}
+function quizCard(){
+  const box = $('quiz');
+  if (Q.i >= Q.items.length){
+    box.innerHTML = `<div class="result"><span class="eyebrow" style="color:var(--soft)">${esc(t('done'))}</span><b>${Q.right}/${Q.items.length}</b><span class="xpgain">+${Q.xp} ${esc(t('xpGain'))}</span>
+      ${Q.missed.length?`<div class="miss"><span class="eyebrow" style="color:var(--soft)">${esc(t('missed'))}</span>${Q.missed.map(w=>`<div><span class="pm">${esc(w.latin_pamiri)}</span><span>${esc(tr(w))}</span></div>`).join('')}</div>`:''}
+      <button class="go" id="go" type="button" style="margin-top:12px">${esc(t('again'))} →</button></div>`;
+    $('go').onclick = quizStart; $('go').focus(); return;
+  }
+  const w = Q.items[Q.i], opts = choices(w);
+  box.innerHTML = `<div class="qhead"><span class="eyebrow">${esc(t('question'))} ${Q.i+1} / ${Q.items.length}</span><span class="eyebrow" style="color:var(--amber2)">+${Q.xp} XP</span></div>
+    <div class="prog"><i style="width:${Q.i/Q.items.length*100}%"></i></div>
+    <div class="prompt"><small>${esc(t('what'))}</small><div class="pm" lang="sgh">${esc(w.latin_pamiri)}</div></div>
+    <div class="opts">${opts.map((o,k)=>`<button class="opt" type="button" data-id="${o.id}"><kbd>${k+1}</kbd>${esc(tr(o))}</button>`).join('')}</div>
+    <div class="feedback" id="fb"></div>`;
+  const btns = [...box.querySelectorAll('.opt')];
+  const answer = b => {
+    if (btns[0].disabled) return;
+    const ok = +b.dataset.id === w.id; btns.forEach(x=>{ x.disabled=true; if (+x.dataset.id===w.id) x.classList.add('right'); });
+    if (ok){ Q.right++; Q.xp += 10; P.xp += 10; P.known[w.id] = 1; } else { b.classList.add('wrong'); Q.missed.push(w); }
+    touchStreak(); save(); stats();
+    $('fb').innerHTML = `<span class="${ok?'g':'b'}">${ok?esc(t('right'))+' +10 XP':esc(t('wrongA'))+' '+esc(tr(w))}</span><button class="next" id="nx" type="button">${esc(Q.i+1<Q.items.length?t('next'):t('finish'))} →</button>`;
+    $('nx').onclick = () => { Q.i++; quizCard(); }; $('nx').focus();
+  };
+  btns.forEach(b=>b.onclick=()=>answer(b));
+  box.onkeydown = e => { const n = +e.key; if (n>=1&&n<=btns.length) answer(btns[n-1]); };
+}
+
+/* ---------- stats ---------- */
+function stats(){
+  const lv = level(P.xp), a = lvlXp(lv), b = lvlXp(lv+1), st = liveStreak(), known = Object.keys(P.known).length;
+  $('sXp').textContent = P.xp; $('sLvl').textContent = lv; $('sSt').textContent = st; $('sSt').classList.toggle('flame', st>0); $('sLe').textContent = `${known}/${WORDS.length}`;
+  $('xpTop').textContent = P.xp; $('stTop').textContent = st;
+  $('lvlA').textContent = `${P.xp-a} / ${b-a} XP`; $('lvlB').textContent = `${b-P.xp} XP ${t('toLvl')} ${lv+1}`;
+  $('lvlBar').style.width = ((P.xp-a)/(b-a)*100)+'%';
+  $('mast').innerHTML = CATS.map(c=>{ const ws = WORDS.filter(w=>w.category===c), k = ws.filter(w=>P.known[w.id]).length;
+    return `<div><span>${esc(catName(c))}</span><div class="bar2"><i style="width:${k/ws.length*100}%"></i></div><span>${k}/${ws.length}</span></div>`; }).join('');
+}
+function toast(m){ const e=$('toast'); e.textContent=m; e.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>e.classList.remove('on'),1500); }
+
+/* ---------- language & tabs ---------- */
+function setLang(l){
+  L = T[l]?l:'en'; document.documentElement.lang = L; store.set('pa.lang',L);
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  document.querySelectorAll('[data-t-html]').forEach(e=>e.innerHTML=t(e.dataset.tHtml));
+  document.querySelectorAll('[data-t-ph]').forEach(e=>e.placeholder=t(e.dataset.tPh));
+  document.querySelectorAll('[data-t-aria]').forEach(e=>e.setAttribute('aria-label',t(e.dataset.tAria)));
+  document.querySelectorAll('.lang button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lang===L)));
+  fillCats(); renderDict(); wotd(); stats(); Q && Q.i<Q.items.length ? quizCard() : Q ? quizCard() : quizIntro();
+}
+function show(v){
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===v)));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id===v));
+  if (v==='learn' && (!Q || Q.i>=Q.items.length)) quizIntro();
+  if (v==='dict') renderDict();
+  history.replaceState(null,'','#'+v);
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+$('q').addEventListener('input',renderDict);
+$('cat').addEventListener('change',()=>{ store.set('pa.cat',$('cat').value); renderDict(); if (!Q||Q.i>=Q.items.length) quizIntro(); });
+$('reset').onclick = () => { if (!confirm(t('resetQ'))) return; Object.assign(P,{xp:0,streak:0,last:null,known:{}}); save(); stats(); renderDict(); quizIntro(); };
+document.querySelectorAll('.lang button').forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+setLang(L);
+if (location.hash==='#learn') show('learn');
+})();
+</script>
+</body>
+</html>
