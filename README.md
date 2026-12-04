@@ -2,6 +2,12 @@
 
 A community-driven language learning platform for the Pamiri language, with word contributions, quizzes, XP/streaks, and a leaderboard.
 
+## Browser version
+
+`docs/index.html` is a standalone version that runs on GitHub Pages with no server: the 223 seed words, search across Shugni, English, Russian and Tajik, a word of the day, and quizzes with XP, levels and a daily streak saved in the browser. Interface in Tajik, Russian and English.
+
+To publish it: **Settings → Pages → Deploy from a branch → `main` / `/docs`**.
+
 ## Tech Stack
 
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS
