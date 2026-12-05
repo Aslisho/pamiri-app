@@ -12,7 +12,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { CATEGORY_UNLOCKS, CATEGORY_RU, APPROVAL_THRESHOLD, type PendingWordReview } from "@shared/schema";
 import { cap } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Check, Sparkles, CheckCircle, ThumbsUp, ThumbsDown, ClipboardList, AlertTriangle } from "lucide-react";
+import { Check, Sparkles, CheckCircle, ThumbsUp, ThumbsDown, ClipboardList, AlertTriangle, Info } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Example words that help users pick the right category
@@ -194,7 +194,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <p className="text-base font-semibold">{t("add.thanks")}</p>
             <div className="flex items-center justify-center gap-1 text-primary font-bold">
               <Sparkles size={16} />
-              <span>+50 XP</span>
+              <span>{t("add.xpOnApproval")}</span>
             </div>
             <p className="text-xs text-muted-foreground">
               {t("add.sentForReview")}

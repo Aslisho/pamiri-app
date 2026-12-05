@@ -16,12 +16,14 @@ import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import Database from "better-sqlite3";
 import pg from "pg";
+import { isModeratorUsername } from "./security";
 const { Pool } = pg;
 
 export interface IStorage {
   // Users
   createUser(user: InsertUser, passwordHash?: string): Promise<User>;
   getUser(id: string): Promise<User | undefined>;
+  setUserRoleByUsername(username: string, role: string): Promise<void>;
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   getPasswordHash(userId: string): Promise<string | null>;
@@ -463,7 +465,7 @@ export class PostgresStorage implements IStorage {
   async createUser(insert: InsertUser, passwordHash?: string): Promise<User> {
     const id = randomUUID();
     const now = new Date().toISOString();
-    const role = insert.username === "kalkut2014" ? "moderator" : "user";
+    const role = isModeratorUsername(insert.username) ? "moderator" : "user";
     const email = insert.email || null;
     await this.pool.query(
       `INSERT INTO users (id, username, display_name, email, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash)
@@ -499,6 +501,10 @@ export class PostgresStorage implements IStorage {
 
   async setUserEmail(userId: string, email: string): Promise<void> {
     await this.pool.query("UPDATE users SET email = $1 WHERE id = $2", [email, userId]);
+  }
+
+  async setUserRoleByUsername(username: string, role: string): Promise<void> {
+    await this.pool.query("UPDATE users SET role = $1 WHERE LOWER(username) = LOWER($2)", [role, username]);
   }
 
   async updateUserXp(id: string, xp: number): Promise<User | undefined> {
@@ -1093,13 +1099,14 @@ if (process.env.DATABASE_URL) {
     private rowToBadge(row: any): Badge { return { id: row.id, userId: row.user_id, badgeType: row.badge_type, earnedAt: row.earned_at }; }
     private rowToNews(row: any): NewsItem { return { id: row.id, title: row.title, content: row.content, authorId: row.author_id, createdAt: row.created_at }; }
 
-    async createUser(insert: InsertUser, passwordHash?: string): Promise<User> { const id = randomUUID(); const now = new Date().toISOString(); const role = insert.username === "kalkut2014" ? "moderator" : "user"; const email = insert.email || null; this.db.prepare(`INSERT INTO users (id, username, display_name, email, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 0, 0, NULL, ?, ?)`).run(id, insert.username, insert.displayName, email, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null); return (await this.getUser(id))!; }
+    async createUser(insert: InsertUser, passwordHash?: string): Promise<User> { const id = randomUUID(); const now = new Date().toISOString(); const role = isModeratorUsername(insert.username) ? "moderator" : "user"; const email = insert.email || null; this.db.prepare(`INSERT INTO users (id, username, display_name, email, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 0, 0, NULL, ?, ?)`).run(id, insert.username, insert.displayName, email, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null); return (await this.getUser(id))!; }
     async getUser(id: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE id = ?").get(id) as any; return row ? this.rowToUser(row) : undefined; }
     async getUserByUsername(username: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE username = ?").get(username) as any; return row ? this.rowToUser(row) : undefined; }
     async getUserByEmail(email: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?)").get(email) as any; return row ? this.rowToUser(row) : undefined; }
     async getPasswordHash(userId: string): Promise<string | null> { const row = this.db.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId) as any; return row?.password_hash || null; }
     async setPasswordHash(userId: string, passwordHash: string): Promise<void> { this.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, userId); }
     async setUserEmail(userId: string, email: string): Promise<void> { this.db.prepare("UPDATE users SET email = ? WHERE id = ?").run(email, userId); }
+    async setUserRoleByUsername(username: string, role: string): Promise<void> { this.db.prepare("UPDATE users SET role = ? WHERE LOWER(username) = LOWER(?)").run(role, username); }
     async updateUserXp(id: string, xp: number): Promise<User | undefined> { const user = await this.getUser(id); if (!user) return undefined; const newXp = user.totalXp + xp; const newLevel = getLevelFromXp(newXp); this.db.prepare("UPDATE users SET total_xp = ?, level = ? WHERE id = ?").run(newXp, newLevel, id); return this.getUser(id); }
     async updateUserStreak(id: string): Promise<User | undefined> { const user = await this.getUser(id); if (!user) return undefined; const today = new Date().toISOString().split("T")[0]; if (user.lastActiveDate === today) return user; const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0]; let newStreak: number; if (user.lastActiveDate === yesterday) { newStreak = user.currentStreak + 1; } else { newStreak = 1; } const newLongest = Math.max(newStreak, user.longestStreak); this.db.prepare("UPDATE users SET current_streak = ?, longest_streak = ?, last_active_date = ? WHERE id = ?").run(newStreak, newLongest, today, id); return this.getUser(id); }
     async updateUserPreferences(id: string, lang: string, script: string): Promise<User | undefined> { this.db.prepare("UPDATE users SET preferred_language = ?, preferred_script = ? WHERE id = ?").run(lang, script, id); return this.getUser(id); }

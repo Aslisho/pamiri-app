@@ -5,6 +5,9 @@ import { storage } from "./storage";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import {
+  safeUser, publicUser, makeRateLimiter, clientIp, sendError, signIn, moderatorUsernames,
+} from "./security";
+import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
   insertSuggestionSchema, insertSuggestionVoteSchema,
   registerUserSchema, loginSchema,
@@ -12,11 +15,6 @@ import {
   type QuizQuestion, type Word, type User,
 } from "@shared/schema";
 
-/** Strip password hash before sending user to client */
-function safeUser(u: User): Omit<User, "password"> {
-  const { password: _pw, ...rest } = u;
-  return rest;
-}
 
 // ─── Session type augmentation ───────────────────────────────────────────────
 declare module "express-session" {
@@ -34,64 +32,84 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-function requireModerator(req: Request, res: Response, next: NextFunction) {
-  if (!req.session?.userId || req.session.role !== "moderator") {
+async function requireModerator(req: Request, res: Response, next: NextFunction) {
+  // Check the role in the database on every request, so a demoted or deleted
+  // moderator loses access at once instead of keeping it in an old session.
+  if (!req.session?.userId) {
+    return res.status(403).json({ error: "Доступ запрещён" });
+  }
+  const user = await storage.getUser(req.session.userId);
+  if (!user || user.role !== "moderator") {
     return res.status(403).json({ error: "Доступ запрещён" });
   }
   next();
 }
 
 // ─── Rate limiters ───────────────────────────────────────────────────────────
-const voteRateMap = new Map<string, number[]>();
-const VOTE_RATE_LIMIT = 30;
-const VOTE_RATE_WINDOW = 60_000;
-
-function isRateLimited(userId: string): boolean {
-  const now = Date.now();
-  const timestamps = (voteRateMap.get(userId) || []).filter(t => now - t < VOTE_RATE_WINDOW);
-  if (timestamps.length >= VOTE_RATE_LIMIT) return true;
-  timestamps.push(now);
-  voteRateMap.set(userId, timestamps);
-  // Clean up entries older than window to prevent unbounded map growth
-  if (timestamps.length === 1) {
-    setTimeout(() => {
-      const cur = voteRateMap.get(userId);
-      if (cur && cur.every(t => Date.now() - t >= VOTE_RATE_WINDOW)) voteRateMap.delete(userId);
-    }, VOTE_RATE_WINDOW);
-  }
-  return false;
-}
-
-// Login rate limiter: 10 attempts per IP per minute
-const loginRateMap = new Map<string, number[]>();
-const LOGIN_RATE_LIMIT = 10;
-const LOGIN_RATE_WINDOW = 60_000;
-
-function isLoginRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const timestamps = (loginRateMap.get(ip) || []).filter(t => now - t < LOGIN_RATE_WINDOW);
-  if (timestamps.length >= LOGIN_RATE_LIMIT) return true;
-  timestamps.push(now);
-  loginRateMap.set(ip, timestamps);
-  if (timestamps.length === 1) {
-    setTimeout(() => {
-      const cur = loginRateMap.get(ip);
-      if (cur && cur.every(t => Date.now() - t >= LOGIN_RATE_WINDOW)) loginRateMap.delete(ip);
-    }, LOGIN_RATE_WINDOW);
-  }
-  return false;
-}
+const isRateLimited = makeRateLimiter(30, 60_000);              // votes per user per minute
+const isLoginRateLimited = makeRateLimiter(10, 60_000);         // login attempts per IP per minute
+const isRegisterRateLimited = makeRateLimiter(5, 60 * 60_000);  // new accounts per IP per hour
+const isResetRateLimited = makeRateLimiter(10, 15 * 60_000);    // forgot/reset attempts per IP
+const isWordSubmitLimited = makeRateLimiter(30, 60 * 60_000);   // new words per user per hour
+const isSuggestLimited = makeRateLimiter(30, 60 * 60_000);      // suggestions per user per hour
 
 const AUTO_APPROVE_THRESHOLD = 5;
+const WORD_APPROVED_XP = 50;
+const SUGGESTION_APPROVED_XP = 10;
+
+const normalizeAnswer = (s: string) =>
+  (s || "").trim().normalize("NFC").toLowerCase();
+
+// ─── Games tracked on the server ─────────────────────────────────────────────
+// The server remembers each user's current quiz or match game and grades the
+// answers itself, so XP can no longer be claimed by sending a made-up score.
+type ActiveGame = {
+  mode: "quiz" | "match";
+  answers: Map<number, string | null>; // wordId -> normalized correct answer (null for match)
+  results: Map<number, boolean>;       // wordId -> answered correctly
+  startedAt: number;
+};
+const activeGames = new Map<string, ActiveGame>();
+const GAME_TTL = 2 * 60 * 60 * 1000;
+setInterval(() => {
+  const now = Date.now();
+  activeGames.forEach((g, userId) => { if (now - g.startedAt > GAME_TTL) activeGames.delete(userId); });
+}, 10 * 60 * 1000).unref?.();
 
 // In-memory password reset tokens (15-minute expiry, cleared on use)
 const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
+
+// ─── Rewards on approval ─────────────────────────────────────────────────────
+// XP for a contributed word is given when the word is approved, not when it is
+// sent, so sending many unchecked words no longer earns anything.
+async function rewardApprovedWord(word: Word) {
+  if (!word.addedByUserId || word.source !== "community") return;
+  const authorId = word.addedByUserId;
+  await storage.updateUserXp(authorId, WORD_APPROVED_XP);
+  await storage.createXpLog({
+    userId: authorId,
+    actionType: "word_contribution",
+    xpEarned: WORD_APPROVED_XP,
+    details: `Word approved: ${word.latinPamiri}`,
+  });
+  const approvedByAuthor = (await storage.getAllVerifiedWords()).filter(w => w.addedByUserId === authorId);
+  if (approvedByAuthor.length >= 10 && !(await storage.hasBadge(authorId, "word_warrior"))) {
+    await storage.createBadge({ userId: authorId, badgeType: "word_warrior" });
+  }
+}
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // Give moderator rights to the usernames listed in MODERATOR_USERNAMES
+  for (const name of Array.from(moderatorUsernames())) {
+    await storage.setUserRoleByUsername(name, "moderator").catch((err: any) =>
+      console.error("Could not set moderator role:", err?.message),
+    );
+  }
 
   // Health check
   app.get("/api/health", (_req, res) => {
@@ -100,6 +118,9 @@ export async function registerRoutes(
 
   // Auth - Register
   app.post("/api/auth/register", async (req, res) => {
+    if (isRegisterRateLimited(clientIp(req))) {
+      return res.status(429).json({ error: "Слишком много регистраций. Попробуйте позже." });
+    }
     try {
       const parsed = registerUserSchema.parse(req.body);
       const email = parsed.email && parsed.email.trim() !== "" ? parsed.email.trim().toLowerCase() : null;
@@ -115,17 +136,9 @@ export async function registerRoutes(
       const existing = await storage.getUserByUsername(parsed.username.trim());
 
       if (existing) {
-        // Allow legacy users (no password) to claim their account
-        const existingHash = await storage.getPasswordHash(existing.id);
-        if (existingHash) {
-          return res.status(409).json({ error: "Имя пользователя уже занято" });
-        }
-        const passwordHash = await bcrypt.hash(parsed.password, 10);
-        await storage.setPasswordHash(existing.id, passwordHash);
-        if (email) await storage.setUserEmail(existing.id, email);
-        req.session.userId = existing.id;
-        req.session.role = existing.role;
-        return res.json(safeUser(existing));
+        // Taken — including old accounts without a password. Letting anyone
+        // "claim" those by registering the same name allowed account takeover.
+        return res.status(409).json({ error: "Имя пользователя уже занято" });
       }
 
       const passwordHash = await bcrypt.hash(parsed.password, 10);
@@ -141,21 +154,16 @@ export async function registerRoutes(
         passwordHash
       );
 
-      req.session.userId = user.id;
-      req.session.role = user.role;
+      await signIn(req, user);
       return res.json(safeUser(user));
     } catch (e: any) {
-      if (e.name === "ZodError") {
-        return res.status(400).json({ error: e.errors[0]?.message || "Ошибка валидации" });
-      }
-      return res.status(500).json({ error: e.message });
+      return sendError(res, e);
     }
   });
 
   // Auth - Login (accepts username or email)
   app.post("/api/auth/login", async (req, res) => {
-    const ip = req.ip || req.socket.remoteAddress || "unknown";
-    if (isLoginRateLimited(ip)) {
+    if (isLoginRateLimited(clientIp(req))) {
       return res.status(429).json({ error: "Too many login attempts. Please try again in a minute." });
     }
     try {
@@ -187,14 +195,13 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Неверные данные для входа" });
       }
 
-      req.session.userId = user.id;
-      req.session.role = user.role;
+      await signIn(req, user);
       return res.json(safeUser(user));
     } catch (e: any) {
       if (e.name === "ZodError") {
         return res.status(400).json({ error: "Введите имя пользователя / email и пароль" });
       }
-      return res.status(500).json({ error: e.message });
+      return sendError(res, e);
     }
   });
 
@@ -223,7 +230,7 @@ export async function registerRoutes(
   app.post("/api/auth/change-password", requireAuth, async (req, res) => {
     try {
       const { currentPassword, newPassword } = req.body;
-      if (!currentPassword || !newPassword || newPassword.length < 6) {
+      if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 6) {
         return res.status(400).json({ error: "Новый пароль должен содержать минимум 6 символов" });
       }
       const userId = req.session.userId!;
@@ -239,15 +246,18 @@ export async function registerRoutes(
       await storage.setPasswordHash(userId, newHash);
       return res.json({ success: true });
     } catch (e: any) {
-      return res.status(500).json({ error: e.message });
+      return sendError(res, e);
     }
   });
 
   // Forgot password — sends reset token to user's email
   app.post("/api/auth/forgot-password", async (req, res) => {
+    if (isResetRateLimited(clientIp(req))) {
+      return res.status(429).json({ error: "Слишком много попыток. Попробуйте позже." });
+    }
     try {
       const { email } = req.body;
-      if (!email || !email.includes("@")) {
+      if (typeof email !== "string" || !email.includes("@")) {
         return res.status(400).json({ error: "Введите корректный email" });
       }
       const user = await storage.getUserByEmail(email.trim().toLowerCase());
@@ -281,15 +291,18 @@ export async function registerRoutes(
 
       return res.json({ sent: true });
     } catch (e: any) {
-      return res.status(500).json({ error: e.message });
+      return sendError(res, e);
     }
   });
 
   // Reset password using the token from forgot-password
   app.post("/api/auth/reset-password", async (req, res) => {
+    if (isResetRateLimited(clientIp(req))) {
+      return res.status(429).json({ error: "Слишком много попыток. Попробуйте позже." });
+    }
     try {
       const { token, newPassword } = req.body;
-      if (!token || !newPassword || newPassword.length < 6) {
+      if (typeof token !== "string" || typeof newPassword !== "string" || newPassword.length < 6) {
         return res.status(400).json({ error: "Новый пароль должен содержать минимум 6 символов" });
       }
       const entry = resetTokenMap.get(token.toUpperCase());
@@ -301,7 +314,7 @@ export async function registerRoutes(
       resetTokenMap.delete(token.toUpperCase());
       return res.json({ success: true });
     } catch (e: any) {
-      return res.status(500).json({ error: e.message });
+      return sendError(res, e);
     }
   });
 
@@ -318,7 +331,7 @@ export async function registerRoutes(
   app.get("/api/users/:id", async (req, res) => {
     const user = await storage.getUser(req.params.id);
     if (!user) return res.status(404).json({ error: "User not found" });
-    return res.json(user);
+    return res.json(publicUser(user));
   });
 
   app.get("/api/users/:id/stats", async (req, res) => {
@@ -333,7 +346,7 @@ export async function registerRoutes(
     const rank = leaderboard.findIndex(u => u.id === user.id) + 1;
 
     return res.json({
-      ...user,
+      ...publicUser(user),
       badges,
       wordsLearned,
       wordsContributed: communityWords.length,
@@ -344,18 +357,21 @@ export async function registerRoutes(
   // Update preferences (authenticated)
   app.put("/api/users/preferences", requireAuth, async (req, res) => {
     const { preferredLanguage, preferredScript } = req.body;
+    if (!["ru", "sgh", "tj", "en"].includes(preferredLanguage) || !["latin", "cyrillic"].includes(preferredScript)) {
+      return res.status(400).json({ error: "Некорректные настройки" });
+    }
     const user = await storage.updateUserPreferences(
       req.session.userId!,
       preferredLanguage,
       preferredScript,
     );
     if (!user) return res.status(404).json({ error: "User not found" });
-    return res.json(user);
+    return res.json(safeUser(user));
   });
 
   app.get("/api/leaderboard", async (_req, res) => {
     const users = await storage.getLeaderboard();
-    return res.json(users);
+    return res.json(users.map(publicUser));
   });
 
   // ===== WORDS =====
@@ -396,33 +412,29 @@ export async function registerRoutes(
   app.post("/api/words", requireAuth, async (req, res) => {
     try {
       const userId = req.session.userId!;
+      if (isWordSubmitLimited(userId)) {
+        return res.status(429).json({ error: "Слишком много слов за час. Попробуйте позже." });
+      }
       const parsed = insertWordSchema.parse({
         ...req.body,
         source: "community",
         addedByUserId: userId,
       });
-      const word = await storage.createWord(parsed);
 
-      // Award 50 XP for contributing
-      await storage.updateUserXp(userId, 50);
-      await storage.createXpLog({
-        userId,
-        actionType: "word_contribution",
-        xpEarned: 50,
-        details: `Contributed word: ${parsed.latinPamiri}`,
-      });
-      await storage.updateUserStreak(userId);
-      // Check word warrior badge
-      const allWords = await storage.getAllVerifiedWords();
-      const unverified = await storage.getUnverifiedWords();
-      const userWords = [...allWords, ...unverified].filter(w => w.addedByUserId === userId);
-      if (userWords.length >= 10 && !(await storage.hasBadge(userId, "word_warrior"))) {
-        await storage.createBadge({ userId, badgeType: "word_warrior" });
+      // Reject duplicates on the server too (the client check can be skipped)
+      const latin = parsed.latinPamiri.trim().toLowerCase();
+      const existing = [...(await storage.getAllVerifiedWords()), ...(await storage.getUnverifiedWords())]
+        .find(w => w.latinPamiri.trim().toLowerCase() === latin);
+      if (existing) {
+        return res.status(409).json({ error: "Такое слово уже есть в словаре или на проверке" });
       }
 
+      const word = await storage.createWord(parsed);
+      await storage.updateUserStreak(userId);
+      // XP is awarded when the word is approved (see rewardApprovedWord)
       return res.json(word);
     } catch (e: any) {
-      return res.status(400).json({ error: e.message });
+      return sendError(res, e, 400);
     }
   });
 
@@ -441,8 +453,11 @@ export async function registerRoutes(
 
   // Mod-only: approve/reject words
   app.post("/api/words/:id/approve", requireModerator, async (req, res) => {
-    const word = await storage.approveWord(Number(req.params.id));
-    if (!word) return res.status(404).json({ error: "Word not found" });
+    const before = await storage.getWordById(Number(req.params.id));
+    if (!before) return res.status(404).json({ error: "Word not found" });
+    if (before.verified) return res.json(before);
+    const word = await storage.approveWord(before.id);
+    if (word) await rewardApprovedWord(word);
     return res.json(word);
   });
 
@@ -467,6 +482,10 @@ export async function registerRoutes(
       }
 
       const wordBefore = await storage.getWordById(parsed.wordId);
+      if (!wordBefore) return res.status(404).json({ error: "Word not found" });
+      if (wordBefore.addedByUserId === userId) {
+        return res.status(400).json({ error: "Нельзя голосовать за своё слово" });
+      }
       const isUnverifiedReview = wordBefore && !wordBefore.verified;
 
       const existingVotes = isUnverifiedReview
@@ -493,13 +512,14 @@ export async function registerRoutes(
 
       let autoApproved = false;
       if (word && !word.verified && word.upvotesCount >= AUTO_APPROVE_THRESHOLD) {
-        await storage.approveWord(word.id);
+        const approved = await storage.approveWord(word.id);
+        if (approved) await rewardApprovedWord(approved);
         autoApproved = true;
       }
 
       return res.json({ vote, word: autoApproved ? { ...word, verified: true } : word, xpEarned, autoApproved });
     } catch (e: any) {
-      return res.status(400).json({ error: e.message });
+      return sendError(res, e, 400);
     }
   });
 
@@ -531,23 +551,20 @@ export async function registerRoutes(
         russian: req.body.russian,
       });
 
+      if (isSuggestLimited(userId)) {
+        return res.status(429).json({ error: "Слишком много исправлений за час. Попробуйте позже." });
+      }
+
       const word = await storage.getWordById(parsed.wordId);
       if (!word) return res.status(404).json({ error: "Word not found" });
 
       const suggestion = await storage.createSuggestion(parsed);
-
-      await storage.updateUserXp(userId, 5);
       await storage.updateUserStreak(userId);
-      await storage.createXpLog({
-        userId,
-        actionType: "word_suggestion",
-        xpEarned: 5,
-        details: `Suggested correction for: ${word.latinPamiri}`,
-      });
 
-      return res.json({ suggestion, xpEarned: 5 });
+      // XP is awarded when a moderator approves the correction
+      return res.json({ suggestion, xpEarned: 0 });
     } catch (e: any) {
-      return res.status(400).json({ error: e.message });
+      return sendError(res, e, 400);
     }
   });
 
@@ -563,19 +580,34 @@ export async function registerRoutes(
 
       const suggestion = await storage.getSuggestionById(parsed.suggestionId);
       if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
+      if (suggestion.userId === userId) {
+        return res.status(400).json({ error: "Нельзя голосовать за своё исправление" });
+      }
 
       const vote = await storage.createSuggestionVote(parsed);
       const updated = await storage.getSuggestionById(parsed.suggestionId);
       return res.json({ vote, suggestion: updated });
     } catch (e: any) {
-      return res.status(400).json({ error: e.message });
+      return sendError(res, e, 400);
     }
   });
 
   // Mod-only: manage suggestions
   app.post("/api/suggestions/:id/approve", requireModerator, async (req, res) => {
-    const word = await storage.approveSuggestion(Number(req.params.id));
+    const suggestion = await storage.getSuggestionById(Number(req.params.id));
+    if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
+    const wasPending = suggestion.status === "pending";
+    const word = await storage.approveSuggestion(suggestion.id);
     if (!word) return res.status(404).json({ error: "Suggestion not found" });
+    if (wasPending) {
+      await storage.updateUserXp(suggestion.userId, SUGGESTION_APPROVED_XP);
+      await storage.createXpLog({
+        userId: suggestion.userId,
+        actionType: "word_suggestion",
+        xpEarned: SUGGESTION_APPROVED_XP,
+        details: `Correction approved for: ${word.latinPamiri}`,
+      });
+    }
     return res.json(word);
   });
 
@@ -600,18 +632,31 @@ export async function registerRoutes(
   // Record answer (authenticated)
   app.post("/api/progress", requireAuth, async (req, res) => {
     const userId = req.session.userId!;
-    const { wordId, correct } = req.body;
-    if (wordId === undefined || correct === undefined) {
+    const { wordId, correct, answer, matchedWordId } = req.body;
+    const id = Number(wordId);
+    if (!Number.isInteger(id) || correct === undefined) {
       return res.status(400).json({ error: "Missing fields" });
     }
-    const prog = await storage.recordAnswer(userId, Number(wordId), Boolean(correct));
+
+    let isCorrect = Boolean(correct);
+    const game = activeGames.get(userId);
+    if (game && game.answers.has(id)) {
+      // Grade on the server
+      if (game.mode === "quiz") {
+        isCorrect = typeof answer === "string" && normalizeAnswer(answer) === game.answers.get(id);
+        if (!game.results.has(id)) game.results.set(id, isCorrect); // first answer counts
+      } else {
+        isCorrect = Number(matchedWordId) === id;
+        if (isCorrect) game.results.set(id, true);
+      }
+    }
+
+    const prog = await storage.recordAnswer(userId, id, isCorrect);
     return res.json(prog);
   });
 
   // ===== QUIZ =====
 
-  const normalizeAnswer = (s: string) =>
-    (s || "").trim().normalize("NFC").toLowerCase();
 
   app.get("/api/quiz/:userId", async (req, res) => {
     const user = await storage.getUser(req.params.userId);
@@ -701,20 +746,57 @@ export async function registerRoutes(
       }
     });
 
+    // Remember the correct answers so the server can grade this quiz
+    if (req.session?.userId === user.id) {
+      activeGames.set(user.id, {
+        mode: "quiz",
+        answers: new Map(questions.map(q => [q.wordId, normalizeAnswer(q.correctAnswer)])),
+        results: new Map(),
+        startedAt: Date.now(),
+      });
+    }
+
     return res.json(questions);
+  });
+
+  // Start a match game: the client sends the words it will show
+  app.post("/api/game/start", requireAuth, async (req, res) => {
+    const userId = req.session.userId!;
+    const ids: number[] = Array.isArray(req.body?.wordIds)
+      ? req.body.wordIds.map(Number).filter((n: number) => Number.isInteger(n)).slice(0, 12)
+      : [];
+    if (ids.length === 0) return res.status(400).json({ error: "No words" });
+    const verified = new Set((await storage.getAllVerifiedWords()).map(w => w.id));
+    const valid = Array.from(new Set(ids.filter(id => verified.has(id))));
+    if (valid.length === 0) return res.status(400).json({ error: "No words" });
+    activeGames.set(userId, {
+      mode: "match",
+      answers: new Map(valid.map(id => [id, null])),
+      results: new Map(),
+      startedAt: Date.now(),
+    });
+    return res.json({ ok: true, count: valid.length });
   });
 
   // Quiz complete (authenticated — userId from session, score validated)
   app.post("/api/quiz/complete", requireAuth, async (req, res) => {
     const userId = req.session.userId!;
-    const { score, totalQuestions, categoryId } = req.body;
+    const { categoryId } = req.body;
 
     const user = await storage.getUser(userId);
     if (!user) return res.status(404).json({ error: "User not found" });
 
-    // Validate score: clamp to valid range
-    const maxQuestions = Math.min(Math.max(Number(totalQuestions) || 0, 1), 10);
-    const validatedScore = Math.max(0, Math.min(Number(score) || 0, maxQuestions));
+    // The score comes from the answers the server graded, not from the client
+    const game = activeGames.get(userId);
+    activeGames.delete(userId);
+    if (!game) {
+      return res.status(400).json({ error: "Игра не найдена. Начните заново." });
+    }
+    const maxQuestions = Math.max(1, Math.min(game.answers.size, 12));
+    const validatedScore = Math.min(
+      maxQuestions,
+      Array.from(game.results.values()).filter(Boolean).length,
+    );
 
     const oldLevel = user.level;
     let xpEarned = validatedScore * 2;
@@ -773,10 +855,12 @@ export async function registerRoutes(
 
     return res.json({
       xpEarned,
+      score: validatedScore,
+      total: maxQuestions,
       newLevel,
       newBadges,
       newUnlocks,
-      user: updatedUser,
+      user: updatedUser ? safeUser(updatedUser) : null,
     });
   });
 
@@ -796,7 +880,7 @@ export async function registerRoutes(
 
   app.get("/api/admin/users", requireModerator, async (_req, res) => {
     const users = await storage.getAllUsers();
-    return res.json(users);
+    return res.json(users.map(safeUser));
   });
 
   app.delete("/api/admin/users/:id", requireModerator, async (req, res) => {
@@ -828,7 +912,7 @@ export async function registerRoutes(
       const newsItem = await storage.createNews(parsed);
       return res.json(newsItem);
     } catch (e: any) {
-      return res.status(400).json({ error: e.message });
+      return sendError(res, e, 400);
     }
   });
 

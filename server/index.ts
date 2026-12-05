@@ -6,7 +6,8 @@ import session from "express-session";
 import { randomBytes } from "crypto";
 import connectPgSimple from "connect-pg-simple";
 import pg from "pg";
-import createMemoryStore from "memorystore";
+import { join } from "path";
+import { SqliteSessionStore } from "./sqliteSessionStore";
 
 const app = express();
 const httpServer = createServer(app);
@@ -74,8 +75,10 @@ if (process.env.DATABASE_URL) {
     createTableIfMissing: true,
   });
 } else {
-  const MemoryStore = createMemoryStore(session);
-  sessionStore = new MemoryStore({ checkPeriod: 86400000 });
+  // Keep sessions in the same SQLite file as the data, so logins survive
+  // restarts (an in-memory store logged everyone out whenever the server slept).
+  const dbPath = process.env.DATABASE_PATH || join(process.cwd(), "deve.db");
+  sessionStore = new SqliteSessionStore(dbPath);
 }
 
 app.set("trust proxy", 1);
@@ -87,7 +90,8 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: process.env.NODE_ENV === "production",
+      // COOKIE_INSECURE=1 is only for local/CI testing over plain http
+      secure: process.env.NODE_ENV === "production" && process.env.COOKIE_INSECURE !== "1",
       httpOnly: true,
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       sameSite: "lax",

@@ -40,7 +40,6 @@ export interface User {
   longestStreak: number;
   lastActiveDate: string | null;
   createdAt: string;
-  email?: string | null;
   /** Only present server-side; stripped before sending to client */
   password?: string;
 }
