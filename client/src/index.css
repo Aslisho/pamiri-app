@@ -476,15 +476,14 @@
 
 /* Login page animated gradient background */
 .login-bg {
-  background: linear-gradient(135deg,
-    hsl(var(--background)) 0%,
-    hsl(24 30% 94%) 30%,
-    hsl(30 25% 92%) 60%,
-    hsl(var(--background)) 100%
-  );
+  background:
+    radial-gradient(60% 40% at 50% 18%, rgba(217,130,43,0.14), transparent 70%),
+    hsl(var(--background));
 }
 .dark .login-bg {
-  background: linear-gradient(135deg, #0f0720 0%, #1a0d3a 50%, #0d0a1e 100%);
+  background:
+    radial-gradient(60% 40% at 50% 18%, rgba(240,163,94,0.14), transparent 70%),
+    #0e0d12;
 }
 
 /* Global smooth transitions for interactive elements */

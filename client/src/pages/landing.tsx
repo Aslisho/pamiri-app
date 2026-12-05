@@ -40,47 +40,13 @@ export default function LandingPage() {
   }, []);
   const word = FLOATING_WORDS[idx];
 
-  // Small chips that drift only along the top and bottom edges,
-  // so they never cover the text or the buttons
-  const chips = FLOATING_WORDS.map((w, i) => ({
-    w,
-    left: 4 + ((i * 41) % 84),
-    top: i % 2 === 0 ? 2 + ((i * 7) % 9) : 88 + ((i * 5) % 8),
-    delay: (i * 0.9) % 6,
-    dur: 7 + (i % 4),
-  }));
-
   return (
     <div className="relative min-h-screen overflow-hidden flex flex-col items-center justify-center px-5 py-10" style={{ background: "#0e0d12", color: "#efeae1" }}>
       {/* Glow */}
       <div className="absolute top-[18%] left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(240,163,94,0.13)" }} />
       <div className="absolute bottom-0 right-0 w-80 h-80 rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(124,58,237,0.07)" }} />
 
-      {/* Edge chips */}
-      <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
-        {chips.map((c, i) => (
-          <div
-            key={i}
-            className="absolute rounded-full px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap"
-            style={{
-              left: `${c.left}%`,
-              top: `${c.top}%`,
-              color: "rgba(239,234,225,0.55)",
-              background: "rgba(23,21,29,0.85)",
-              border: "1px solid rgba(240,163,94,0.18)",
-              animation: `edgeDrift ${c.dur}s ease-in-out ${c.delay}s infinite`,
-            }}
-          >
-            <span style={{ color: "#f0a35e" }}>{c.w.sgh}</span>
-            <span className="opacity-60"> · {c.w.ru}</span>
-          </div>
-        ))}
-      </div>
       <style>{`
-        @keyframes edgeDrift {
-          0%, 100% { transform: translateY(0); opacity: .75; }
-          50% { transform: translateY(-8px); opacity: 1; }
-        }
         @keyframes cardSwap {
           0% { opacity: 0; transform: translateY(8px); }
           100% { opacity: 1; transform: translateY(0); }

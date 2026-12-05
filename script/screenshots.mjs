@@ -16,6 +16,7 @@ for (const theme of ["dark", "light"]) {
   const page = await ctx.newPage();
   const shot = async (name, hash, wait = 1200) => {
     await page.goto(`${base}/#${hash}`);
+    await page.reload();
     await page.waitForTimeout(wait);
     await page.screenshot({ path: `${out}/${theme}-${name}.png` });
   };
@@ -25,6 +26,10 @@ for (const theme of ["dark", "light"]) {
     await page.fill('[data-testid="input-search"]', "сердце").catch(() => {});
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${out}/${theme}-03-dictionary-search.png` });
+    await shot("04-login", "/login");
+  }
+  if (theme === "light") {
+    await shot("01-landing", "/", 1500);
     await shot("04-login", "/login");
   }
   // sign up a demo user through the API (cookie lands in this browser context)
@@ -37,6 +42,8 @@ for (const theme of ["dark", "light"]) {
       body: JSON.stringify({ username: n, displayName: "Demo", password: "demo12345" }),
     });
   }, name);
+  await page.reload();
+  await page.waitForTimeout(1500);
   await shot("05-learn", "/learn", 1800);
   await shot("06-dictionary", "/dictionary");
   await shot("07-add", "/add");
