@@ -23,7 +23,7 @@ async function session(theme) {
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}/${theme}-${name}.jpg`, type: "jpeg", quality: 72 });
   };
-  const go = async (hash, wait = 1300) => { await page.goto(`${base}/#${hash}`); await page.waitForTimeout(wait); };
+  const go = async (hash, wait = 1300) => { await page.goto(`${base}/#${hash}`); await page.reload(); await page.waitForTimeout(wait); };
   return { ctx, page, snap, go };
 }
 
@@ -41,7 +41,7 @@ async function signUp(page, prefix) {
 }
 
 async function playLesson(page, snap, theme) {
-  await page.click('[data-testid="button-path-lesson"]');
+  await page.click('[data-testid="button-path-lesson"]', { timeout: 10000 });
   await page.waitForSelector('[data-testid="text-quiz-prompt"]', { timeout: 8000 });
   await snap("12-quiz-question");
   for (let i = 0; i < 12; i++) {
@@ -64,8 +64,10 @@ async function playLesson(page, snap, theme) {
   }
 }
 
+const attempt = async (label, fn) => { try { await fn(); } catch (e) { console.log(`[${label}] failed:`, e.message.split("\n")[0]); } };
+
 // ── Day theme: the whole journey ──
-{
+await attempt("day", async () => {
   const { ctx, page, snap, go } = await session("light");
   await go("/", 2000); await snap("01-landing");
   await go("/login"); await snap("02-login");
@@ -86,17 +88,17 @@ async function playLesson(page, snap, theme) {
   await go("/ranks"); await snap("22-ranks");
   await go("/profile"); await snap("23-profile");
   await ctx.close();
-}
+});
 
 // ── Night theme ──
-{
+await attempt("night", async () => {
   const { ctx, page, snap, go } = await session("dark");
   await go("/", 2000); await snap("01-landing");
   await signUp(page, "night");
   await go("/learn", 1800); await snap("10-trail");
   await playLesson(page, snap, "dark");
   await ctx.close();
-}
+});
 
 await browser.close();
 console.log("screenshots saved to", out);
