@@ -44,7 +44,7 @@ export default function ResetPasswordPage() {
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <motion.div className="absolute -top-10 -left-10 w-40 h-40 rounded-full bg-primary/10 blur-3xl"
           animate={{ y: [0, 20, 0] }} transition={{ duration: 8, repeat: Infinity }} />
-        <motion.div className="absolute bottom-20 right-10 w-32 h-32 rounded-full bg-orange-400/10 blur-2xl"
+        <motion.div className="absolute bottom-20 right-10 w-32 h-32 rounded-full bg-primary/10 blur-2xl"
           animate={{ y: [0, 15, 0] }} transition={{ duration: 6, repeat: Infinity }} />
       </div>
 
@@ -52,7 +52,7 @@ export default function ResetPasswordPage() {
         <div className="text-center space-y-3">
           <div className="flex justify-center">
             <div className="w-20 h-20 rounded-[24px] flex items-center justify-center text-white"
-              style={{ background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)", boxShadow: "0 8px 40px rgba(240,163,94,0.40)" }}>
+              style={{ background: "hsl(var(--primary))", boxShadow: "0 8px 40px transparent" }}>
               <ZivLogo size={44} />
             </div>
           </div>
@@ -64,7 +64,7 @@ export default function ResetPasswordPage() {
             {done ? (
               <div className="text-center space-y-4 py-4">
                 <div className="flex justify-center">
-                  <CheckCircle size={48} className="text-green-500" />
+                  <CheckCircle size={48} className="text-success" />
                 </div>
                 <p className="font-semibold">Пароль успешно изменён!</p>
                 <Button className="w-full h-11" onClick={() => navigate("/login")}>

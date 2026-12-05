@@ -121,8 +121,8 @@ export default function ProfilePage() {
           <div
             className="w-20 h-20 rounded-full text-white flex items-center justify-center text-3xl font-black"
             style={{
-              background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-              boxShadow: "0 4px 24px rgba(240,163,94,0.40)",
+              background: "hsl(var(--primary))",
+              boxShadow: "0 4px 24px transparent",
             }}
           >
             {user.displayName.charAt(0).toUpperCase()}
@@ -233,7 +233,7 @@ export default function ProfilePage() {
           <Card>
             <CardContent className="pt-4 pb-4 space-y-3">
               {changePasswordDone ? (
-                <div className="flex items-center gap-2 text-green-600 text-sm py-2">
+                <div className="flex items-center gap-2 text-success text-sm py-2">
                   <CheckCircle size={16} />
                   <span>Пароль успешно изменён!</span>
                 </div>

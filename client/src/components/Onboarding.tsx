@@ -23,7 +23,7 @@ const STEPS = [
     title: "Добро пожаловать в Deve!",
     titleSgh: "Salōmolek!",
     body: "Deve — приложение для изучения шугнанского языка. Учите слова в своём темпе, когда удобно — дома, в дороге, в любое время.",
-    color: "from-amber-400 to-orange-600",
+    color: "from-primary to-primary",
   },
   {
     icon: Zap,
@@ -31,7 +31,7 @@ const STEPS = [
     title: "Учиться — это интересно",
     titleSgh: "Ẋeydo!",
     body: "Тесты, карточки, игры на сопоставление слов. За каждый правильный ответ вы получаете XP и открываете новые темы.",
-    color: "from-rose-500 to-red-600",
+    color: "from-rose-500 to-destructive",
   },
   {
     icon: Users,
@@ -39,7 +39,7 @@ const STEPS = [
     title: "Живой словарь",
     titleSgh: "Jamoat!",
     body: "Знаете слово, которого нет в словаре? Добавьте его. Другие пользователи проверят — и оно появится для всех.",
-    color: "from-emerald-500 to-teal-600",
+    color: "from-success to-teal-600",
   },
 ];
 

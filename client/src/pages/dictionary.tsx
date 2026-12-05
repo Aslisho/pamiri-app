@@ -116,7 +116,7 @@ export default function DictionaryPage() {
             <div className="flex items-center justify-between gap-3 min-h-[40px]">
               {!wordFlipped ? (
                 <>
-                  <p className="text-xl font-black font-display lang-sh">
+                  <p className="text-xl lang-sh word-text">
                     {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
                       ? wordOfTheDay.cyrillicPamiri
                       : wordOfTheDay.latinPamiri)}
@@ -229,7 +229,7 @@ export default function DictionaryPage() {
                       <p className="mono-label text-muted-foreground mb-1">
                         {getCategoryName(word.category, lang)}
                       </p>
-                      <p className="text-xl font-black lang-sh font-display leading-tight">
+                      <p className="text-xl lang-sh leading-tight word-text">
                         {cap(script === "cyrillic" && word.cyrillicPamiri
                           ? word.cyrillicPamiri
                           : word.latinPamiri)}
@@ -350,7 +350,7 @@ function SuggestionForm({ word, userId, onClose }: { word: Word; userId: string;
 
   if (submitted) {
     return (
-      <div className="text-center py-2 text-xs text-green-600 font-medium">
+      <div className="text-center py-2 text-xs text-success font-medium">
         {t("dict.correctionSent")}
       </div>
     );
@@ -453,21 +453,21 @@ function SuggestionsList({ wordId, userId }: { wordId: number; userId: string })
               <Button
                 variant="ghost"
                 size="sm"
-                className={`h-6 w-6 p-0 ${userVoted === "up" ? "text-green-600 bg-green-100 dark:bg-green-900/40" : ""}`}
+                className={`h-6 w-6 p-0 ${userVoted === "up" ? "text-success bg-success/15" : ""}`}
                 onClick={() => voteMutation.mutate({ suggestionId: s.id, voteType: "up" })}
                 disabled={s.userId === userId}
               >
                 <ThumbsUp size={11} />
               </Button>
               <span className={`text-[10px] font-bold min-w-[16px] text-center ${
-                s.upvotesCount > 0 ? "text-green-600" : s.upvotesCount < 0 ? "text-red-600" : "text-muted-foreground"
+                s.upvotesCount > 0 ? "text-success" : s.upvotesCount < 0 ? "text-destructive" : "text-muted-foreground"
               }`}>
                 {s.upvotesCount > 0 ? `+${s.upvotesCount}` : s.upvotesCount}
               </span>
               <Button
                 variant="ghost"
                 size="sm"
-                className={`h-6 w-6 p-0 ${userVoted === "down" ? "text-red-600 bg-red-100 dark:bg-red-900/40" : ""}`}
+                className={`h-6 w-6 p-0 ${userVoted === "down" ? "text-destructive bg-destructive/15" : ""}`}
                 onClick={() => voteMutation.mutate({ suggestionId: s.id, voteType: "down" })}
                 disabled={s.userId === userId}
               >

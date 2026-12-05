@@ -41,10 +41,10 @@ export function DailyGoalCard({ status }: { status: LearningStatus | undefined }
                   : "Один короткий урок — и цель ближе."}
           </p>
           <div className="flex items-center gap-3 text-xs pt-0.5">
-            <span className="flex items-center gap-1 text-orange-500 font-semibold" title="Дней подряд">
+            <span className="flex items-center gap-1 text-primary font-semibold" title="Дней подряд">
               <Flame size={13} /> {status.streak}
             </span>
-            <span className="flex items-center gap-1 text-sky-400" title="Заморозка серии спасает пропущенный день">
+            <span className="flex items-center gap-1 text-accent" title="Заморозка серии спасает пропущенный день">
               <Snowflake size={13} /> {status.streakFreezes}/{status.maxStreakFreezes}
             </span>
             {status.dueReviews > 0 && (

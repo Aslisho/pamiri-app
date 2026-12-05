@@ -7,8 +7,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest } from "@/lib/queryClient";
 import type { User } from "@shared/schema";
 
-const TROPHY_COLORS = ["text-yellow-400", "text-slate-400", "text-amber-600"];
-const TOP3_BORDER = ["border-yellow-400/30 bg-yellow-400/5", "border-slate-400/20 bg-slate-400/5", "border-amber-600/25 bg-amber-600/5"];
+const TROPHY_COLORS = ["text-primary", "text-slate-400", "text-primary"];
+const TOP3_BORDER = ["border-primary/30 bg-primary/5", "border-slate-400/20 bg-slate-400/5", "border-primary/25 bg-primary/5"];
 
 export default function RanksPage() {
   const { user } = useUser();
@@ -74,7 +74,7 @@ export default function RanksPage() {
                         : "bg-secondary text-secondary-foreground"
                     }`}
                     style={isCurrentUser || index < 3 ? {
-                      background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                      background: "hsl(var(--primary))",
                       boxShadow: "0 2px 8px rgba(240,163,94,0.30)",
                     } : undefined}
                   >
@@ -94,7 +94,7 @@ export default function RanksPage() {
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span>{t("ranks.level")} {u.level}</span>
                       {u.currentStreak > 0 && (
-                        <span className="flex items-center gap-0.5 text-orange-500 font-medium">
+                        <span className="flex items-center gap-0.5 text-primary font-medium">
                           <Flame size={11} />
                           {u.currentStreak} {t("ranks.days")}
                         </span>

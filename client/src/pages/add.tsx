@@ -185,8 +185,8 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
               <div
                 className="w-16 h-16 rounded-full flex items-center justify-center text-white"
                 style={{
-                  background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-                  boxShadow: "0 4px 20px rgba(240,163,94,0.40)",
+                  background: "hsl(var(--primary))",
+                  boxShadow: "0 4px 20px transparent",
                 }}
               >
                 <Check size={32} />
@@ -214,12 +214,12 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     value={latinPamiri}
                     onChange={e => setLatinPamiri(e.target.value)}
                     onFocus={() => setFocusedField("latin")}
-                    className={`h-10 ${duplicateCheck?.exists ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
+                    className={`h-10 ${duplicateCheck?.exists ? "border-primary focus-visible:ring-primary" : ""}`}
                   />
                   {duplicateCheck?.exists && (
-                    <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 mt-1">
-                      <AlertTriangle size={13} className="text-amber-500 mt-0.5 shrink-0" />
-                      <div className="text-xs text-amber-700 dark:text-amber-400">
+                    <div className="flex items-start gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2 mt-1">
+                      <AlertTriangle size={13} className="text-primary mt-0.5 shrink-0" />
+                      <div className="text-xs text-primary dark:text-primary">
                         <span className="font-semibold">Слово уже существует.</span>
                         {duplicateCheck.word && (
                           <span> «{cap(duplicateCheck.word.latinPamiri)}» — {duplicateCheck.word.english} / {duplicateCheck.word.russian}</span>
@@ -324,7 +324,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <button
               className="w-full py-3.5 rounded-2xl text-base font-bold text-white flex items-center justify-center transition-all duration-200 hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
               style={{
-                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                background: "hsl(var(--primary))",
                 boxShadow: "0 4px 16px rgba(240,163,94,0.35)",
               }}
               disabled={!canSubmit || submitMutation.isPending}
@@ -472,7 +472,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                 .replace("{y}", String(closeToApproval))}
             </p>
             {closeToApproval > 0 && (
-              <p className="text-sm text-green-600 font-medium">
+              <p className="text-sm text-success font-medium">
                 {closeToApproval} слов близки к одобрению
               </p>
             )}
@@ -510,14 +510,14 @@ export function ReviewQueue({ user, isModerator = false }: {
             exit={{ opacity: 0, y: -10 }}
             className="text-center space-y-1"
           >
-            <p className="text-sm font-medium text-green-600 dark:text-green-400">
+            <p className="text-sm font-medium text-success dark:text-success">
               {t("add.voteRecorded").replace("{n}", voteFeedback.netVotes > 0 ? `+${voteFeedback.netVotes}` : String(voteFeedback.netVotes))}
             </p>
             {voteFeedback.autoApproved && (
-              <p className="text-xs font-medium text-green-600">Сообщество согласно — слово добавлено в словарь!</p>
+              <p className="text-xs font-medium text-success">Сообщество согласно — слово добавлено в словарь!</p>
             )}
             {voteFeedback.autoRejected && (
-              <p className="text-xs font-medium text-red-500">Сообщество решило: слово не прошло проверку.</p>
+              <p className="text-xs font-medium text-destructive">Сообщество решило: слово не прошло проверку.</p>
             )}
             {(voteFeedback.xpEarned ?? 0) > 0 && (
               <div className="flex items-center justify-center gap-1 text-primary font-bold text-sm">
@@ -579,10 +579,10 @@ export function ReviewQueue({ user, isModerator = false }: {
                   )}
                 </div>
                 <div className="flex gap-3 text-xs">
-                  <span className="flex items-center gap-1 text-green-500 font-medium">
+                  <span className="flex items-center gap-1 text-success font-medium">
                     <ThumbsUp size={12} /> {word.upVotes}
                   </span>
-                  <span className="flex items-center gap-1 text-red-500 font-medium">
+                  <span className="flex items-center gap-1 text-destructive font-medium">
                     <ThumbsDown size={12} /> {word.downVotes}
                   </span>
                 </div>
@@ -591,8 +591,8 @@ export function ReviewQueue({ user, isModerator = false }: {
               {/* Progress toward a community decision */}
               <div className="space-y-1 pt-1" data-testid="consensus-progress">
                 <div className="h-1.5 rounded-full bg-muted overflow-hidden flex">
-                  <div className="h-full bg-green-500" style={{ width: `${Math.min(100, (word.upVotes / required) * 100)}%` }} />
-                  <div className="h-full bg-red-500" style={{ width: `${Math.min(100 - Math.min(100, (word.upVotes / required) * 100), (word.downVotes / required) * 100)}%` }} />
+                  <div className="h-full bg-success" style={{ width: `${Math.min(100, (word.upVotes / required) * 100)}%` }} />
+                  <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (word.upVotes / required) * 100), (word.downVotes / required) * 100)}%` }} />
                 </div>
                 <p className="text-[10px] text-muted-foreground">
                   {word.upVotes + word.downVotes}/{required} голосов · нужно {rules?.approvePercent ?? 75}% «верно»
@@ -613,7 +613,7 @@ export function ReviewQueue({ user, isModerator = false }: {
         <div className="grid grid-cols-2 gap-3">
           <Button
             variant="outline"
-            className="h-12 text-sm font-semibold border-red-500/40 text-red-500 hover:bg-red-500/10"
+            className="h-12 text-sm font-semibold border-destructive/40 text-destructive hover:bg-destructive/10"
             disabled={isVoting}
             onClick={() => voteMutation.mutate({ wordId: word.id, voteType: "down" })}
           >
@@ -621,7 +621,7 @@ export function ReviewQueue({ user, isModerator = false }: {
             {t("add.incorrect")}
           </Button>
           <Button
-            className="h-12 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white"
+            className="h-12 text-sm font-semibold bg-success hover:bg-success text-white"
             disabled={isVoting}
             onClick={() => voteMutation.mutate({ wordId: word.id, voteType: "up" })}
           >
