@@ -13,6 +13,16 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Deve" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Apply the theme before anything paints, so there is no light flash on load -->
+    <script>
+      (function () {
+        var t = "dark";
+        try { t = localStorage.getItem("deve-theme") || "dark"; } catch (e) {}
+        var d = document.documentElement;
+        if (t === "dark") d.classList.add("dark");
+        d.style.background = t === "dark" ? "#0e0d12" : "#efeae1";
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">

@@ -470,6 +470,35 @@ if (phase === "main") {
   check((await victim.c.req("GET", "/api/auth/me")).status === 401, "deleted user's session no longer works");
   check((await client().req("POST", "/api/auth/login", { usernameOrEmail: victim.username, password: victim.password })).status === 401, "deleted user cannot log in");
 
+  section("Speed");
+  const page = await fetch(base + "/", { headers: { "Accept-Encoding": "gzip" } });
+  const html = await page.text();
+  check(page.headers.get("cache-control") === "no-cache", "app page is always checked for updates");
+  const asset = html.match(/assets\/[\w.-]+\.js/)?.[0];
+  if (check(!!asset, "page links its JavaScript")) {
+    const js = await fetch(`${base}/${asset}`, { headers: { "Accept-Encoding": "gzip" } });
+    check(js.headers.get("content-encoding") === "gzip", "JavaScript is sent gzipped");
+    check(/immutable/.test(js.headers.get("cache-control") || ""), "JavaScript is cached by the browser");
+  }
+  const wordsRes = await fetch(base + "/api/words", { headers: { "Accept-Encoding": "gzip" } });
+  check(wordsRes.headers.get("content-encoding") === "gzip", "dictionary data is sent gzipped");
+
+  const timed = async (fn) => { const t = performance.now(); await fn(); return performance.now() - t; };
+  const p95 = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length * 0.95) - 1];
+  const loads = {
+    "dictionary": () => anon.req("GET", "/api/words"),
+    "leaderboard": () => anon.req("GET", "/api/leaderboard"),
+    "home status": () => users[1].c.req("GET", "/api/learning"),
+    "profile stats": () => users[1].c.req("GET", `/api/users/${users[1].id}/stats`),
+    "new lesson": () => users[(Math.random() * 20) | 0].c.req("GET", `/api/quiz/${users[0].id}`),
+  };
+  for (const [name, fn] of Object.entries(loads)) {
+    const times = await Promise.all(Array.from({ length: 40 }, () => timed(fn)));
+    const ms = Math.round(p95(times));
+    console.log(`   ${name}: 40 at once, 95% answered within ${ms} ms`);
+    check(ms < 1500, `${name} stays fast under load (${ms} ms)`);
+  }
+
   section("Errors");
   const garbage = await alice.c.req("POST", "/api/words", { nonsense: true });
   check(garbage.status === 400 && !/\.ts|at |stack/i.test(JSON.stringify(garbage.data)), "bad input gives a clean error");

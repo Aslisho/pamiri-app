@@ -8,9 +8,13 @@ import connectPgSimple from "connect-pg-simple";
 import pg from "pg";
 import { join } from "path";
 import { SqliteSessionStore } from "./sqliteSessionStore";
+import compression from "compression";
 
 const app = express();
 const httpServer = createServer(app);
+
+// gzip responses: the app's JavaScript is ~3x smaller over slow mobile networks
+app.use(compression());
 
 declare module "http" {
   interface IncomingMessage {

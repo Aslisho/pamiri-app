@@ -1,7 +1,5 @@
-// Deve service worker: shows the daily reminder.
+// Push handler, loaded into the app's service worker (vite-plugin-pwa → sw.js).
 // Reminders arrive without a payload; the text comes from the server.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {

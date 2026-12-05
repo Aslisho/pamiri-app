@@ -11,10 +11,11 @@ export function needsHomeScreenInstall(): boolean {
   return ios && !standalone;
 }
 
+/** The service worker is registered by vite-plugin-pwa; wait for it */
 export async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return null;
   try {
-    return await navigator.serviceWorker.register("/sw.js");
+    return (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register("./sw.js"));
   } catch {
     return null;
   }

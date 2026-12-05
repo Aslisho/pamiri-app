@@ -22,6 +22,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.background = "";
     try { localStorage.setItem("deve-theme", theme); } catch { /* storage unavailable */ }
   }, [theme]);
 
