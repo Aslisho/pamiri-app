@@ -14,7 +14,7 @@ const browser = await chromium.launch();
 async function session(theme) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   await ctx.addInitScript((t) => {
-    localStorage.setItem("deve-theme-v2", t);
+    localStorage.setItem("deve-theme-v3", t);
     localStorage.setItem("deve-onboarded", "true");
   }, theme);
   const page = await ctx.newPage();
@@ -57,7 +57,7 @@ async function playLesson(page, snap, theme) {
   await page.waitForSelector('[data-testid="text-results-title"]', { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(900);
   await snap("15-results");
-  if (theme === "light") {
+  if (theme === "light-flow") {
     await page.click('[data-testid="button-continue"]');
     await page.waitForTimeout(1200);
     await snap("16-trail-after-lesson");
@@ -66,9 +66,9 @@ async function playLesson(page, snap, theme) {
 
 const attempt = async (label, fn) => { try { await fn(); } catch (e) { console.log(`[${label}] failed:`, e.message.split("\n")[0]); } };
 
-// ── Day theme: the whole journey ──
-await attempt("day", async () => {
-  const { ctx, page, snap, go } = await session("light");
+// ── Night theme (default): the whole journey ──
+await attempt("night-full", async () => {
+  const { ctx, page, snap, go } = await session("dark");
   await go("/", 2000); await snap("01-landing");
   await go("/login"); await snap("02-login");
   await go("/dictionary"); await snap("03-dictionary-guest");
@@ -82,7 +82,7 @@ await attempt("day", async () => {
   await page.click('[data-testid="button-intro-next"]').catch(() => {});
   await snap("11c-intro-revealed");
   await go("/learn", 1500);
-  await playLesson(page, snap, "light");
+  await playLesson(page, snap, "light-flow");
   await go("/dictionary"); await snap("20-dictionary");
   await go("/add"); await snap("21-add");
   await go("/ranks"); await snap("22-ranks");
@@ -90,13 +90,13 @@ await attempt("day", async () => {
   await ctx.close();
 });
 
-// ── Night theme ──
-await attempt("night", async () => {
-  const { ctx, page, snap, go } = await session("dark");
+// ── Day theme ──
+await attempt("day", async () => {
+  const { ctx, page, snap, go } = await session("light");
   await go("/", 2000); await snap("01-landing");
   await signUp(page, "night");
   await go("/learn", 1800); await snap("10-trail");
-  await playLesson(page, snap, "dark");
+  await playLesson(page, snap, "light");
   await ctx.close();
 });
 

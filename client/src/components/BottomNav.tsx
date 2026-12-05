@@ -21,7 +21,7 @@ export function BottomNav() {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t-2 border-border pb-[env(safe-area-inset-bottom)]"
+      className="fixed bottom-0 left-0 right-0 z-50 bg-card/85 dark:bg-[#100d17]/85 backdrop-blur-xl border-t border-border pb-[env(safe-area-inset-bottom)]"
       data-testid="bottom-nav"
     >
       <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
@@ -42,7 +42,7 @@ export function BottomNav() {
                 ) : (
                   <span
                     className={`w-12 h-8 rounded-xl flex items-center justify-center transition-colors ${
-                      isActive ? "bg-primary/20 text-foreground" : "text-muted-foreground"
+                      isActive ? "bg-primary/15 text-primary shadow-[0_0_18px_rgba(249,115,22,.25)]" : "text-muted-foreground"
                     }`}
                   >
                     <Icon size={21} strokeWidth={isActive ? 2.6 : 2} />

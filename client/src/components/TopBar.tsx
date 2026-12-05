@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Moon, Sun, Shield, Flame, Mountain } from "lucide-react";
-import { ZivLogo } from "./ZivLogo";
+import { AppIcon } from "./AppIcon";
 import { useUser } from "@/contexts/UserContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -18,18 +18,18 @@ export function TopBar() {
   const studied = learning?.studiedToday ?? false;
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 border-b-2 border-border">
+    <header className="fixed top-0 left-0 right-0 z-50 border-b border-border">
       <div className="flex items-center justify-between h-14 max-w-lg mx-auto px-3 gap-2">
         <Link href="/learn">
-          <span className="flex items-center gap-1.5 cursor-pointer text-foreground" data-testid="logo-link" aria-label="Deve">
-            <ZivLogo size={26} />
-            <span className="font-display font-extrabold text-[15px]">deve</span>
+          <span className="flex items-center gap-2 cursor-pointer text-foreground" data-testid="logo-link" aria-label="Deve">
+            <AppIcon size={28} />
+            <span className="font-display font-black text-[17px] tracking-tight">Deve</span>
           </span>
         </Link>
 
         <div className="flex items-center gap-1.5">
           <span
-            className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold ${studied ? "text-destructive" : "text-muted-foreground"}`}
+            className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
             title={studied ? "Серия: сегодня уже занимались" : "Серия: пройдите урок сегодня"}
             data-testid="text-streak"
           >

@@ -11,6 +11,7 @@ import { LanguageProvider } from "@/contexts/LanguageContext";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
+import { NightSky } from "@/components/NightSky";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
@@ -107,6 +108,7 @@ function App() {
         <UserProvider>
           <LanguageProvider>
             <TooltipProvider>
+              <NightSky />
               <Toaster />
               <Router hook={useHashLocation}>
                 <AppRouter />

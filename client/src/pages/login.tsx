@@ -210,7 +210,7 @@ export default function LoginPage() {
                   Нет аккаунта?{" "}
                   <button
                     type="button"
-                    className="text-accent underline-offset-4 hover:underline font-extrabold"
+                    className="text-primary underline-offset-4 hover:underline font-extrabold"
                     onClick={() => { setMode("register"); setError(null); }}
                   >
                     Зарегистрироваться
@@ -221,7 +221,7 @@ export default function LoginPage() {
                   Уже есть аккаунт?{" "}
                   <button
                     type="button"
-                    className="text-accent underline-offset-4 hover:underline font-extrabold"
+                    className="text-primary underline-offset-4 hover:underline font-extrabold"
                     onClick={() => { setMode("login"); setError(null); }}
                   >
                     Войти

@@ -7,6 +7,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useLearning, refreshLearning, AUTOSTART_KEY, errorText } from "@/hooks/use-learning";
 import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { Barsik, type Mood } from "@/components/Barsik";
+import { Chorkhona } from "@/components/Chorkhona";
 import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
@@ -351,7 +352,7 @@ export default function LearnPage() {
         showCombo
         footer={
           showFeedback ? (
-            <div className={`animate-sheet border-t-2 ${correct ? "bg-success/15 border-success/40" : "bg-destructive/10 border-destructive/40"}`} data-testid="feedback-sheet">
+            <div className={`animate-sheet border-t ${correct ? "bg-success/15 dark:bg-[#0f2418]/95 border-success/50 shadow-[0_-12px_40px_rgba(74,222,128,.12)]" : "bg-destructive/10 dark:bg-[#2a0f14]/95 border-destructive/50 shadow-[0_-12px_40px_rgba(224,80,94,.12)]"}`} data-testid="feedback-sheet">
               <div className="max-w-lg mx-auto p-4 pb-6 flex flex-col gap-3">
                 <div className="flex items-center gap-3">
                   <Barsik mood={correct ? "happy" : "sad"} size={56} />
@@ -469,27 +470,33 @@ export default function LearnPage() {
   if (view === "results") {
     const xp = quizResult?.xpEarned ?? 0;
     const pct = resultTotal ? Math.round((resultScore / resultTotal) * 100) : 0;
-    const title = pct === 100 ? "Без единой ошибки!" : pct >= 70 ? "Отличный подъём!" : "Каждый шаг ведёт вверх";
+    const [titleA, titleB] = pct === 100 ? ["Без единой", "ошибки!"] : pct >= 70 ? ["Отличный", "подъём!"] : ["Каждый шаг", "ведёт вверх"];
     const unlocks: string[] = quizResult?.newUnlocks || [];
     const badges: string[] = quizResult?.newBadges || [];
     return (
-      <div className="fixed inset-0 z-[60] bg-background flex flex-col" role="dialog" aria-modal="true">
+      <div className="fixed inset-0 z-[60] lesson-bg flex flex-col" role="dialog" aria-modal="true">
         {pct >= 70 && <Confetti />}
         <div className="flex-1 overflow-y-auto">
           <div className="max-w-lg mx-auto px-5 pt-12 pb-6 text-center">
-            <Barsik mood={pct >= 70 ? "cheer" : "happy"} size={150} className="mx-auto" />
-            <h1 className="font-display font-extrabold text-[28px] leading-tight mt-4" data-testid="text-results-title">{title}</h1>
+            <div className="relative w-[230px] h-[200px] mx-auto flex items-center justify-center">
+              <Chorkhona size={230} className="absolute inset-0 m-auto" opacity={0.85} />
+              <Barsik mood={pct >= 70 ? "cheer" : "happy"} size={150} className="relative" />
+            </div>
+            <h1 className="font-display font-black text-[32px] leading-[1.05] mt-3" data-testid="text-results-title">
+              <span className="block">{titleA}</span>
+              <span className="block text-flame glow-text">{titleB}</span>
+            </h1>
             <p className="text-muted-foreground mt-1">{resultScore} из {resultTotal} правильно</p>
 
             <div className="grid grid-cols-3 gap-3 mt-7">
               {[
-                { label: "Опыт", value: `+${xp}`, cls: "border-primary text-[hsl(var(--lang-sh))]", id: "text-xp-earned" },
-                { label: "Подъём", value: `+${metresFromXp(xp)} м`, cls: "border-accent text-accent", id: "text-metres" },
-                { label: "Точность", value: `${pct}%`, cls: "border-success text-success", id: "text-quiz-score" },
+                { label: "Опыт", value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
+                { label: "Подъём", value: `+${metresFromXp(xp)} м`, cls: "border-accent/50", txt: "text-accent", id: "text-metres" },
+                { label: "Точность", value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
               ].map((s) => (
-                <div key={s.label} className={`rounded-2xl border-2 ${s.cls} bg-card overflow-hidden`}>
-                  <div className="text-xs font-extrabold pt-2 text-foreground/70">{s.label}</div>
-                  <div className="font-display font-extrabold text-xl py-3 animate-scorepop" data-testid={s.id}>{s.value}</div>
+                <div key={s.label} className={`tile !rounded-2xl border ${s.cls} overflow-hidden`}>
+                  <div className="mono-label pt-3 !tracking-[0.14em]">{s.label}</div>
+                  <div className={`font-display font-black text-[22px] pt-1 pb-3 animate-scorepop ${s.txt}`} data-testid={s.id}>{s.value}</div>
                 </div>
               ))}
             </div>
@@ -569,7 +576,7 @@ function Shell({ progress, children, footer, showCombo, combo, confirmExit, setC
   confirmExit: boolean; setConfirmExit: (v: boolean) => void; onExit: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] bg-background flex flex-col" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[60] lesson-bg flex flex-col" role="dialog" aria-modal="true">
       <div className="max-w-lg w-full mx-auto px-4 pt-4 flex items-center gap-3">
         <button onClick={() => setConfirmExit(true)} className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" aria-label="Выйти из урока" data-testid="button-back-categories">
           <X size={26} strokeWidth={2.6} />
@@ -685,14 +692,14 @@ function Trail(props: {
   return (
     <div className="pt-14 pb-44 max-w-lg mx-auto">
       {/* Week strip */}
-      <div className="sticky top-14 z-30 bg-background/90 backdrop-blur-md px-4 pt-3 pb-2 border-b-2 border-border">
+      <div className="sticky top-14 z-30 bg-background/80 dark:bg-[#0e0b16]/75 backdrop-blur-xl px-4 pt-3 pb-2 border-b border-border">
         <div className="flex items-center justify-between gap-2" data-testid="week-strip">
           {week.map((d) => (
             <div key={d.label} className="flex flex-col items-center gap-1 flex-1">
-              <span className={`text-[11px] font-bold ${d.today ? "text-foreground" : "text-muted-foreground"}`}>{d.label}</span>
+              <span className={`mono-label !tracking-[0.1em] ${d.today ? "!text-foreground" : ""}`}>{d.label}</span>
               <span
                 className={`w-7 h-7 rounded-full flex items-center justify-center border-2 ${
-                  d.done ? "bg-destructive border-destructive text-white" : d.today ? "border-destructive/60" : "border-border"
+                  d.done ? "border-transparent text-[#1a0d03] bg-gradient-to-br from-orange-400 to-amber-500 shadow-[0_0_14px_rgba(249,115,22,.55)]" : d.today ? "border-primary/70" : "border-border"
                 } ${d.future ? "opacity-50" : ""}`}
                 aria-label={d.done ? `${d.label}: занимались` : `${d.label}: нет урока`}
               >
@@ -712,9 +719,9 @@ function Trail(props: {
 
       {/* Summit */}
       <div className="text-center pt-6 pb-2 px-4">
-        <Flag className="mx-auto text-destructive" size={28} />
-        <p className="font-display font-bold text-sm mt-1">Пик Исмоили Сомони</p>
-        <p className="text-xs text-muted-foreground font-semibold">{formatMetres(PEAK_ALTITUDE)} · свободный разговор</p>
+        <Flag className="mx-auto text-primary glow-text" size={28} />
+        <p className="font-display font-black text-base mt-1">Пик Исмоили Сомони</p>
+        <p className="mono-label mt-1">{formatMetres(PEAK_ALTITUDE)} · свободный разговор</p>
       </div>
 
       {/* The trail */}
@@ -722,16 +729,14 @@ function Trail(props: {
         <div className="h-[60vh] flex items-center justify-center"><Barsik mood="think" size={80} /></div>
       ) : (
         <div className="relative mx-auto" style={{ height, width: 320 }} data-testid="trail">
-          {/* snowline: white peaks fading to the green valley */}
-          <div className="absolute inset-x-[-40px] inset-y-0 -z-10 rounded-[48px]" style={{ background: "linear-gradient(180deg, hsl(var(--card)) 0%, transparent 45%, hsl(var(--success) / 0.10) 100%)" }} aria-hidden="true" />
           <svg className="absolute inset-0" width={320} height={height} aria-hidden="true">
             <polyline
               points={top.map((_, j) => { const p = pos(top.length - 1 - j); return `${160 + p.x},${p.y + 36}`; }).join(" ")}
-              fill="none" stroke="hsl(var(--border))" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="2 18"
+              fill="none" stroke="hsl(var(--border))" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 16"
             />
             <polyline
               points={list.slice(0, currentIndex + 1).map((_, i) => { const p = pos(i); return `${160 + p.x},${p.y + 36}`; }).join(" ")}
-              fill="none" stroke="hsl(var(--primary))" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="2 18"
+              fill="none" stroke="#f97316" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 16" style={{ filter: "drop-shadow(0 0 6px rgba(249,115,22,.8))" }}
             />
           </svg>
 
@@ -742,21 +747,26 @@ function Trail(props: {
             const altitudeLeft = p.x > 0;
             return (
               <div key={c.category} className="absolute" style={{ left: 160 + p.x - 36, top: p.y }}>
+                {isCurrent && (
+                  <span className="absolute left-1/2 top-9 -translate-x-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">
+                    <Chorkhona size={150} opacity={0.9} />
+                  </span>
+                )}
                 <button
                   ref={isCurrent ? currentRef : undefined}
                   onClick={() => setSheetCamp(c)}
                   className={`btn-3d w-[72px] h-[72px] !rounded-full flex items-center justify-center text-[30px] ${
-                    !c.unlocked ? "btn-snow !bg-secondary !border-input" : isCurrent ? "btn-apricot animate-camp" : done ? "btn-juniper" : "btn-apricot"
+                    !c.unlocked ? "btn-snow opacity-80" : isCurrent ? "btn-apricot animate-camp" : done ? "btn-snow !border-primary/70 shadow-[0_4px_0_var(--edge),0_0_22px_rgba(249,115,22,.22)]" : "btn-apricot"
                   }`}
                   aria-label={`${getCategoryName(c.category, lang)}${c.unlocked ? "" : ", закрыто"}`}
                   data-testid={`camp-${i}`}
                 >
                   {c.unlocked ? <span aria-hidden="true">{CATEGORY_ICON[c.category] ?? "⛺"}</span> : <Lock size={24} strokeWidth={2.6} className="text-muted-foreground" />}
                 </button>
-                <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold ${c.unlocked ? "" : "text-muted-foreground"}`}>
+                <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold font-display ${c.unlocked ? "" : "text-muted-foreground"}`}>
                   {getCategoryName(c.category, lang)}
                 </p>
-                <span className={`absolute top-6 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} text-[11px] font-bold text-muted-foreground whitespace-nowrap ${isCurrent ? "hidden" : ""}`}>
+                <span className={`absolute top-7 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} mono-label !tracking-[0.08em] whitespace-nowrap ${isCurrent ? "hidden" : ""}`}>
                   {formatMetres(altitudeFromXp(c.xpRequired))}
                 </span>
                 {isCurrent && (
@@ -772,8 +782,8 @@ function Trail(props: {
 
       {/* Base camp */}
       <div className="text-center pt-4 px-4">
-        <p className="font-display font-bold text-sm">Хорог</p>
-        <p className="text-xs text-muted-foreground font-semibold">{formatMetres(BASE_ALTITUDE)} · начало пути</p>
+        <p className="font-display font-black text-base">Хорог</p>
+        <p className="mono-label mt-1">{formatMetres(BASE_ALTITUDE)} · начало пути</p>
       </div>
 
       {/* The main action, in thumb reach */}
@@ -788,15 +798,15 @@ function Trail(props: {
           >
             <span className="relative w-11 h-11 shrink-0" aria-hidden="true">
               <svg viewBox="0 0 44 44" className="w-11 h-11 -rotate-90">
-                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(29,43,54,.18)" strokeWidth="5" />
-                <circle cx="22" cy="22" r="18" fill="none" stroke="#1D2B36" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${goalPct * 113} 113`} />
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(26,13,3,.2)" strokeWidth="5" />
+                <circle cx="22" cy="22" r="18" fill="none" stroke="#1a0d03" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${goalPct * 113} 113`} />
               </svg>
               <span className="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold">
                 {learning?.goalReached ? <Check size={16} strokeWidth={3.5} /> : `${learning?.xpToday ?? 0}`}
               </span>
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block font-display font-bold text-[17px] leading-tight">{busy ? "Собираем рюкзак…" : "Урок по пути"}</span>
+              <span className="block font-display font-black text-[17px] leading-tight">{busy ? "Собираем рюкзак…" : "Урок по пути"}</span>
               <span className="block text-xs font-bold opacity-75 truncate">
                 {learning
                   ? learning.goalReached
@@ -812,13 +822,13 @@ function Trail(props: {
       {/* Camp sheet */}
       {sheetCamp && (
         <div className="fixed inset-0 z-[55] bg-foreground/40 flex items-end" onClick={() => setSheetCamp(null)}>
-          <div className="w-full bg-card rounded-t-3xl animate-sheet" onClick={(e) => e.stopPropagation()} data-testid="camp-sheet">
+          <div className="w-full bg-card dark:bg-[#15121d] border-t border-border rounded-t-3xl animate-sheet" onClick={(e) => e.stopPropagation()} data-testid="camp-sheet">
             <div className="max-w-lg mx-auto p-5 pb-8">
               <div className="w-10 h-1.5 rounded-full bg-border mx-auto mb-4" />
               <div className="flex items-center gap-4 mb-5">
                 <span className="w-16 h-16 rounded-2xl bg-primary/15 flex items-center justify-center text-4xl" aria-hidden="true">{CATEGORY_ICON[sheetCamp.category] ?? "⛺"}</span>
                 <div>
-                  <h2 className="font-display font-bold text-xl leading-tight">{getCategoryName(sheetCamp.category, lang)}</h2>
+                  <h2 className="font-display font-black text-xl leading-tight">{getCategoryName(sheetCamp.category, lang)}</h2>
                   <p className="text-sm text-muted-foreground font-semibold">{sheetCamp.wordCount} слов · {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}</p>
                 </div>
               </div>
