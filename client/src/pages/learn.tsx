@@ -449,15 +449,15 @@ export default function LearnPage() {
                     {t("home.wordOfDay")}
                   </span>
                 </div>
-                <div className="flex items-center justify-between min-h-[36px]">
+                <div className="flex items-center justify-between gap-3 min-h-[36px]">
                   {!wordFlipped ? (
                     <>
-                      <p className="text-xl font-bold">
+                      <p className="text-xl font-black font-display lang-sh">
                         {cap(user.preferredScript === "cyrillic" && wordOfTheDay.cyrillicPamiri
                           ? wordOfTheDay.cyrillicPamiri
                           : wordOfTheDay.latinPamiri)}
                       </p>
-                      <p className="text-xs text-muted-foreground">{t("home.tapToFlip")}</p>
+                      <p className="text-[11px] leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
                     </>
                   ) : (
                     <>
