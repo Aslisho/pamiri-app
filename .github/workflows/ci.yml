@@ -58,6 +58,8 @@ jobs:
       PORT: "5055"
       COOKIE_INSECURE: "1"
       MODERATOR_USERNAMES: "kalkut2014,modtester"
+      PUSH_ALLOW_ANY_ENDPOINT: "1"
+      DISABLE_REMINDER_LOOP: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

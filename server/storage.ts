@@ -86,6 +86,15 @@ export interface IStorage {
   approveSuggestion(id: number): Promise<Word | undefined>;
   rejectSuggestion(id: number): Promise<boolean>;
   getAllPendingSuggestions(): Promise<(WordSuggestion & { originalWord?: Word })[]>;
+
+  // Raw SQL for features shared by both databases. Use ? placeholders.
+  sqlAll(sql: string, params?: unknown[]): Promise<any[]>;
+  sqlRun(sql: string, params?: unknown[]): Promise<number>;
+}
+
+function toPgPlaceholders(sql: string): string {
+  let n = 0;
+  return sql.replace(/\?/g, () => `$${++n}`);
 }
 
 // ─── PostgreSQL Storage ─────────────────────────────────────────────────────
@@ -115,6 +124,16 @@ export class PostgresStorage implements IStorage {
 
   async ready() {
     await this.initialized;
+  }
+
+  async sqlAll(sql: string, params: unknown[] = []): Promise<any[]> {
+    const { rows } = await this.pool.query(toPgPlaceholders(sql), params as any[]);
+    return rows;
+  }
+
+  async sqlRun(sql: string, params: unknown[] = []): Promise<number> {
+    const result = await this.pool.query(toPgPlaceholders(sql), params as any[]);
+    return result.rowCount ?? 0;
   }
 
   private async initTables() {
@@ -1011,6 +1030,8 @@ if (process.env.DATABASE_URL) {
       this.loadSeedData();
       this.updateSeedData();
     }
+    async sqlAll(sql: string, params: unknown[] = []): Promise<any[]> { return this.db.prepare(sql).all(...params); }
+    async sqlRun(sql: string, params: unknown[] = []): Promise<number> { return this.db.prepare(sql).run(...params).changes; }
     private initTables() {
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, display_name TEXT NOT NULL, password_hash TEXT NOT NULL DEFAULT '', preferred_language TEXT NOT NULL DEFAULT 'ru', preferred_script TEXT NOT NULL DEFAULT 'latin', role TEXT NOT NULL DEFAULT 'user', total_xp INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1, current_streak INTEGER NOT NULL DEFAULT 0, longest_streak INTEGER NOT NULL DEFAULT 0, last_active_date TEXT, created_at TEXT NOT NULL);

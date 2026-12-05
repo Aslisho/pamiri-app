@@ -8,6 +8,8 @@
 //
 // The server must run with MODERATOR_USERNAMES=modtester and COOKIE_INSECURE=1.
 import { readFileSync, writeFileSync } from "fs";
+import { createServer } from "http";
+import { createPublicKey, verify } from "crypto";
 
 const base = process.argv[2] || "http://localhost:5055";
 const phase = process.argv[3] || "main";
@@ -182,6 +184,68 @@ if (phase === "main") {
   const adminUsers = await mod.c.req("GET", "/api/admin/users");
   check(adminUsers.status === 200 && adminUsers.data.every((u) => !("password" in u)), "admin user list has no password hashes");
 
+  section("Voting needs a finished lesson");
+  const fresh = await newUser("fresh");
+  const freshWord = await alice.c.req("POST", "/api/words", { latinPamiri: `fw${rand(6)}`, english: "fresh test", russian: "свежий тест", category: "Greetings and Basics" });
+  check(freshWord.status === 200, "word for eligibility test");
+  const early = await fresh.c.req("POST", `/api/words/${freshWord.data?.id}/vote`, { voteType: "up" });
+  check(early.status === 403, "new account without a lesson cannot vote", early.data);
+  check((await fresh.c.req("POST", "/api/progress", { wordId: 1, correct: true, answer: "x" })).status === 400, "answers outside a lesson are refused");
+
+  section("Path lesson with spaced repetition");
+  const pl = await fresh.c.req("GET", `/api/quiz/${fresh.id}`);
+  check(pl.status === 200 && pl.data.length >= 4, "path lesson generated", pl.data);
+  const PATH = ["Greetings and Basics", "Numbers and Quantities", "Pronouns and Particles", "Family and Kinship"];
+  check(pl.data.length === 8, `first lesson introduces 8 words (got ${pl.data.length})`);
+  check(pl.data.every((q) => q.isNew), "first lesson: every word is new");
+  check(pl.data[0].category === "Greetings and Basics" || pl.data.some((q) => q.category === "Greetings and Basics"), "path starts with Greetings");
+  const greetCount = words.data.filter((w) => w.category === "Greetings and Basics").length;
+  check(pl.data.filter((q) => q.category === "Greetings and Basics").length === Math.min(8, greetCount),
+    `all ${greetCount} Greetings words come before the next topic`);
+  check(pl.data.every((q) => PATH.includes(q.category)), "only topics at the start of the path");
+  const firstNew = pl.data.findIndex((q) => !q.isNew);
+  check(firstNew === -1 || pl.data.slice(firstNew).every((q) => !q.isNew), "new words come first");
+  const learnedRight = new Set();
+  for (const [i, q] of pl.data.entries()) {
+    const right = i % 3 !== 0;
+    const ans = right ? q.correctAnswer : q.options.find((o) => o !== q.correctAnswer);
+    const r = await fresh.c.req("POST", "/api/progress", { wordId: q.wordId, correct: true, answer: ans });
+    check(r.status === 200 && r.data.review && r.data.correct === right, "answer graded and scheduled", r.data);
+    if (right) {
+      learnedRight.add(q.wordId);
+      const days = (Date.parse(r.data.review.nextReviewAt) - Date.now()) / 86400000;
+      check(days > 0.9 && days < 1.1, `correct new word comes back in 1 day (got ${days.toFixed(2)})`);
+    } else {
+      const mins = (Date.parse(r.data.review.nextReviewAt) - Date.now()) / 60000;
+      check(mins > 5 && mins < 15, `wrong word comes back in ~10 minutes (got ${mins.toFixed(1)})`);
+    }
+  }
+  const again1 = await fresh.c.req("POST", "/api/progress", { wordId: pl.data[0].wordId, correct: true, answer: pl.data[0].correctAnswer });
+  check(again1.status === 200 && again1.data.review === null, "second answer to the same word is not counted again");
+  const plDone = await fresh.c.req("POST", "/api/quiz/complete", {});
+  check(plDone.status === 200 && plDone.data.score === learnedRight.size, "path lesson graded");
+  const pl2 = await fresh.c.req("GET", `/api/quiz/${fresh.id}`);
+  const lesson1Ids = new Set(pl.data.map((q) => q.wordId));
+  check(pl2.status === 200 && pl2.data.filter((q) => q.isNew).length >= 3, "second lesson brings new words", pl2.data?.map((q) => q.isNew));
+  check(pl2.data.filter((q) => q.isNew).every((q) => !lesson1Ids.has(q.wordId)), "words marked new really are new");
+  check(!pl2.data.some((q) => q.isReview), "nothing is due for review yet (next review is tomorrow)");
+  const cats = (await fresh.c.req("GET", `/api/words/categories/${fresh.id}`)).data;
+  const reachedCats = new Set([...pl.data, ...pl2.data].map((q) => q.category));
+  check([...reachedCats].every((c) => cats.find((x) => x.category === c)?.unlocked), "topics reached on the path open for practice");
+  await fresh.c.req("POST", "/api/quiz/complete", {}).catch(() => {});
+
+  section("Daily goal and streak");
+  const ls = await fresh.c.req("GET", "/api/learning");
+  check(ls.status === 200 && ls.data.xpToday === plDone.data.xpEarned, `XP today ${ls.data?.xpToday} = lesson XP ${plDone.data?.xpEarned}`);
+  check(ls.data?.streak === 1 && ls.data?.studiedToday === true, "streak 1 after the first lesson", ls.data);
+  check(ls.data?.dailyGoal === 20 && ls.data?.streakFreezes === 0, "defaults: goal 20 XP, no freezes yet");
+  check((await fresh.c.req("PUT", "/api/learning", { dailyGoal: 15 })).status === 400, "only 10/20/30/50 goals allowed");
+  check((await fresh.c.req("PUT", "/api/learning", { timezone: "Mars/Olympus" })).status === 400, "unknown time zone refused");
+  check((await fresh.c.req("PUT", "/api/learning", { reminderHour: 25 })).status === 400, "reminder hour must be 0–23");
+  const g10 = await fresh.c.req("PUT", "/api/learning", { dailyGoal: 10, timezone: "Asia/Dushanbe" });
+  check(g10.status === 200 && g10.data.dailyGoal === 10 && g10.data.goalReached === (plDone.data.xpEarned >= 10), "daily goal saved", g10.data);
+  check((await anon.req("GET", "/api/learning")).status === 401, "learning status needs login");
+
   section("20 random users take quizzes");
   const users = [alice];
   for (let i = 0; i < 19; i++) users.push(await newUser("learner"));
@@ -219,14 +283,22 @@ if (phase === "main") {
   check((await author.c.req("POST", "/api/words/" + wid + "/vote", { voteType: "up" })).status === 400, "author cannot vote for own word");
   const review = await users[4].c.req("GET", "/api/words/pending-review");
   check(Array.isArray(review.data) && review.data.some((w) => w.id === wid), "word appears in other users' review queue");
+  const rules = (await anon.req("GET", "/api/community/rules")).data;
+  const expectedRequired = Math.min(30, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
+  check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3)`);
+  check(rules.approvePercent === 75 && rules.rejectPercent === 40, "75% yes approves, under 40% rejects");
   let auto = null;
-  for (let i = 4; i < 9; i++) {
+  const voterXp0 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
+  for (let i = 4; i < 4 + rules.requiredVotes + 1 && auto === null; i++) {
     const r = await users[i].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
     check(r.status === 200, `vote ${i - 3}`, r.data);
     if (i === 4) check(r.data.xpEarned === 5, "first review earns 5 XP");
+    if (i - 3 < rules.requiredVotes) check(r.data.decision === "pending", `still pending after ${i - 3} votes`);
     if (r.data?.autoApproved) auto = i - 3;
   }
-  check(auto === 5, `auto-approved on the 5th upvote (got ${auto})`);
+  check(auto === rules.requiredVotes, `approved exactly when ${rules.requiredVotes} votes are in (got ${auto})`);
+  const voterXp1 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
+  check(voterXp1 - voterXp0 === 5 + 3, `reviewer got 5 XP for reviewing + 3 for agreeing with the community (got ${voterXp1 - voterXp0})`);
   const again = await users[4].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
   check(again.data?.xpEarned === 0, "voting twice gives no extra XP");
   const xpAfter = (await author.c.req("GET", "/api/auth/me")).data.totalXp;
@@ -249,6 +321,26 @@ if (phase === "main") {
   const dict3 = await anon.req("GET", "/api/words");
   check(!dict3.data.some((w) => w.id === w3.data.id), "rejected word is not in the dictionary");
 
+  section("Community rejects a wrong word");
+  const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });
+  const req2 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
+  let rejectedAt = null;
+  for (let i = 0; i < req2 && rejectedAt === null; i++) {
+    const r = await users[14 + (i % 6)].c.req("POST", `/api/words/${badW.data.id}/vote`, { voteType: "down" });
+    if (r.data?.autoRejected) rejectedAt = i + 1;
+  }
+  check(rejectedAt === req2, `rejected when ${req2} "wrong" votes are in (got ${rejectedAt})`);
+  check(!(await mod.c.req("GET", "/api/admin/words")).data.some((w) => w.id === badW.data.id), "rejected word removed");
+
+  section("Mixed votes stay open");
+  const mixed = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `mix${rand(5)}` });
+  const mixVoters = users.slice(14, 14 + Math.max(req2, 4));
+  let lastMix = null;
+  for (const [i, u] of mixVoters.entries()) {
+    lastMix = await u.c.req("POST", `/api/words/${mixed.data.id}/vote`, { voteType: i % 2 === 0 ? "up" : "down" });
+  }
+  check(lastMix?.data?.decision === "pending", "50/50 votes: no decision yet", lastMix?.data);
+
   section("Corrections (suggestions)");
   const target = dict3.data.find((w) => w.id === wid);
   const sugU = users[10];
@@ -265,6 +357,20 @@ if (phase === "main") {
   await mod.c.req("POST", `/api/suggestions/${sid}/approve`);
   const sx1 = (await sugU.c.req("GET", "/api/auth/me")).data.totalXp;
   check(sx1 - sx0 === 10, `suggestion author +10 XP once (got ${sx1 - sx0})`);
+
+  section("Community applies a correction by vote");
+  const sug2 = await users[15].c.req("POST", `/api/words/${target.id}/suggest`, { latinPamiri: target.latinPamiri, english: "community english", russian: "решение сообщества" });
+  const sid2 = sug2.data?.suggestion?.id;
+  const req3 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
+  let applied = null;
+  for (let i = 0; i < req3 && applied === null; i++) {
+    const r = await users[16 + (i % 4)].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" });
+    if (r.data?.decision === "approved") applied = i + 1;
+  }
+  check(applied === req3, `correction applied when ${req3} votes are in (got ${applied})`);
+  const fixedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.id === target.id);
+  check(fixedWord?.english === "community english", "word now shows the community correction");
+  check((await users[19].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" })).status === 409, "no voting on a closed correction");
 
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
@@ -287,14 +393,70 @@ if (phase === "main") {
   const extraWord = await users[12].c.req("POST", "/api/words", { ...newWord, latinPamiri: `crowd${rand(5)}` });
   await Promise.all(crowd.map(async (u, i) => {
     await playQuiz(u, { wrong: i % 3 });
-    if (u !== users[12]) await u.c.req("POST", `/api/words/${extraWord.data.id}/vote`, { voteType: i % 5 === 0 ? "down" : "up" });
+    if (u !== users[12]) await u.c.req("POST", `/api/words/${extraWord.data.id}/vote`, { voteType: i % 10 === 0 ? "down" : "up" });
   }));
   const crowdWord = (await mod.c.req("GET", "/api/admin/words")).data.find((w) => w.id === extraWord.data.id);
-  const ups = crowd.filter((u, i) => u !== users[12] && i % 5 !== 0).length;
-  const downs = crowd.filter((u, i) => u !== users[12] && i % 5 === 0).length;
+  const ups = crowd.filter((u, i) => u !== users[12] && i % 10 !== 0).length;
+  const downs = crowd.filter((u, i) => u !== users[12] && i % 10 === 0).length;
   check(crowdWord && crowdWord.upvotesCount === ups - downs, `vote count consistent under load (${crowdWord?.upvotesCount} = ${ups}-${downs})`);
   check(crowdWord && crowdWord.verified === true, "word auto-approved under load");
   await integrity(users, "after load");
+
+  section("Daily reminders (web push)");
+  const received = [];
+  const fakePush = createServer((rq, rs) => { received.push({ url: rq.url, auth: rq.headers.authorization, ttl: rq.headers.ttl }); rs.statusCode = rq.url.includes("gone") ? 410 : 201; rs.end(); });
+  await new Promise((r) => fakePush.listen(5099, r));
+  const key = (await anon.req("GET", "/api/push/key")).data.publicKey;
+  check(typeof key === "string" && Buffer.from(key, "base64url").length === 65, "VAPID public key available");
+  check((await anon.req("POST", "/api/push/subscribe", { endpoint: "http://127.0.0.1:5099/x" })).status === 401, "subscribing needs login");
+  check((await fresh.c.req("POST", "/api/push/subscribe", { subscription: { endpoint: "ftp://evil/x" } })).status === 400, "bad push address refused");
+
+  // Pick a time zone where it is not yet 23:00, and remind at the current hour there
+  const zones = ["Asia/Dushanbe", "Europe/Moscow", "America/New_York", "Asia/Tokyo", "Pacific/Auckland", "UTC"];
+  const hourIn = (tz) => Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  const tz = zones.find((z) => hourIn(z) < 23);
+  const lazy = await newUser("lazy");   // has not studied today
+  const busy = fresh;                   // studied, goal 10 reached if lesson gave ≥10 XP
+  for (const u of [lazy, busy]) {
+    const sub = await u.c.req("POST", "/api/push/subscribe", { subscription: { endpoint: `http://127.0.0.1:5099/push/${u.username}`, keys: { p256dh: "x", auth: "y" } } });
+    check(sub.status === 200, `${u.username} subscribed`, sub.data);
+    await u.c.req("PUT", "/api/learning", { timezone: tz, reminderHour: hourIn(tz) });
+  }
+  const lst = await lazy.c.req("GET", "/api/learning");
+  check(lst.data.remindersEnabled === true && lst.data.pushDevices === 1, "subscribing turns reminders on");
+
+  const test = await lazy.c.req("POST", "/api/push/test");
+  check(test.status === 200 && test.data.delivered === 1, "test notification delivered");
+  const hit = received.find((r) => r.url.endsWith(lazy.username));
+  check(!!hit && /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(hit.auth || ""), "push has a VAPID authorization");
+  if (hit) {
+    const [, jwt] = hit.auth.match(/t=([^,]+)/);
+    const [h, p, sig] = jwt.split(".");
+    const raw = Buffer.from(key, "base64url");
+    const pub = createPublicKey({ key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") }, format: "jwk" });
+    const okSig = verify("sha256", Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"));
+    check(okSig, "VAPID signature is valid");
+    const claims = JSON.parse(Buffer.from(p, "base64url").toString());
+    check(claims.aud === "http://127.0.0.1:5099" && claims.exp > Date.now() / 1000, "VAPID claims are correct");
+  }
+  const msg = await lazy.c.req("GET", "/api/push/message");
+  check(typeof msg.data?.title === "string" && typeof msg.data?.body === "string", "reminder text for the service worker");
+
+  received.length = 0;
+  const run1 = await mod.c.req("POST", "/api/admin/run-reminders");
+  check(run1.status === 200, "reminder run", run1.data);
+  check(received.some((r) => r.url.endsWith(lazy.username)), "learner who has not studied gets a reminder");
+  const busyGoalReached = (await busy.c.req("GET", "/api/learning")).data.goalReached;
+  check(received.some((r) => r.url.endsWith(busy.username)) === !busyGoalReached, "no reminder once the daily goal is reached");
+  received.length = 0;
+  await mod.c.req("POST", "/api/admin/run-reminders");
+  check(!received.some((r) => r.url.endsWith(lazy.username)), "only one reminder per day");
+
+  // A subscription the push service says is gone gets removed
+  await lazy.c.req("POST", "/api/push/subscribe", { subscription: { endpoint: "http://127.0.0.1:5099/gone/1" } });
+  await lazy.c.req("POST", "/api/push/test");
+  check((await lazy.c.req("GET", "/api/learning")).data.pushDevices === 1, "expired device removed after 410 Gone");
+  fakePush.close();
 
   section("Delete a user");
   const victim = await newUser("todelete");
@@ -312,6 +474,7 @@ if (phase === "main") {
   writeFileSync(stateFile, JSON.stringify({
     users: users.slice(0, 5).map((u) => ({ username: u.username, password: u.password, id: u.id, cookie: u.c.cookie, ip: u.c.ip })),
     approvedWordId: wid,
+    vapidKey: (await anon.req("GET", "/api/push/key")).data.publicKey,
     totalXp: Object.fromEntries(await Promise.all(users.slice(0, 5).map(async (u) => [u.id, (await u.c.req("GET", "/api/auth/me")).data.totalXp]))),
   }));
 }
@@ -328,6 +491,7 @@ if (phase === "restart") {
   }
   const words = await client().req("GET", "/api/words");
   check(words.data.some((w) => w.id === st.approvedWordId && w.verified), "approved community word kept after restart");
+  check((await client().req("GET", "/api/push/key")).data.publicKey === st.vapidKey, "push key kept after restart (devices stay subscribed)");
 }
 
 if (phase === "reset") {

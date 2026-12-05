@@ -11,6 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import type { Badge as BadgeType, XpLog } from "@shared/schema";
+import { StudySettings } from "@/components/StudySettings";
 
 const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string }> = {
   "1":  { ru: "Начинающий",           sgh: "Shurukkon",           tj: "Шурӯъкунанда" },
@@ -215,6 +216,8 @@ export default function ProfilePage() {
           </Card>
         )}
       </div>
+
+      <StudySettings />
 
       {/* Change Password */}
       <div>

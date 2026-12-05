@@ -5,6 +5,12 @@ import { storage } from "./storage";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import {
+  migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
+  requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
+  REVIEW_INTERVAL_DAYS, getVapid, isAllowedPushEndpoint, pushToUser, reminderMessage, runReminders,
+  startReminderLoop, awardXp,
+} from "./learning";
+import {
   safeUser, publicUser, makeRateLimiter, clientIp, sendError, signIn, moderatorUsernames,
 } from "./security";
 import {
@@ -53,7 +59,6 @@ const isResetRateLimited = makeRateLimiter(10, 15 * 60_000);    // forgot/reset 
 const isWordSubmitLimited = makeRateLimiter(30, 60 * 60_000);   // new words per user per hour
 const isSuggestLimited = makeRateLimiter(30, 60 * 60_000);      // suggestions per user per hour
 
-const AUTO_APPROVE_THRESHOLD = 5;
 const WORD_APPROVED_XP = 50;
 const SUGGESTION_APPROVED_XP = 10;
 
@@ -67,6 +72,7 @@ type ActiveGame = {
   mode: "quiz" | "match";
   answers: Map<number, string | null>; // wordId -> normalized correct answer (null for match)
   results: Map<number, boolean>;       // wordId -> answered correctly
+  attempted: Set<number>;              // words already answered once
   startedAt: number;
 };
 const activeGames = new Map<string, ActiveGame>();
@@ -82,6 +88,16 @@ const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
 // ─── Rewards on approval ─────────────────────────────────────────────────────
 // XP for a contributed word is given when the word is approved, not when it is
 // sent, so sending many unchecked words no longer earns anything.
+/** Apply a correction to its word once, and reward its author */
+async function applySuggestion(id: number) {
+  if (!(await claimSuggestion(id))) return;
+  const suggestion = await storage.getSuggestionById(id);
+  const word = await storage.approveSuggestion(id);
+  if (suggestion && word) {
+    await awardXp(suggestion.userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${word.latinPamiri}`);
+  }
+}
+
 async function rewardApprovedWord(word: Word) {
   if (!word.addedByUserId || word.source !== "community") return;
   const authorId = word.addedByUserId;
@@ -107,6 +123,9 @@ export async function registerRoutes(
   // PostgreSQL creates its tables asynchronously; wait for them before startup tasks
   const maybeReady = (storage as unknown as { ready?: () => Promise<void> }).ready;
   if (typeof maybeReady === "function") await maybeReady.call(storage);
+
+  await migrateLearning();
+  if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
 
   // Give moderator rights to the usernames listed in MODERATOR_USERNAMES
   for (const name of Array.from(moderatorUsernames())) {
@@ -419,13 +438,20 @@ export async function registerRoutes(
   });
 
   app.get("/api/words/unlocked/:userId", async (req, res) => {
+    const reached = await reachedCategories(req.params.userId);
     const words = await storage.getUnlockedWordsForUser(req.params.userId);
-    return res.json(words);
+    const ids = new Set(words.map((w) => w.id));
+    const extra = reached.size
+      ? (await storage.getAllVerifiedWords()).filter((w) => reached.has(w.category) && !ids.has(w.id))
+      : [];
+    return res.json([...words, ...extra]);
   });
 
   app.get("/api/words/categories/:userId", async (req, res) => {
+    // A topic opens by level, or as soon as the lesson path reaches it
+    const reached = await reachedCategories(req.params.userId);
     const cats = await storage.getCategoriesWithUnlockInfo(req.params.userId);
-    return res.json(cats);
+    return res.json(cats.map((c) => (reached.has(c.category) ? { ...c, unlocked: true } : c)));
   });
 
   // Submit a word (authenticated — userId from session)
@@ -450,7 +476,7 @@ export async function registerRoutes(
       }
 
       const word = await storage.createWord(parsed);
-      await storage.updateUserStreak(userId);
+      await touchStreak(userId);
       // XP is awarded when the word is approved (see rewardApprovedWord)
       return res.json(word);
     } catch (e: any) {
@@ -506,6 +532,9 @@ export async function registerRoutes(
       if (wordBefore.addedByUserId === userId) {
         return res.status(400).json({ error: "Нельзя голосовать за своё слово" });
       }
+      if (!(await canVote(userId))) {
+        return res.status(403).json({ error: "Пройдите хотя бы один урок, чтобы голосовать за слова" });
+      }
       const isUnverifiedReview = wordBefore && !wordBefore.verified;
 
       const existingVotes = isUnverifiedReview
@@ -519,7 +548,7 @@ export async function registerRoutes(
       if (isUnverifiedReview && isFirstVote) {
         xpEarned = 5;
         await storage.updateUserXp(userId, xpEarned);
-        await storage.updateUserStreak(userId);
+        await touchStreak(userId);
         await storage.createXpLog({
           userId,
           actionType: "word_review",
@@ -528,16 +557,14 @@ export async function registerRoutes(
         });
       }
 
+      const decision = isUnverifiedReview ? await settleWord(parsed.wordId, rewardApprovedWord) : "approved";
       const word = await storage.getWordById(parsed.wordId);
-
-      let autoApproved = false;
-      if (word && !word.verified && word.upvotesCount >= AUTO_APPROVE_THRESHOLD) {
-        const approved = await storage.approveWord(word.id);
-        if (approved) await rewardApprovedWord(approved);
-        autoApproved = true;
-      }
-
-      return res.json({ vote, word: autoApproved ? { ...word, verified: true } : word, xpEarned, autoApproved });
+      const { required } = await requiredVotes();
+      return res.json({
+        vote, word: word ?? null, xpEarned, decision, required,
+        autoApproved: isUnverifiedReview && decision === "approved",
+        autoRejected: isUnverifiedReview && decision === "rejected",
+      });
     } catch (e: any) {
       return sendError(res, e, 400);
     }
@@ -579,7 +606,7 @@ export async function registerRoutes(
       if (!word) return res.status(404).json({ error: "Word not found" });
 
       const suggestion = await storage.createSuggestion(parsed);
-      await storage.updateUserStreak(userId);
+      await touchStreak(userId);
 
       // XP is awarded when a moderator approves the correction
       return res.json({ suggestion, xpEarned: 0 });
@@ -604,9 +631,17 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Нельзя голосовать за своё исправление" });
       }
 
+      if (suggestion.status !== "pending") {
+        return res.status(409).json({ error: "Голосование по этому исправлению уже закончено" });
+      }
+      if (!(await canVote(userId))) {
+        return res.status(403).json({ error: "Пройдите хотя бы один урок, чтобы голосовать" });
+      }
+
       const vote = await storage.createSuggestionVote(parsed);
+      const decision = await settleSuggestion(parsed.suggestionId, () => applySuggestion(parsed.suggestionId));
       const updated = await storage.getSuggestionById(parsed.suggestionId);
-      return res.json({ vote, suggestion: updated });
+      return res.json({ vote, suggestion: updated, decision });
     } catch (e: any) {
       return sendError(res, e, 400);
     }
@@ -616,18 +651,9 @@ export async function registerRoutes(
   app.post("/api/suggestions/:id/approve", requireModerator, async (req, res) => {
     const suggestion = await storage.getSuggestionById(Number(req.params.id));
     if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
-    const wasPending = suggestion.status === "pending";
-    const word = await storage.approveSuggestion(suggestion.id);
-    if (!word) return res.status(404).json({ error: "Suggestion not found" });
-    if (wasPending) {
-      await storage.updateUserXp(suggestion.userId, SUGGESTION_APPROVED_XP);
-      await storage.createXpLog({
-        userId: suggestion.userId,
-        actionType: "word_suggestion",
-        xpEarned: SUGGESTION_APPROVED_XP,
-        details: `Correction approved for: ${word.latinPamiri}`,
-      });
-    }
+    await applySuggestion(suggestion.id);
+    const word = await storage.getWordById(suggestion.wordId);
+    if (!word) return res.status(404).json({ error: "Word not found" });
     return res.json(word);
   });
 
@@ -658,21 +684,26 @@ export async function registerRoutes(
       return res.status(400).json({ error: "Missing fields" });
     }
 
-    let isCorrect = Boolean(correct);
     const game = activeGames.get(userId);
-    if (game && game.answers.has(id)) {
-      // Grade on the server
-      if (game.mode === "quiz") {
-        isCorrect = typeof answer === "string" && normalizeAnswer(answer) === game.answers.get(id);
-        if (!game.results.has(id)) game.results.set(id, isCorrect); // first answer counts
-      } else {
-        isCorrect = Number(matchedWordId) === id;
-        if (isCorrect) game.results.set(id, true);
-      }
+    if (!game || !game.answers.has(id)) {
+      return res.status(400).json({ error: "Это слово не из текущего урока. Начните урок заново." });
     }
-
-    const prog = await storage.recordAnswer(userId, id, isCorrect);
-    return res.json(prog);
+    // Graded on the server; only the first answer to each word counts
+    let isCorrect: boolean;
+    if (game.mode === "quiz") {
+      isCorrect = typeof answer === "string" && normalizeAnswer(answer) === game.answers.get(id);
+    } else {
+      isCorrect = Number(matchedWordId) === id;
+    }
+    const firstTry = !game.attempted.has(id);
+    game.attempted.add(id);
+    if (game.mode === "quiz") {
+      if (firstTry) game.results.set(id, isCorrect);
+    } else if (isCorrect) {
+      game.results.set(id, true);
+    }
+    const review = firstTry ? await recordReview(userId, id, isCorrect) : null;
+    return res.json({ wordId: id, correct: isCorrect, review });
   });
 
   // ===== QUIZ =====
@@ -685,12 +716,13 @@ export async function registerRoutes(
     const category = req.query.category as string | undefined;
     let pool: Word[];
     if (category) {
+      const reached = await reachedCategories(user.id);
       pool = (await storage.getWordsByCategory(category)).filter(w => {
         const unlock = CATEGORY_UNLOCKS[w.category];
-        return unlock && user.level >= unlock.level;
+        return (unlock && user.level >= unlock.level) || reached.has(w.category);
       });
     } else {
-      pool = await storage.getUnlockedWordsForUser(user.id);
+      pool = await storage.getAllVerifiedWords();
     }
 
     const seenKeys = new Set<string>();
@@ -710,11 +742,21 @@ export async function registerRoutes(
 
     const script = user.preferredScript;
 
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    const quizWords = shuffled.slice(0, Math.min(10, pool.length));
+    // No topic chosen: a path lesson with spaced repetition (reviews + new words)
+    let picks: { word: Word; isNew: boolean; isReview: boolean }[];
+    if (category) {
+      picks = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(10, pool.length))
+        .map((word) => ({ word, isNew: false, isReview: false }));
+    } else {
+      // The path is not limited by level: it moves on topic by topic as words are learned
+      picks = await pickLessonWords(user.id, pool, 10);
+    }
+    const flags = new Map(picks.map((p) => [p.word.id, p]));
+    const quizWords = picks.map((p) => p.word);
 
-    const questions: QuizQuestion[] = quizWords.map((word) => {
-      const direction = Math.random() > 0.5 ? "pamiri_to_meaning" : "meaning_to_pamiri";
+    const questions: (QuizQuestion & { isNew?: boolean; isReview?: boolean; hint?: string; category?: string })[] = quizWords.map((word) => {
+      // New words are asked Shugni → meaning first, which is easier
+      const direction = flags.get(word.id)?.isNew || Math.random() > 0.5 ? "pamiri_to_meaning" : "meaning_to_pamiri";
 
       const wordKey = normalizeAnswer(word.latinPamiri) + "|" + normalizeAnswer(word.english);
       const otherWords = pool
@@ -739,6 +781,9 @@ export async function registerRoutes(
 
         return {
           wordId: word.id,
+          isNew: flags.get(word.id)?.isNew ?? false,
+          isReview: flags.get(word.id)?.isReview ?? false,
+          category: word.category,
           questionType: "multiple_choice" as const,
           prompt: pamiriText,
           correctAnswer,
@@ -758,6 +803,9 @@ export async function registerRoutes(
 
         return {
           wordId: word.id,
+          isNew: flags.get(word.id)?.isNew ?? false,
+          isReview: flags.get(word.id)?.isReview ?? false,
+          category: word.category,
           questionType: "multiple_choice" as const,
           prompt: meaningText,
           correctAnswer,
@@ -772,6 +820,7 @@ export async function registerRoutes(
         mode: "quiz",
         answers: new Map(questions.map(q => [q.wordId, normalizeAnswer(q.correctAnswer)])),
         results: new Map(),
+        attempted: new Set(),
         startedAt: Date.now(),
       });
     }
@@ -793,6 +842,7 @@ export async function registerRoutes(
       mode: "match",
       answers: new Map(valid.map(id => [id, null])),
       results: new Map(),
+      attempted: new Set(),
       startedAt: Date.now(),
     });
     return res.json({ ok: true, count: valid.length });
@@ -823,7 +873,7 @@ export async function registerRoutes(
     if (validatedScore === maxQuestions && maxQuestions > 0) xpEarned += 10;
 
     await storage.updateUserXp(userId, xpEarned);
-    await storage.updateUserStreak(userId);
+    await touchStreak(userId);
 
     await storage.createXpLog({
       userId,
@@ -943,6 +993,81 @@ export async function registerRoutes(
   });
 
   // Streak reminders — can be triggered by a cron job or external scheduler
+  // ===== LEARNING (daily goal, streak, reminders) =====
+
+  app.get("/api/learning", requireAuth, async (req, res) => {
+    const status = await learningStatus(req.session.userId!);
+    if (!status) return res.status(404).json({ error: "User not found" });
+    return res.json({ ...status, dailyGoalOptions: DAILY_GOALS, reviewIntervalsDays: REVIEW_INTERVAL_DAYS.slice(1) });
+  });
+
+  app.put("/api/learning", requireAuth, async (req, res) => {
+    const error = await updateLearningSettings(req.session.userId!, req.body ?? {});
+    if (error) return res.status(400).json({ error });
+    return res.json(await learningStatus(req.session.userId!));
+  });
+
+  // How many votes a community word needs right now
+  app.get("/api/community/rules", async (_req, res) => {
+    const { required, activeLearners } = await requiredVotes();
+    return res.json({
+      requiredVotes: required,
+      activeLearners,
+      approvePercent: Math.round(CONSENSUS.approveShare * 100),
+      rejectPercent: Math.round(CONSENSUS.rejectShare * 100),
+      quorumPercent: Math.round(CONSENSUS.quorumShare * 100),
+      minVotes: CONSENSUS.minVotes,
+      maxVotes: CONSENSUS.maxVotes,
+      reviewerAgreementXp: CONSENSUS.reviewerAgreementXp,
+    });
+  });
+
+  // ----- Push notifications -----
+  app.get("/api/push/key", async (_req, res) => {
+    return res.json({ publicKey: (await getVapid()).publicKey });
+  });
+
+  app.post("/api/push/subscribe", requireAuth, async (req, res) => {
+    const endpoint = req.body?.subscription?.endpoint ?? req.body?.endpoint;
+    if (!isAllowedPushEndpoint(endpoint)) return res.status(400).json({ error: "Неподдерживаемый адрес уведомлений" });
+    const userId = req.session.userId!;
+    const existing = await storage.sqlAll("SELECT COUNT(*) AS c FROM push_subscriptions WHERE user_id = ?", [userId]);
+    if (Number(existing[0]?.c) >= 10) {
+      await storage.sqlRun(
+        "DELETE FROM push_subscriptions WHERE endpoint IN (SELECT endpoint FROM push_subscriptions WHERE user_id = ? ORDER BY created_at ASC LIMIT 1)",
+        [userId]);
+    }
+    await storage.sqlRun("DELETE FROM push_subscriptions WHERE endpoint = ?", [endpoint]);
+    await storage.sqlRun("INSERT INTO push_subscriptions (endpoint, user_id, created_at) VALUES (?, ?, ?)",
+      [endpoint, userId, new Date().toISOString()]);
+    await updateLearningSettings(userId, { remindersEnabled: true });
+    return res.json({ ok: true });
+  });
+
+  app.delete("/api/push/subscribe", requireAuth, async (req, res) => {
+    const endpoint = req.body?.endpoint;
+    if (typeof endpoint === "string") {
+      await storage.sqlRun("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?", [endpoint, req.session.userId!]);
+    }
+    return res.json({ ok: true });
+  });
+
+  // The service worker asks for the text when a reminder arrives
+  app.get("/api/push/message", async (req, res) => {
+    if (!req.session?.userId) return res.json({ title: "Deve", body: "Время для урока шугнанского!" });
+    return res.json(await reminderMessage(req.session.userId));
+  });
+
+  app.post("/api/push/test", requireAuth, async (req, res) => {
+    const delivered = await pushToUser(req.session.userId!);
+    if (delivered === 0) return res.status(404).json({ error: "Нет устройств для уведомлений" });
+    return res.json({ delivered });
+  });
+
+  app.post("/api/admin/run-reminders", requireModerator, async (_req, res) => {
+    return res.json(await runReminders());
+  });
+
   // POST /api/admin/streak-reminders (moderator only)
   app.post("/api/admin/streak-reminders", requireModerator, async (_req, res) => {
     const users = await storage.getAllUsers();

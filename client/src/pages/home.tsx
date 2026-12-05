@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
-import { Flame, BookOpen, Globe, ChevronRight, Zap, Lock, Sparkles, Megaphone } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { useLearning, AUTOSTART_KEY } from "@/hooks/use-learning";
+import { DailyGoalCard } from "@/components/DailyGoal";
+import { Flame, BookOpen, Globe, ChevronRight, Lock, Sparkles, Megaphone, RotateCcw } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -9,7 +11,6 @@ import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 
-const DAILY_XP_GOAL = 50;
 
 // Circular progress ring
 function XpRing({ current, total }: { current: number; total: number }) {
@@ -37,6 +38,12 @@ export default function HomePage() {
   const { user } = useUser();
   const { t, lang } = useLanguage();
   const [flipped, setFlipped] = useState(false);
+  const [, navigate] = useLocation();
+  const { data: learning } = useLearning();
+  const startPathLesson = () => {
+    try { sessionStorage.setItem(AUTOSTART_KEY, "1"); } catch { /* private mode */ }
+    navigate("/learn");
+  };
 
   const { data: stats } = useQuery({
     queryKey: ["/api/users", user?.id, "stats"],
@@ -65,7 +72,7 @@ export default function HomePage() {
     enabled: !!user,
   });
 
-  const { data: news } = useQuery<{ id: number; title: string; body: string; createdAt: string }[]>({
+  const { data: news } = useQuery<{ id: number; title: string; content: string; createdAt: string }[]>({
     queryKey: ["/api/news"],
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/news");
@@ -88,10 +95,6 @@ export default function HomePage() {
     ? ((totalXp - xpForCurrent) / (xpForNext - xpForCurrent)) * 100
     : 100;
 
-  // Today's XP earned — approximate from streak/total (treat as daily goal tracker)
-  const todayXp = Math.min(DAILY_XP_GOAL, (totalXp % DAILY_XP_GOAL) || DAILY_XP_GOAL);
-  const dailyDone = todayXp >= DAILY_XP_GOAL;
-
   const script = user.preferredScript;
 
   // Next recommended category
@@ -113,7 +116,7 @@ export default function HomePage() {
           <div className="flex items-center gap-1 bg-orange-500/10 border border-orange-500/20 rounded-full px-3 py-1.5">
             <Flame size={16} className="text-orange-500" />
             <span className="text-sm font-bold text-orange-500" data-testid="text-streak">
-              {stats?.currentStreak || user.currentStreak}
+              {learning?.streak ?? stats?.currentStreak ?? user.currentStreak}
             </span>
           </div>
           <span className="text-[9px] text-muted-foreground uppercase tracking-wide">{t("home.streak")}</span>
@@ -133,7 +136,7 @@ export default function HomePage() {
 
       {/* Next Lesson — hero CTA */}
       {nextCategory && (
-        <Link href="/learn">
+        <button type="button" onClick={startPathLesson} className="block w-full text-left">
           <div
             className="rounded-2xl brand-gradient p-4 cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all duration-200 shadow-lg shadow-primary/20"
             data-testid="next-lesson-card"
@@ -141,13 +144,14 @@ export default function HomePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-[#0e0d12]/70 uppercase tracking-wider mb-1">
-                  {t("home.nextLesson")}
+                  {learning && learning.xpToday > 0 ? "Продолжить путь" : t("home.nextLesson")}
                 </p>
                 <p className="text-xl font-bold text-[#0e0d12] leading-tight">
-                  {getCategoryName(nextCategory.category, lang)}
+                  {learning && learning.dueReviews > 0 ? "Урок: повтор + новые слова" : "Урок: новые слова"}
                 </p>
-                <p className="text-sm text-[#0e0d12]/70 mt-0.5">
-                  {nextCategory.wordCount} {t("learn.words")}
+                <p className="text-sm text-[#0e0d12]/70 mt-0.5 flex items-center gap-1">
+                  {learning && learning.dueReviews > 0 && <><RotateCcw size={12} /> {learning.dueReviews} на повтор · </>}
+                  ~3 мин · до 20 XP
                 </p>
               </div>
               <div className="w-12 h-12 rounded-full bg-[#0e0d12]/15 flex items-center justify-center shrink-0">
@@ -155,7 +159,7 @@ export default function HomePage() {
               </div>
             </div>
           </div>
-        </Link>
+        </button>
       )}
 
       {/* Stats row: Level ring + Words + Rank */}
@@ -198,32 +202,8 @@ export default function HomePage() {
         </Card>
       </div>
 
-      {/* Daily goal bar */}
-      <Card className={dailyDone ? "border-primary/40" : ""}>
-        <CardContent className="pt-3 pb-3">
-          <div className="flex items-center gap-3">
-            <div className="shrink-0">
-              <Zap size={18} className={dailyDone ? "text-primary" : "text-muted-foreground"} />
-            </div>
-            <div className="flex-1">
-              <div className="flex justify-between items-center mb-1.5">
-                <span className="text-xs font-medium">{t("home.dailyGoal")}</span>
-                <span className="text-xs text-muted-foreground">{Math.min(todayXp, DAILY_XP_GOAL)}/{DAILY_XP_GOAL} XP</span>
-              </div>
-              <div className="h-2 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-700"
-                  style={{ width: `${Math.min(100, (todayXp / DAILY_XP_GOAL) * 100)}%` }}
-                  data-testid="xp-progress"
-                />
-              </div>
-            </div>
-            {dailyDone && (
-              <span className="text-xs font-semibold text-primary shrink-0">✓</span>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      {/* Daily goal */}
+      <DailyGoalCard status={learning} />
 
       {/* Word of the Day */}
       {wordOfTheDay && (
@@ -279,8 +259,8 @@ export default function HomePage() {
               <Megaphone size={16} className="text-primary mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold leading-snug">{item.title}</p>
-                {item.body && (
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.body}</p>
+                {item.content && (
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{item.content}</p>
                 )}
               </div>
             </div>

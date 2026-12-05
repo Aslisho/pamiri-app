@@ -9,7 +9,8 @@ import { PamiriKeyboard } from "@/components/PamiriKeyboard";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { CATEGORY_UNLOCKS, CATEGORY_RU, APPROVAL_THRESHOLD, type PendingWordReview } from "@shared/schema";
+import { CATEGORY_UNLOCKS, CATEGORY_RU, type PendingWordReview } from "@shared/schema";
+import { errorText } from "@/hooks/use-learning";
 import { cap } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Check, Sparkles, CheckCircle, ThumbsUp, ThumbsDown, ClipboardList, AlertTriangle, Info } from "lucide-react";
@@ -357,10 +358,17 @@ export function ReviewQueue({ user, isModerator = false }: {
   const [index, setIndex] = useState(0);
   const [sessionXp, setSessionXp] = useState(0);
   const [xpFlash, setXpFlash] = useState(false);
-  const [voteFeedback, setVoteFeedback] = useState<{ netVotes: number; autoApproved?: boolean; xpEarned?: number } | null>(null);
+  const [voteFeedback, setVoteFeedback] = useState<{ netVotes: number; autoApproved?: boolean; autoRejected?: boolean; xpEarned?: number } | null>(null);
   const [sessionVotedWords, setSessionVotedWords] = useState<Array<{ id: number; netVotes: number }>>([]);
 
   const queryKeyTag = isModerator ? "mod" : "user";
+  // How many votes a word needs right now (grows with the community)
+  const { data: rules } = useQuery<{ requiredVotes: number; approvePercent: number; rejectPercent: number; activeLearners: number; reviewerAgreementXp: number }>({
+    queryKey: ["/api/community/rules"],
+    queryFn: async () => (await apiRequest("GET", "/api/community/rules")).json(),
+    staleTime: 60_000,
+  });
+  const required = rules?.requiredVotes ?? 3;
   const { data: words, isLoading } = useQuery<PendingWordReview[]>({
     queryKey: ["/api/words/pending-review", user.id, queryKeyTag],
     queryFn: async () => {
@@ -382,11 +390,11 @@ export function ReviewQueue({ user, isModerator = false }: {
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
       // Show vote feedback with net votes
       const netVotes = data.word?.upvotesCount ?? 0;
-      setVoteFeedback({ netVotes, autoApproved: data.autoApproved, xpEarned: data.xpEarned });
-      setSessionVotedWords(prev => [...prev, { id: data.word.id, netVotes }]);
+      setVoteFeedback({ netVotes, autoApproved: data.autoApproved, autoRejected: data.autoRejected, xpEarned: data.xpEarned });
+      setSessionVotedWords(prev => [...prev, { id: vars.wordId, netVotes }]);
 
       if (data.xpEarned > 0) {
         setSessionXp(prev => prev + data.xpEarned);
@@ -434,7 +442,7 @@ export function ReviewQueue({ user, isModerator = false }: {
 
   if (done) {
     const closeToApproval = sessionVotedWords.filter(
-      w => w.netVotes >= APPROVAL_THRESHOLD - 1 && w.netVotes > 0
+      w => w.netVotes >= required - 1 && w.netVotes > 0
     ).length;
 
     return (
@@ -506,7 +514,10 @@ export function ReviewQueue({ user, isModerator = false }: {
               {t("add.voteRecorded").replace("{n}", voteFeedback.netVotes > 0 ? `+${voteFeedback.netVotes}` : String(voteFeedback.netVotes))}
             </p>
             {voteFeedback.autoApproved && (
-              <p className="text-xs font-medium text-green-600">Слово одобрено автоматически!</p>
+              <p className="text-xs font-medium text-green-600">Сообщество согласно — слово добавлено в словарь!</p>
+            )}
+            {voteFeedback.autoRejected && (
+              <p className="text-xs font-medium text-red-500">Сообщество решило: слово не прошло проверку.</p>
             )}
             {(voteFeedback.xpEarned ?? 0) > 0 && (
               <div className="flex items-center justify-center gap-1 text-primary font-bold text-sm">
@@ -576,6 +587,17 @@ export function ReviewQueue({ user, isModerator = false }: {
                   </span>
                 </div>
               </div>
+
+              {/* Progress toward a community decision */}
+              <div className="space-y-1 pt-1" data-testid="consensus-progress">
+                <div className="h-1.5 rounded-full bg-muted overflow-hidden flex">
+                  <div className="h-full bg-green-500" style={{ width: `${Math.min(100, (word.upVotes / required) * 100)}%` }} />
+                  <div className="h-full bg-red-500" style={{ width: `${Math.min(100 - Math.min(100, (word.upVotes / required) * 100), (word.downVotes / required) * 100)}%` }} />
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  {word.upVotes + word.downVotes}/{required} голосов · нужно {rules?.approvePercent ?? 75}% «верно»
+                </p>
+              </div>
             </CardContent>
           </Card>
         </motion.div>
@@ -638,7 +660,7 @@ export function ReviewQueue({ user, isModerator = false }: {
         <p className="text-destructive text-xs text-center">
           {voteMutation.error?.message?.includes("Too many")
             ? "Слишком много голосов. Подождите немного."
-            : voteMutation.error?.message || t("add.error")}
+            : errorText(voteMutation.error) || t("add.error")}
         </p>
       )}
 
@@ -646,6 +668,7 @@ export function ReviewQueue({ user, isModerator = false }: {
       {!alreadyVoted && (
         <p className="text-[11px] text-center text-muted-foreground">
           {t("add.xpPerReview")}
+          {rules && <> · +{rules.reviewerAgreementXp} XP, если сообщество решит так же, как вы</>}
         </p>
       )}
     </div>

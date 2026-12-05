@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLearning, refreshLearning, AUTOSTART_KEY, errorText } from "@/hooks/use-learning";
+import { DailyGoalCard } from "@/components/DailyGoal";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Lock, CheckCircle, XCircle, ChevronLeft, Shuffle, Play, Flame, Zap, Star, Megaphone } from "lucide-react";
+import { Lock, CheckCircle, XCircle, ChevronLeft, Shuffle, Play, Flame, Zap, Star, Megaphone, Route, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -13,6 +15,7 @@ import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { motion, AnimatePresence } from "framer-motion";
 
 type View = "categories" | "flashcard" | "quiz" | "match" | "results";
+type LessonQuestion = QuizQuestion & { isNew?: boolean; isReview?: boolean; category?: string };
 
 export default function LearnPage() {
   const { user, setUser } = useUser();
@@ -23,7 +26,7 @@ export default function LearnPage() {
   const [wordFlipped, setWordFlipped] = useState(false);
 
   // ── Quiz state ──────────────────────────────────────────────────
-  const [questions, setQuestions]       = useState<QuizQuestion[]>([]);
+  const [questions, setQuestions]       = useState<LessonQuestion[]>([]);
   const [currentQ, setCurrentQ]         = useState(0);
   const [score, setScore]               = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export default function LearnPage() {
   const [resultScore, setResultScore] = useState(0);
   const [resultTotal, setResultTotal] = useState(0);
 
-  const DAILY_XP_GOAL = 50;
+  const { data: learning } = useLearning();
 
   // ── Queries / mutations ──────────────────────────────────────────
   const { data: categories, isLoading } = useQuery({
@@ -81,7 +84,7 @@ export default function LearnPage() {
     enabled: !!user,
   });
 
-  const { data: news } = useQuery<{ id: number; title: string; body: string }[]>({
+  const { data: news } = useQuery<{ id: number; title: string; content: string }[]>({
     queryKey: ["/api/news"],
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/news");
@@ -92,11 +95,14 @@ export default function LearnPage() {
 
 
   const startQuizMutation = useMutation({
-    mutationFn: async (category: string) => {
-      const res = await apiRequest("GET", `/api/quiz/${user!.id}?category=${encodeURIComponent(category)}`);
-      return res.json() as Promise<QuizQuestion[]>;
+    // No category: a path lesson (words due for review + new words)
+    mutationFn: async (category: string | null) => {
+      const query = category ? `?category=${encodeURIComponent(category)}` : "";
+      const res = await apiRequest("GET", `/api/quiz/${user!.id}${query}`);
+      return res.json() as Promise<LessonQuestion[]>;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, category) => {
+      if (!category) setSelectedCategory(null);
       setQuestions(data);
       setCurrentQ(0);
       setScore(0);
@@ -151,6 +157,7 @@ export default function LearnPage() {
       if (typeof data.total === "number") setResultTotal(data.total);
       setView("results");
       if (data.user) setUser(data.user);
+      refreshLearning();
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/categories"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/unlocked"] });
@@ -184,6 +191,14 @@ export default function LearnPage() {
       return res.json();
     },
   });
+
+  // Start a path lesson right away when coming from the home screen
+  useEffect(() => {
+    let flag: string | null = null;
+    try { flag = sessionStorage.getItem(AUTOSTART_KEY); sessionStorage.removeItem(AUTOSTART_KEY); } catch { /* ignore */ }
+    if (flag && user) startQuizMutation.mutate(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Helpers ──────────────────────────────────────────────────────
   const normalizeOption = (s: string) => (s || "").trim().normalize("NFC").toLowerCase();
@@ -384,9 +399,7 @@ export default function LearnPage() {
     const OFFSETS = ["justify-start pl-8", "justify-center", "justify-end pr-8", "justify-center"];
 
     const totalXp = stats?.totalXp || user.totalXp;
-    const streak = stats?.currentStreak || user.currentStreak;
-    const todayXp = Math.min(DAILY_XP_GOAL, totalXp % DAILY_XP_GOAL || (totalXp > 0 ? DAILY_XP_GOAL : 0));
-    const dailyDone = todayXp >= DAILY_XP_GOAL;
+    const streak = learning?.streak ?? stats?.currentStreak ?? user.currentStreak;
     const wordOfTheDay = unlockedWords && unlockedWords.length > 0
       ? unlockedWords[Math.floor(new Date().getDate() * 7 + new Date().getMonth() * 31) % unlockedWords.length]
       : null;
@@ -410,29 +423,41 @@ export default function LearnPage() {
           </div>
         </div>
 
-        {/* Daily goal bar */}
-        <div className="mb-4">
-          <Card className={dailyDone ? "border-primary/40" : ""}>
-            <CardContent className="pt-3 pb-3">
-              <div className="flex items-center gap-3">
-                <Zap size={16} className={dailyDone ? "text-primary shrink-0" : "text-muted-foreground shrink-0"} />
-                <div className="flex-1">
-                  <div className="flex justify-between items-center mb-1.5">
-                    <span className="text-xs font-medium">{t("home.dailyGoal")}</span>
-                    <span className="text-xs text-muted-foreground">{Math.min(todayXp, DAILY_XP_GOAL)}/{DAILY_XP_GOAL} XP</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-700"
-                      style={{ width: `${Math.min(100, (todayXp / DAILY_XP_GOAL) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-                {dailyDone && <span className="text-xs font-bold text-primary shrink-0">✓</span>}
-              </div>
-            </CardContent>
-          </Card>
+        {/* Daily goal */}
+        <div className="mb-3">
+          <DailyGoalCard status={learning} />
         </div>
+
+        {/* Path lesson: reviews due + new words from the current topic */}
+        <button
+          type="button"
+          onClick={() => startQuizMutation.mutate(null)}
+          disabled={startQuizMutation.isPending}
+          className="w-full mb-2 rounded-2xl brand-gradient p-4 text-left shadow-lg shadow-primary/20 hover:scale-[1.01] active:scale-[0.99] transition-all disabled:opacity-60"
+          data-testid="button-path-lesson"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-[#0e0d12]/15 flex items-center justify-center shrink-0">
+              <Route size={20} className="text-[#0e0d12]" />
+            </div>
+            <div className="flex-1">
+              <p className="text-base font-bold text-[#0e0d12]">
+                {startQuizMutation.isPending ? "Готовим урок…" : "Урок по пути"}
+              </p>
+              <p className="text-xs text-[#0e0d12]/75">
+                {learning && learning.dueReviews > 0
+                  ? `${learning.dueReviews} слов на повтор + новые слова`
+                  : "Новые слова по порядку тем"}
+              </p>
+            </div>
+          </div>
+        </button>
+        {startQuizMutation.isError && (
+          <p className="text-xs text-destructive mb-2">{errorText(startQuizMutation.error)}</p>
+        )}
+        <p className="text-[11px] text-muted-foreground mb-4 px-1 leading-snug">
+          Слова возвращаются для повтора через 1, 3, 7, 14 и 30 дней — прямо перед тем, как забыться.
+        </p>
 
         {/* Word of the Day */}
         {wordOfTheDay && (
@@ -488,8 +513,8 @@ export default function LearnPage() {
                 <Megaphone size={15} className="text-primary mt-0.5 shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold leading-snug">{item.title}</p>
-                  {item.body && (
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.body}</p>
+                  {item.content && (
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{item.content}</p>
                   )}
                 </div>
               </div>
@@ -737,7 +762,7 @@ export default function LearnPage() {
           </button>
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{selectedCategory ? (getCategoryName(selectedCategory, lang)) : ""}</span>
+              <span>{selectedCategory ? (getCategoryName(selectedCategory, lang)) : (q.category ? `Путь · ${getCategoryName(q.category, lang)}` : "Урок по пути")}</span>
               <span>{currentQ + 1}/{questions.length}</span>
             </div>
             <Progress value={((currentQ + 1) / questions.length) * 100} className="h-2" data-testid="quiz-progress" />
@@ -754,6 +779,14 @@ export default function LearnPage() {
           >
             <Card className="mb-4">
               <CardContent className="pt-6 pb-6 text-center">
+                {(q.isNew || q.isReview) && (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider rounded-full px-2 py-0.5 mb-2 ${q.isNew ? "bg-primary/15 text-primary" : "bg-sky-500/15 text-sky-400"}`}
+                    data-testid={q.isNew ? "badge-new-word" : "badge-review"}
+                  >
+                    {q.isNew ? <><Sparkles size={10} /> Новое слово</> : "Повтор"}
+                  </span>
+                )}
                 <p className="text-xs text-muted-foreground mb-2">{t("learn.whatMeans")}</p>
                 <p className="text-xl font-bold" data-testid="text-quiz-prompt">{cap(q.prompt)}</p>
               </CardContent>
@@ -983,8 +1016,8 @@ export default function LearnPage() {
             <Button
               className="flex-1 h-11"
               onClick={() => {
-                if (!selectedCategory) return;
                 setQuizResult(null);
+                if (!selectedCategory) { startQuizMutation.mutate(null); return; }
                 if (gameMode === "match") startMatchMutation.mutate(selectedCategory);
                 else startQuizMutation.mutate(selectedCategory);
               }}
