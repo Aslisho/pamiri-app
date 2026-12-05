@@ -35,25 +35,41 @@ export function Barsik({ mood = "idle", size = 96, className = "", hat = true }:
         <circle cx="94" cy="60" r="2.6" /><circle cx="91" cy="67" r="2" />
         <circle cx="33" cy="84" r="2" /><circle cx="87" cy="84" r="2" />
       </g>
-      {/* toqi: the embroidered Pamiri cap, worn at a slight tilt */}
+      {/* toqi: the Pamiri cap — quilted velvet top, padded rim,
+          red woven band with white X and diamond motifs, red pompom */}
       {hat && (
-        <g transform="rotate(-8 60 28)">
-          <path d="M40 9 L38 33 Q60 41 82 33 L80 9 Z" fill="#1D2B36" stroke={ink} strokeWidth="2.5" strokeLinejoin="round" />
-          {/* embroidery: white zigzag, red diamonds, apricot stitches */}
-          <path d="M39.5 19 l5.2 -5 l5.2 5 l5.2 -5 l5.2 5 l5.2 -5 l5.2 5 l5.2 -5 l5.2 5" fill="none" stroke="#FCFDFC" strokeWidth="1.8" strokeLinejoin="round" />
-          <g fill="#D2353F" stroke="#FCFDFC" strokeWidth="0.8">
-            <path d="M45 21.5 l3.6 4 l-3.6 4 l-3.6 -4 z" />
-            <path d="M56 22 l3.6 4 l-3.6 4 l-3.6 -4 z" />
-            <path d="M67 22 l3.6 4 l-3.6 4 l-3.6 -4 z" />
-            <path d="M77 21.5 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+        <g transform="rotate(-8 60 28)" strokeLinejoin="round">
+          {/* woven band */}
+          <path d="M35 22 A25 7.5 0 0 0 85 22 L85 32 A25 7.5 0 0 1 35 32 Z" fill="#D2353F" stroke={ink} strokeWidth="2.2" />
+          <path d="M36.2 30.2 A24 7.4 0 0 0 83.8 30.2" fill="none" stroke="#FCFDFC" strokeWidth="1" strokeDasharray="1.3 1.3" />
+          <g fill="none" stroke="#FCFDFC" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M41 27.6 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+            <path d="M60 30.2 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+            <path d="M79 27.6 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+            <path d="M47.6 30.4 l4.8 5 M52.4 30.4 l-4.8 5" />
+            <path d="M67.6 30.4 l4.8 5 M72.4 30.4 l-4.8 5" />
           </g>
-          <g fill="#F29A2E">
-            <circle cx="50.5" cy="25.8" r="1.2" /><circle cx="61.5" cy="26" r="1.2" /><circle cx="72" cy="25.8" r="1.2" />
+          <g fill="#FCFDFC">
+            <circle cx="41" cy="31.6" r="1" /><circle cx="60" cy="34.2" r="1" /><circle cx="79" cy="31.6" r="1" />
           </g>
-          <path d="M39 31.5 Q60 39 81 31.5" fill="none" stroke="#F29A2E" strokeWidth="1.6" strokeDasharray="2 2.4" />
-          {/* flat embroidered top */}
-          <ellipse cx="60" cy="9" rx="20" ry="4.2" fill="#2A3B48" stroke={ink} strokeWidth="2.5" />
-          <path d="M60 6.6 l3.4 2.4 l-3.4 2.4 l-3.4 -2.4 z" fill="#D2353F" />
+          {/* padded rim */}
+          <ellipse cx="60" cy="20" rx="25.5" ry="7.4" fill="#C9B293" stroke={ink} strokeWidth="2.2" />
+          {/* quilted velvet top */}
+          <ellipse cx="60" cy="17.4" rx="23.5" ry="6.2" fill="#DCCAB3" stroke={ink} strokeWidth="1.8" />
+          <g fill="none" stroke="#B39B7D" strokeWidth="1" strokeLinecap="round">
+            <path d="M44 13.6 L76 21.2 M44 21.2 L76 13.6" />
+            <path d="M47.5 15.4 L53 17.4 L47.5 19.4" />
+            <path d="M72.5 15.4 L67 17.4 L72.5 19.4" />
+            <path d="M54.5 12.2 L60 14.8 L65.5 12.2" />
+            <path d="M54.5 22.6 L60 20 L65.5 22.6" />
+          </g>
+          {/* pompom */}
+          <g fill="#D2353F" stroke={ink} strokeWidth="1.6">
+            <circle cx="33.5" cy="30" r="4.8" />
+          </g>
+          <g fill="#E8606A">
+            <circle cx="32" cy="28.4" r="1.3" /><circle cx="35" cy="31" r="1.1" /><circle cx="32.6" cy="32" r="0.9" />
+          </g>
         </g>
       )}
       {/* muzzle */}
