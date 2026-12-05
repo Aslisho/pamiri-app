@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useUser } from "@/contexts/UserContext";
 import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
+import { Barsik, type Mood } from "@/components/Barsik";
 
 const ONBOARDING_KEY = "deve-onboarded";
 
@@ -22,24 +23,24 @@ const STEPS = [
     emoji: "🏔️",
     title: "Добро пожаловать в Deve!",
     titleSgh: "Salōmolek!",
-    body: "Deve — приложение для изучения шугнанского языка. Учите слова в своём темпе, когда удобно — дома, в дороге, в любое время.",
-    color: "from-primary to-primary",
+    body: "Я Барсик, снежный барс. Поведу вас от Хорога до вершины: каждая тема — новый лагерь на тропе.",
+    mood: "happy" as Mood,
   },
   {
     icon: Zap,
     emoji: "⚡",
     title: "Учиться — это интересно",
     titleSgh: "Ẋeydo!",
-    body: "Тесты, карточки, игры на сопоставление слов. За каждый правильный ответ вы получаете XP и открываете новые темы.",
-    color: "from-rose-500 to-destructive",
+    body: "Урок занимает три минуты. Слова возвращаются для повторения как раз тогда, когда начинают забываться.",
+    mood: "cheer" as Mood,
   },
   {
     icon: Users,
     emoji: "🤝",
     title: "Живой словарь",
     titleSgh: "Jamoat!",
-    body: "Знаете слово, которого нет в словаре? Добавьте его. Другие пользователи проверят — и оно появится для всех.",
-    color: "from-success to-teal-600",
+    body: "Знаете слово, которого нет в словаре? Добавьте его. Когда сообщество проверит слово, оно появится у всех.",
+    mood: "think" as Mood,
   },
 ];
 
@@ -80,7 +81,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm px-4 pb-4 sm:pb-0">
+    <div className="fixed inset-0 z-[65] flex items-end sm:items-center justify-center bg-foreground/50 px-4 pb-4 sm:pb-0">
       <AnimatePresence mode="wait">
         <motion.div
           key={step}
@@ -88,14 +89,12 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -20 }}
           transition={{ duration: 0.3 }}
-          className="w-full max-w-sm bg-card rounded-3xl overflow-hidden shadow-2xl"
+          className="w-full max-w-sm bg-card rounded-3xl overflow-hidden border-2 border-border"
         >
-          {/* Colored header */}
-          <div className={`bg-gradient-to-br ${current.color} p-8 text-center`}>
-            <div className="text-5xl mb-3">{current.emoji}</div>
-            <Icon size={28} className="mx-auto text-white/80 mb-2" />
-            <h2 className="text-xl font-black text-white">{current.title}</h2>
-            <p className="text-sm text-white/70 mt-0.5 font-medium">{current.titleSgh}</p>
+          <div className="pt-7 px-6 text-center">
+            <Barsik mood={current.mood} size={112} className="mx-auto" />
+            <p className="word-text lang-sh text-lg mt-2">{current.titleSgh}</p>
+            <h2 className="font-display font-bold text-xl mt-1">{current.title}</h2>
           </div>
 
           {/* Body */}
@@ -107,7 +106,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             {/* Script picker on last step */}
             {isLast && (
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-center text-muted-foreground uppercase tracking-wide">
+                <p className="text-sm font-bold text-center text-muted-foreground">
                   Выберите вид написания шугнанского
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -150,28 +149,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             </div>
 
             {/* CTA */}
-            <Button
-              className="w-full h-12 text-base font-bold"
+            <button
+              className="btn-3d btn-apricot w-full h-14 text-base"
               onClick={handleNext}
               disabled={saving}
+              data-testid="button-onboarding-next"
             >
-              {isLast ? (
-                <>
-                  <Check size={18} className="mr-2" />
-                  Начать учиться!
-                </>
-              ) : (
-                <>
-                  Далее
-                  <ChevronRight size={18} className="ml-2" />
-                </>
-              )}
-            </Button>
+              {isLast ? "Начать подъём" : "Дальше"}
+            </button>
 
             {!isLast && (
               <button
                 onClick={() => { markOnboardingComplete(); onDone(); }}
-                className="w-full text-xs text-muted-foreground text-center py-1 hover:text-foreground transition-colors"
+                className="w-full text-sm font-bold text-muted-foreground text-center py-1 hover:text-foreground"
               >
                 Пропустить
               </button>
