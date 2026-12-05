@@ -1,8 +1,9 @@
 // Barsik — the snow leopard of the Pamirs, Deve's guide.
 // Geometric shapes only, so moods are easy to read and to animate.
+// He wears a toqi, the embroidered Pamiri cap.
 export type Mood = "idle" | "happy" | "sad" | "cheer" | "think";
 
-export function Barsik({ mood = "idle", size = 96, className = "" }: { mood?: Mood; size?: number; className?: string }) {
+export function Barsik({ mood = "idle", size = 96, className = "", hat = true }: { mood?: Mood; size?: number; className?: string; hat?: boolean }) {
   const ink = "#1D2B36";
   const fur = "#F1F4F3";
   const spot = "#3A4A56";
@@ -34,6 +35,27 @@ export function Barsik({ mood = "idle", size = 96, className = "" }: { mood?: Mo
         <circle cx="94" cy="60" r="2.6" /><circle cx="91" cy="67" r="2" />
         <circle cx="33" cy="84" r="2" /><circle cx="87" cy="84" r="2" />
       </g>
+      {/* toqi: the embroidered Pamiri cap, worn at a slight tilt */}
+      {hat && (
+        <g transform="rotate(-8 60 28)">
+          <path d="M40 9 L38 33 Q60 41 82 33 L80 9 Z" fill="#1D2B36" stroke={ink} strokeWidth="2.5" strokeLinejoin="round" />
+          {/* embroidery: white zigzag, red diamonds, apricot stitches */}
+          <path d="M39.5 19 l5.2 -5 l5.2 5 l5.2 -5 l5.2 5 l5.2 -5 l5.2 5 l5.2 -5 l5.2 5" fill="none" stroke="#FCFDFC" strokeWidth="1.8" strokeLinejoin="round" />
+          <g fill="#D2353F" stroke="#FCFDFC" strokeWidth="0.8">
+            <path d="M45 21.5 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+            <path d="M56 22 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+            <path d="M67 22 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+            <path d="M77 21.5 l3.6 4 l-3.6 4 l-3.6 -4 z" />
+          </g>
+          <g fill="#F29A2E">
+            <circle cx="50.5" cy="25.8" r="1.2" /><circle cx="61.5" cy="26" r="1.2" /><circle cx="72" cy="25.8" r="1.2" />
+          </g>
+          <path d="M39 31.5 Q60 39 81 31.5" fill="none" stroke="#F29A2E" strokeWidth="1.6" strokeDasharray="2 2.4" />
+          {/* flat embroidered top */}
+          <ellipse cx="60" cy="9" rx="20" ry="4.2" fill="#2A3B48" stroke={ink} strokeWidth="2.5" />
+          <path d="M60 6.6 l3.4 2.4 l-3.4 2.4 l-3.4 -2.4 z" fill="#D2353F" />
+        </g>
+      )}
       {/* muzzle */}
       <ellipse cx="60" cy="82" rx="18" ry="13" fill="#FFFFFF" />
       {(mood === "happy" || mood === "cheer") && (
