@@ -121,7 +121,6 @@ if (phase === "main") {
   check(unauthComplete.status === 401, "quiz completion requires login");
 
   section("Registration validation");
-  const v = client();
   const bad = [
     [{ username: "ab", displayName: "A", password: "secret1" }, "too-short username"],
     [{ username: "имя кириллицей", displayName: "A", password: "secret1" }, "username with spaces/Cyrillic"],
@@ -131,9 +130,16 @@ if (phase === "main") {
     [{ username: `ok_${rand()}`, displayName: "A", password: "secret1", email: "not-an-email" }, "invalid email"],
   ];
   for (const [body, label] of bad) {
-    const r = await v.req("POST", "/api/auth/register", body);
+    const r = await client().req("POST", "/api/auth/register", body);
     check(r.status === 400 && typeof r.data?.error === "string", `rejects ${label}`, r);
   }
+  const flood = client();
+  let limited = false;
+  for (let i = 0; i < 7; i++) {
+    const r = await flood.req("POST", "/api/auth/register", { username: `fl_${rand(8)}`, displayName: "F", password: "secret12" });
+    if (r.status === 429) limited = true;
+  }
+  check(limited, "mass sign-ups from one address are slowed down");
 
   section("Accounts");
   const alice = await newUser("alice");
