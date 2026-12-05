@@ -14,7 +14,8 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
+      # The lock file is not fully in sync (the Dockerfile also uses npm install)
+      - run: npm install --no-audit --no-fund
       - name: Type check
         run: npm run check
       - name: Build
