@@ -95,10 +95,17 @@ export default function LandingPage() {
               <div className="font-display font-black text-2xl text-flame">{stats.wordCount.toLocaleString("ru-RU")}</div>
               <div className="mono-label mt-0.5">слов в словаре</div>
             </div>
-            <div className="tile flex-1 px-4 py-3">
-              <div className="font-display font-black text-2xl">{stats.userCount.toLocaleString("ru-RU")}</div>
-              <div className="mono-label mt-0.5">участников</div>
-            </div>
+            {stats.userCount >= 10 ? (
+              <div className="tile flex-1 px-4 py-3">
+                <div className="font-display font-black text-2xl">{stats.userCount.toLocaleString("ru-RU")}</div>
+                <div className="mono-label mt-0.5">участников</div>
+              </div>
+            ) : (
+              <div className="tile flex-1 px-4 py-3">
+                <div className="font-display font-black text-2xl">4</div>
+                <div className="mono-label mt-0.5">языка: sh · ru · tj · en</div>
+              </div>
+            )}
           </div>
         )}
 

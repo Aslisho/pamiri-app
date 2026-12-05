@@ -121,7 +121,7 @@ export default function ProfilePage() {
           <div
             className="w-20 h-20 rounded-full text-white flex items-center justify-center text-3xl font-black"
             style={{
-              background: "hsl(var(--primary))",
+              background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)",
               boxShadow: "0 4px 24px transparent",
             }}
           >

@@ -52,7 +52,7 @@ export default function ResetPasswordPage() {
         <div className="text-center space-y-3">
           <div className="flex justify-center">
             <div className="w-20 h-20 rounded-[24px] flex items-center justify-center text-white"
-              style={{ background: "hsl(var(--primary))", boxShadow: "0 8px 40px transparent" }}>
+              style={{ background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)", boxShadow: "0 0 34px rgba(249,115,22,.45)" }}>
               <ZivLogo size={44} />
             </div>
           </div>

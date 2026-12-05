@@ -732,7 +732,7 @@ function Trail(props: {
           <svg className="absolute inset-0" width={320} height={height} aria-hidden="true">
             <polyline
               points={top.map((_, j) => { const p = pos(top.length - 1 - j); return `${160 + p.x},${p.y + 36}`; }).join(" ")}
-              fill="none" stroke="hsl(var(--border))" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 16"
+              fill="none" stroke="rgba(150,130,200,.35)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 16"
             />
             <polyline
               points={list.slice(0, currentIndex + 1).map((_, i) => { const p = pos(i); return `${160 + p.x},${p.y + 36}`; }).join(" ")}
