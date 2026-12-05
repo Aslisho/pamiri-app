@@ -46,8 +46,8 @@ const dupWord = await b("POST", "/api/words", { latinPamiri: "testword" + suffix
 ok(dupWord.status === 409, "duplicate word is rejected");
 const selfVote = await a("POST", `/api/words/${word.data.id}/vote`, { voteType: "up" });
 ok(selfVote.status === 400, "cannot vote for own word");
-const otherVote = await b("POST", `/api/words/${word.data.id}/vote`, { voteType: "up" });
-ok(otherVote.status === 200, "another user can vote");
+const earlyVote = await b("POST", `/api/words/${word.data.id}/vote`, { voteType: "up" });
+ok(earlyVote.status === 403, "voting needs at least one finished lesson");
 
 const fake = await a("POST", "/api/quiz/complete", { score: 10, totalQuestions: 10 });
 ok(fake.status === 400, "quiz result without a server-tracked game is refused");
@@ -69,6 +69,8 @@ if (Array.isArray(quiz.data)) {
   ok(noPrivate({ ...done.data.user, email: undefined }) || !("password" in (done.data.user || {})), "quiz result hides password hash");
   const again = await b("POST", "/api/quiz/complete", { score: 10, totalQuestions: 10 });
   ok(again.status === 400, "the same quiz cannot be submitted twice");
+  const otherVote = await b("POST", `/api/words/${word.data.id}/vote`, { voteType: "up" });
+  ok(otherVote.status === 200, "after a lesson, another user can vote");
 }
 
 const mod = await a("GET", "/api/admin/users");

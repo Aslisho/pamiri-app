@@ -86,6 +86,15 @@ export interface IStorage {
   approveSuggestion(id: number): Promise<Word | undefined>;
   rejectSuggestion(id: number): Promise<boolean>;
   getAllPendingSuggestions(): Promise<(WordSuggestion & { originalWord?: Word })[]>;
+
+  // Raw SQL for features shared by both databases. Use ? placeholders.
+  sqlAll(sql: string, params?: unknown[]): Promise<any[]>;
+  sqlRun(sql: string, params?: unknown[]): Promise<number>;
+}
+
+function toPgPlaceholders(sql: string): string {
+  let n = 0;
+  return sql.replace(/\?/g, () => `$${++n}`);
 }
 
 // ─── PostgreSQL Storage ─────────────────────────────────────────────────────
@@ -115,6 +124,16 @@ export class PostgresStorage implements IStorage {
 
   async ready() {
     await this.initialized;
+  }
+
+  async sqlAll(sql: string, params: unknown[] = []): Promise<any[]> {
+    const { rows } = await this.pool.query(toPgPlaceholders(sql), params as any[]);
+    return rows;
+  }
+
+  async sqlRun(sql: string, params: unknown[] = []): Promise<number> {
+    const result = await this.pool.query(toPgPlaceholders(sql), params as any[]);
+    return result.rowCount ?? 0;
   }
 
   private async initTables() {
@@ -481,7 +500,7 @@ export class PostgresStorage implements IStorage {
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    const { rows } = await this.pool.query("SELECT * FROM users WHERE username = $1", [username]);
+    const { rows } = await this.pool.query("SELECT * FROM users WHERE LOWER(username) = LOWER($1)", [username]);
     return rows[0] ? this.rowToUser(rows[0]) : undefined;
   }
 
@@ -1011,6 +1030,8 @@ if (process.env.DATABASE_URL) {
       this.loadSeedData();
       this.updateSeedData();
     }
+    async sqlAll(sql: string, params: unknown[] = []): Promise<any[]> { return this.db.prepare(sql).all(...params); }
+    async sqlRun(sql: string, params: unknown[] = []): Promise<number> { return this.db.prepare(sql).run(...params).changes; }
     private initTables() {
       this.db.exec(`
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, display_name TEXT NOT NULL, password_hash TEXT NOT NULL DEFAULT '', preferred_language TEXT NOT NULL DEFAULT 'ru', preferred_script TEXT NOT NULL DEFAULT 'latin', role TEXT NOT NULL DEFAULT 'user', total_xp INTEGER NOT NULL DEFAULT 0, level INTEGER NOT NULL DEFAULT 1, current_streak INTEGER NOT NULL DEFAULT 0, longest_streak INTEGER NOT NULL DEFAULT 0, last_active_date TEXT, created_at TEXT NOT NULL);
@@ -1101,7 +1122,7 @@ if (process.env.DATABASE_URL) {
 
     async createUser(insert: InsertUser, passwordHash?: string): Promise<User> { const id = randomUUID(); const now = new Date().toISOString(); const role = isModeratorUsername(insert.username) ? "moderator" : "user"; const email = insert.email || null; this.db.prepare(`INSERT INTO users (id, username, display_name, email, preferred_language, preferred_script, role, total_xp, level, current_streak, longest_streak, last_active_date, created_at, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 0, 0, NULL, ?, ?)`).run(id, insert.username, insert.displayName, email, insert.preferredLanguage || "ru", insert.preferredScript || "latin", role, now, passwordHash || null); return (await this.getUser(id))!; }
     async getUser(id: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE id = ?").get(id) as any; return row ? this.rowToUser(row) : undefined; }
-    async getUserByUsername(username: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE username = ?").get(username) as any; return row ? this.rowToUser(row) : undefined; }
+    async getUserByUsername(username: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE LOWER(username) = LOWER(?)").get(username) as any; return row ? this.rowToUser(row) : undefined; }
     async getUserByEmail(email: string): Promise<User | undefined> { const row = this.db.prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?)").get(email) as any; return row ? this.rowToUser(row) : undefined; }
     async getPasswordHash(userId: string): Promise<string | null> { const row = this.db.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId) as any; return row?.password_hash || null; }
     async setPasswordHash(userId: string, passwordHash: string): Promise<void> { this.db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, userId); }

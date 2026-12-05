@@ -36,6 +36,71 @@ jobs:
           curl -sf http://localhost:5055/api/health
           node script/smoke-test.mjs http://localhost:5055
 
+  e2e:
+    name: Full test (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: deve
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: production
+      SESSION_SECRET: ci-only-secret
+      PORT: "5055"
+      COOKIE_INSECURE: "1"
+      MODERATOR_USERNAMES: "kalkut2014,modtester"
+      PUSH_ALLOW_ANY_ENDPOINT: "1"
+      DISABLE_REMINDER_LOOP: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install --no-audit --no-fund --include=dev
+      - run: npm run build
+      - name: Choose database
+        run: |
+          if [ "${{ matrix.db }}" = "postgres" ]; then
+            echo "DATABASE_URL=postgres://postgres:ci@localhost:5432/deve" >> "$GITHUB_ENV"
+          else
+            echo "DATABASE_PATH=$PWD/e2e.db" >> "$GITHUB_ENV"
+          fi
+      - name: Start server, run every feature with random users
+        run: |
+          node dist/index.cjs > server1.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 40); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
+          node script/e2e-test.mjs http://localhost:5055 main ./e2e-state.json
+      - name: Restart server — data and logins must survive
+        run: |
+          kill $(cat server.pid); sleep 2
+          node dist/index.cjs > server2.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 40); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
+          node script/e2e-test.mjs http://localhost:5055 restart ./e2e-state.json
+      - name: Restart with ADMIN_RESET_* — password reset works
+        run: |
+          kill $(cat server.pid); sleep 2
+          U=$(node -e "console.log(require('./e2e-state.json').users[0].username)")
+          ADMIN_RESET_USERNAME="$U" ADMIN_RESET_PASSWORD="reset-pass-789" node dist/index.cjs > server3.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
+          node script/e2e-test.mjs http://localhost:5055 reset ./e2e-state.json
+          grep -q "admin-reset\] Password for" server3.log
+          ! grep -q "reset-pass-789" server3.log
+      - name: Server logs
+        if: always()
+        run: tail -n 80 server*.log || true
+
   screenshots:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -58,7 +123,7 @@ jobs:
         run: |
           node dist/index.cjs &
           for i in $(seq 1 30); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
-          node script/screenshots.mjs http://localhost:5055 screenshots
+          node script/screenshots.mjs http://localhost:5055 screenshots --print
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

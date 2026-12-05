@@ -1,64 +1,112 @@
-// Screenshots of the main screens for visual review: node script/screenshots.mjs http://localhost:5055 out/
+// Screenshots of the main screens for visual review:
+//   node script/screenshots.mjs http://localhost:5055 out/ [--print]
+// With --print, each image is also written to the log as base64 between markers.
 import { chromium } from "playwright";
-import { mkdirSync } from "fs";
+import { mkdirSync, readFileSync, readdirSync } from "fs";
 
 const base = process.argv[2] || "http://localhost:5055";
 const out = process.argv[3] || "screenshots";
+const print = process.argv.includes("--print");
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch();
-for (const theme of ["dark", "light"]) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
+async function session(theme) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   await ctx.addInitScript((t) => {
-    localStorage.setItem("deve-theme", t);
+    localStorage.setItem("deve-theme-v3", t);
     localStorage.setItem("deve-onboarded", "true");
   }, theme);
   const page = await ctx.newPage();
-  const shot = async (name, hash, wait = 1200) => {
-    await page.goto(`${base}/#${hash}`);
-    await page.reload();
-    await page.waitForTimeout(wait);
-    await page.screenshot({ path: `${out}/${theme}-${name}.png` });
+  page.on("pageerror", (e) => console.log(`[${theme}] page error:`, e.message));
+  const snap = async (name) => {
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${out}/${theme}-${name}.jpg`, type: "jpeg", quality: 72 });
   };
-  if (theme === "dark") {
-    await shot("01-landing", "/", 2500);
-    await shot("02-dictionary-guest", "/dictionary");
-    await page.fill('[data-testid="input-search"]', "сердце").catch(() => {});
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: `${out}/${theme}-03-dictionary-search.png` });
-    await shot("04-login", "/login");
-  }
-  if (theme === "light") {
-    await shot("01-landing", "/", 1500);
-    await shot("04-login", "/login");
-  }
-  // sign up a demo user through the API (cookie lands in this browser context)
-  const name = `demo${theme}${Date.now().toString(36)}`;
+  const go = async (hash, wait = 1300) => { await page.goto(`${base}/#${hash}`); await page.reload(); await page.waitForTimeout(wait); };
+  return { ctx, page, snap, go };
+}
+
+async function signUp(page, prefix) {
+  const name = `${prefix}${Date.now().toString(36)}`;
   await page.goto(`${base}/#/`);
   await page.evaluate(async (n) => {
     await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: n, displayName: "Demo", password: "demo12345" }),
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: n, displayName: "Асли", password: "demo12345" }),
     });
   }, name);
   await page.reload();
   await page.waitForTimeout(1500);
-  await shot("05-learn", "/learn", 1800);
-  await shot("06-dictionary", "/dictionary");
-  await shot("07-add", "/add");
-  await shot("08-ranks", "/ranks");
-  await shot("09-profile", "/profile");
-  // start a quiz if a start button exists
-  await page.goto(`${base}/#/learn`);
-  await page.waitForTimeout(1500);
-  const btn = page.locator("button", { hasText: /Тест|Quiz|Викторин/i }).first();
-  if (await btn.count()) {
-    await btn.click().catch(() => {});
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: `${out}/${theme}-10-after-quiz-click.png` });
-  }
-  await ctx.close();
 }
+
+async function playLesson(page, snap, theme) {
+  await page.click('[data-testid="button-path-lesson"]', { timeout: 10000 });
+  await page.waitForSelector('[data-testid="text-quiz-prompt"]', { timeout: 8000 });
+  await snap("12-quiz-question");
+  for (let i = 0; i < 12; i++) {
+    if (await page.locator('[data-testid="text-results-title"]').count()) break;
+    const opt = page.locator('[data-testid^="option-"]').first();
+    if (!(await opt.count())) { await page.waitForTimeout(500); continue; }
+    await page.locator(`[data-testid="option-${i % 2}"]`).click();
+    if (i === 0) await snap("13-quiz-feedback-a");
+    if (i === 1) await snap("14-quiz-feedback-b");
+    await page.click('[data-testid="button-next-question"]');
+    await page.waitForTimeout(350);
+  }
+  await page.waitForSelector('[data-testid="text-results-title"]', { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  await snap("15-results");
+  if (theme === "light-flow") {
+    await page.click('[data-testid="button-continue"]');
+    await page.waitForTimeout(1200);
+    await snap("16-trail-after-lesson");
+  }
+}
+
+const attempt = async (label, fn) => { try { await fn(); } catch (e) { console.log(`[${label}] failed:`, e.message.split("\n")[0]); } };
+
+// ── Night theme (default): the whole journey ──
+await attempt("night-full", async () => {
+  const { ctx, page, snap, go } = await session("dark");
+  await go("/", 2000); await snap("01-landing");
+  await go("/login"); await snap("02-login");
+  await go("/dictionary"); await snap("03-dictionary-guest");
+  await signUp(page, "day");
+  await go("/learn", 1800); await snap("10-trail");
+  await page.click('[data-testid="camp-0"]').catch(() => {});
+  await snap("11-camp-sheet");
+  await page.click('[data-testid="button-learn-topic"]').catch(() => {});
+  await page.waitForTimeout(900);
+  await snap("11b-intro-card");
+  await page.click('[data-testid="button-intro-next"]').catch(() => {});
+  await snap("11c-intro-revealed");
+  await go("/learn", 1500);
+  await playLesson(page, snap, "light-flow");
+  await go("/dictionary"); await snap("20-dictionary");
+  await go("/add"); await snap("21-add");
+  await go("/ranks"); await snap("22-ranks");
+  await go("/profile"); await snap("23-profile");
+  await ctx.close();
+});
+
+// ── Day theme ──
+await attempt("day", async () => {
+  const { ctx, page, snap, go } = await session("light");
+  await go("/", 2000); await snap("01-landing");
+  await signUp(page, "night");
+  await go("/learn", 1800); await snap("10-trail");
+  await playLesson(page, snap, "light");
+  await ctx.close();
+});
+
 await browser.close();
 console.log("screenshots saved to", out);
+
+if (print) {
+  for (const f of readdirSync(out).sort()) {
+    console.log(`===IMG ${f}===`);
+    console.log(readFileSync(`${out}/${f}`).toString("base64"));
+    console.log(`===END ${f}===`);
+  }
+}

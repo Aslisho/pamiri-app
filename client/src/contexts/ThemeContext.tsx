@@ -11,10 +11,10 @@ const ThemeContext = createContext<ThemeContextType>({
 });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  // Dark ("ink") is the brand default; a choice the user makes is remembered
+  // Night (the Reel look) is the default; a choice the user makes is remembered
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
-      const saved = localStorage.getItem("deve-theme");
+      const saved = localStorage.getItem("deve-theme-v3");
       if (saved === "light" || saved === "dark") return saved;
     } catch { /* storage unavailable */ }
     return "dark";
@@ -22,7 +22,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    try { localStorage.setItem("deve-theme", theme); } catch { /* storage unavailable */ }
+    document.documentElement.style.background = "";
+    try { localStorage.setItem("deve-theme-v3", theme); } catch { /* storage unavailable */ }
   }, [theme]);
 
   const toggleTheme = () => setTheme(prev => prev === "light" ? "dark" : "light");

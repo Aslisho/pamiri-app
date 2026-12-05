@@ -6,7 +6,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { ZivLogo } from "@/components/ZivLogo";
+import { Barsik } from "@/components/Barsik";
 import { useUser } from "@/contexts/UserContext";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -87,78 +87,17 @@ export default function LoginPage() {
 
   return (
     <div className="login-bg min-h-screen flex flex-col items-center justify-center p-6 relative overflow-hidden">
-      {/* Decorative floating blobs */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <motion.div
-          className="absolute -top-10 -left-10 w-40 h-40 rounded-full bg-primary/10 blur-3xl"
-          animate={{ y: [0, 20, 0], x: [0, 10, 0] }}
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-        />
-        <motion.div
-          className="absolute top-1/4 -right-16 w-56 h-56 rounded-full bg-amber-500/10 blur-3xl"
-          animate={{ y: [0, -30, 0], x: [0, -15, 0] }}
-          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-        />
-        <motion.div
-          className="absolute bottom-20 left-1/4 w-32 h-32 rounded-full bg-orange-400/10 blur-2xl"
-          animate={{ y: [0, 15, 0] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-        />
-      </div>
+      <div className="w-full max-w-sm space-y-6 relative z-10">
+        <div className="flex items-end gap-3" data-testid="app-title">
+          <Barsik mood={mode === "login" ? "happy" : "cheer"} size={92} />
+          <div className="relative tile flex-1 px-4 py-3 mb-6">
+            <span className="absolute -left-[7px] bottom-4 w-3 h-3 rotate-45 bg-card border-l-2 border-b-2 border-border" aria-hidden="true" />
+            <p className="font-display font-bold text-base leading-tight">{mode === "login" ? "С возвращением!" : "Давайте знакомиться"}</p>
+            <p className="text-sm text-muted-foreground font-semibold">{mode === "login" ? "Тропа ждёт вас." : "Аккаунт нужен, чтобы сохранять путь."}</p>
+          </div>
+        </div>
 
-      <div className="w-full max-w-sm space-y-8 relative z-10">
-        {/* Logo + Title */}
-        <motion.div
-          className="text-center space-y-3"
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.6, ease: "easeOut" }}
-        >
-          <motion.div
-            className="flex justify-center"
-            initial={{ y: -20 }}
-            animate={{ y: 0 }}
-            transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-          >
-            <div
-              className="w-24 h-24 rounded-[28px] flex items-center justify-center text-white"
-              style={{
-                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-                boxShadow: "0 8px 40px rgba(240,163,94,0.40), 0 2px 8px rgba(0,0,0,0.3)",
-              }}
-            >
-              <ZivLogo size={52} />
-            </div>
-          </motion.div>
-          <motion.h1
-            className="text-4xl font-black tracking-tight text-foreground"
-            data-testid="app-title"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            Deve
-          </motion.h1>
-          <motion.p
-            className="text-xs font-semibold tracking-[0.2em] uppercase"
-            style={{ color: "#f0a35e" }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.35 }}
-          >
-            Памирский язык
-          </motion.p>
-          <motion.p
-            className="text-sm text-muted-foreground"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.4 }}
-          >
-            Учи шугнанский памирский язык
-          </motion.p>
-        </motion.div>
-
-        <Card className="border-border/60">
+        <Card>
           <CardContent className="pt-6 space-y-5">
             {/* Username */}
             <div className="space-y-1.5">
@@ -255,18 +194,14 @@ export default function LoginPage() {
             )}
 
             {/* Submit */}
-            <Button
+            <button
               data-testid="button-login"
-              className="w-full h-12 text-base font-semibold"
+              className="btn-3d btn-apricot w-full h-14 text-base"
               disabled={!canSubmit || isPending}
               onClick={handleSubmit}
             >
-              {isPending
-                ? "..."
-                : mode === "login"
-                  ? "Войти"
-                  : "Зарегистрироваться"}
-            </Button>
+              {isPending ? "Секунду…" : mode === "login" ? "Войти" : "Создать аккаунт"}
+            </button>
 
             {/* Toggle mode */}
             <p className="text-center text-sm text-muted-foreground">
@@ -275,7 +210,7 @@ export default function LoginPage() {
                   Нет аккаунта?{" "}
                   <button
                     type="button"
-                    className="text-primary underline-offset-4 hover:underline font-medium"
+                    className="text-primary underline-offset-4 hover:underline font-extrabold"
                     onClick={() => { setMode("register"); setError(null); }}
                   >
                     Зарегистрироваться
@@ -286,7 +221,7 @@ export default function LoginPage() {
                   Уже есть аккаунт?{" "}
                   <button
                     type="button"
-                    className="text-primary underline-offset-4 hover:underline font-medium"
+                    className="text-primary underline-offset-4 hover:underline font-extrabold"
                     onClick={() => { setMode("login"); setError(null); }}
                   >
                     Войти

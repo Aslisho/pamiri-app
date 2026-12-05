@@ -1,151 +1,128 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ZivLogo } from "@/components/ZivLogo";
+import { AppIcon } from "@/components/AppIcon";
 import { Chorkhona } from "@/components/Chorkhona";
-import { BookOpen, Users, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Barsik } from "@/components/Barsik";
 
-interface Stats {
-  wordCount: number;
-  userCount: number;
-}
+interface Stats { wordCount: number; userCount: number }
 
-const FLOATING_WORDS = [
-  { sgh: "Salōmolek!", ru: "Привет!" },
-  { sgh: "Wālek!", ru: "Ответ на привет" },
-  { sgh: "Carang tu awōl?", ru: "Как дела?" },
-  { sgh: "Tu nōm čāy?", ru: "Как тебя зовут?" },
-  { sgh: "Wūz", ru: "Я" },
-  { sgh: "Tu", ru: "Ты" },
-  { sgh: "Jūr", ru: "Ладно" },
-  { sgh: "Sarām čūd", ru: "Начнём" },
-  { sgh: "Tu fāmēyo?", ru: "Ты знаешь?" },
-  { sgh: "Wāth", ru: "Они" },
+// Real Shugni phrases orbiting the app icon, as in the @aqle_naw poster
+const ORBIT = [
+  { sgh: "Salōmolek!", ru: "Привет!", x: 4, y: 12 },
+  { sgh: "Jūr", ru: "Ладно", x: 58, y: 1 },
+  { sgh: "Carang tu awōl?", ru: "Как дела?", x: 64, y: 20 },
+  { sgh: "Wālek!", ru: "Ответ на привет", x: 72, y: 58 },
+  { sgh: "Tu nōm čāy?", ru: "Как тебя зовут?", x: 40, y: 86 },
+  { sgh: "Tu", ru: "Ты", x: 6, y: 64 },
+  { sgh: "Wūz", ru: "Я", x: 14, y: 86 },
 ];
 
 export default function LandingPage() {
   const { data: stats } = useQuery<Stats>({
     queryKey: ["/api/stats"],
-    queryFn: async () => {
-      const res = await fetch("/api/stats");
-      return res.json();
-    },
+    queryFn: async () => (await fetch("/api/stats")).json(),
   });
 
-  // A phrasebook card that cycles through real Shugni phrases
-  const [idx, setIdx] = useState(0);
+  // One phrase at a time lights up and shows its translation
+  const [lit, setLit] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setIdx((i) => (i + 1) % FLOATING_WORDS.length), 2600);
+    const id = setInterval(() => setLit((i) => (i + 1) % ORBIT.length), 2200);
     return () => clearInterval(id);
   }, []);
-  const word = FLOATING_WORDS[idx];
 
   return (
-    <div className="relative min-h-screen overflow-hidden flex flex-col items-center justify-center px-5 py-10" style={{ background: "#0e0d12", color: "#efeae1" }}>
-      {/* Glow */}
-      <div className="absolute top-[18%] left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(240,163,94,0.13)" }} />
-      <div className="absolute bottom-0 right-0 w-80 h-80 rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(124,58,237,0.07)" }} />
+    <div className="min-h-screen flex flex-col">
+      <header className="max-w-lg w-full mx-auto px-5 pt-5 flex items-center justify-between">
+        <span className="flex items-center gap-2">
+          <AppIcon size={30} />
+          <span className="font-display font-black text-lg">Deve</span>
+        </span>
+        <Link href="/login">
+          <span className="text-sm font-bold text-primary cursor-pointer" data-testid="link-login">Войти</span>
+        </Link>
+      </header>
 
-      <style>{`
-        @keyframes cardSwap {
-          0% { opacity: 0; transform: translateY(8px); }
-          100% { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-
-      <div className="relative z-10 w-full max-w-sm mx-auto flex flex-col items-center">
-        <p className="mono-label mb-6" style={{ color: "#f0a35e" }}>Shugni · Pamiri language</p>
-
-        {/* Logo inside the chorkhona skylight */}
-        <div className="relative w-[260px] h-[260px] flex items-center justify-center mb-2">
+      <main className="flex-1 max-w-lg w-full mx-auto px-5 pb-8 flex flex-col">
+        {/* Hero: the glowing app icon inside the chorkhona, Shugni phrases in orbit */}
+        <div className="relative h-[330px] mt-2" aria-hidden="true">
+          <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {ORBIT.map((o, i) => (
+              <line
+                key={i} x1="50" y1="50" x2={o.x + 8} y2={o.y + 5}
+                stroke={i === lit ? "rgba(249,115,22,.75)" : "rgba(150,120,220,.2)"}
+                strokeWidth="1" vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
           <div className="absolute inset-0 flex items-center justify-center">
-            <Chorkhona size={260} />
+            <Chorkhona size={250} />
           </div>
-          <div
-            className="relative w-24 h-24 rounded-[28px] flex items-center justify-center text-white"
-            style={{
-              background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-              boxShadow: "0 8px 40px rgba(240,163,94,0.45), 0 2px 8px rgba(0,0,0,0.5)",
-            }}
-          >
-            <ZivLogo size={52} />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <AppIcon size={92} glow />
+          </div>
+          {ORBIT.map((o, i) => (
+            <div
+              key={o.sgh}
+              className={`absolute rounded-2xl border px-2.5 py-1.5 transition-all duration-500 ${
+                i === lit
+                  ? "border-primary/70 bg-card shadow-[0_0_24px_rgba(249,115,22,.35)] scale-105"
+                  : "border-border bg-card/70 backdrop-blur-sm"
+              }`}
+              style={{ left: `${o.x}%`, top: `${o.y}%` }}
+            >
+              <span className={`block word-text text-[13px] leading-tight ${i === lit ? "text-flame" : "text-foreground/85"}`}>{o.sgh}</span>
+              {i === lit && <span className="block text-[11px] text-muted-foreground font-medium">{o.ru}</span>}
+            </div>
+          ))}
+          <div className="absolute right-0 bottom-[-8px]">
+            <Barsik mood="happy" size={80} />
           </div>
         </div>
 
-        <h1 className="text-6xl font-black tracking-tight leading-none" style={{ fontFamily: "var(--font-display)" }}>Deve</h1>
-        <p className="mt-3 text-center text-xl font-extrabold leading-snug" style={{ fontFamily: "var(--font-display)" }}>
-          Словарь, который <span style={{ color: "#f0a35e" }}>пишем вместе</span>
-        </p>
-        <p className="mt-2 text-center text-sm leading-relaxed" style={{ color: "rgba(239,234,225,0.55)" }}>
-          Шугнанский ⇄ таджикский, русский, английский. Учитесь в игре и добавляйте свои слова.
+        <h1 className="font-display font-black text-[34px] leading-[1.05] mt-4 tracking-tight">
+          <span className="block">Ответь бабушке</span>
+          <span className="block text-flame glow-text">по-шугнански</span>
+        </h1>
+        <p className="mt-3 text-[16px] leading-relaxed text-muted-foreground">
+          Короткие уроки, слова от носителей языка, переводы на русский, таджикский и английский.
+          Вносите слова, учитесь вместе, сохраняйте язык живым.
         </p>
 
-        {/* Phrasebook card */}
-        <div className="w-full mt-6 rounded-xl overflow-hidden" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
-          <div className="px-4 pt-3 pb-1 mono-label" style={{ color: "#8f8794" }}>Фразы на шугнанском</div>
-          <div key={idx} style={{ animation: "cardSwap .45s ease-out both" }}>
-            <div className="flex items-center gap-4 px-4 py-2.5" style={{ borderTop: "1px solid #2e2a36" }}>
-              <span className="mono-label w-6" style={{ color: "#f0a35e" }}>SH</span>
-              <span className="text-2xl font-black" style={{ color: "#f0a35e", fontFamily: "var(--font-display)" }}>{word.sgh}</span>
-            </div>
-            <div className="flex items-center gap-4 px-4 py-2.5" style={{ borderTop: "1px solid #2e2a36" }}>
-              <span className="mono-label w-6" style={{ color: "#e0505e" }}>RU</span>
-              <span className="text-base font-medium">{word.ru}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Stats */}
         {stats && (
-          <div className="flex gap-3 mt-4 w-full">
-            <div className="flex-1 rounded-xl px-4 py-3 flex flex-col items-center" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
-              <div className="flex items-center gap-1.5">
-                <BookOpen size={14} style={{ color: "#f0a35e" }} />
-                <span className="text-2xl font-black leading-none" style={{ fontFamily: "var(--font-display)" }}>{stats.wordCount.toLocaleString("ru-RU")}</span>
-              </div>
-              <span className="mono-label mt-1" style={{ color: "#8f8794" }}>слов</span>
+          <div className="mt-5 flex gap-3" data-testid="text-landing-stats">
+            <div className="tile flex-1 px-4 py-3">
+              <div className="font-display font-black text-2xl text-flame">{stats.wordCount.toLocaleString("ru-RU")}</div>
+              <div className="mono-label mt-0.5">слов в словаре</div>
             </div>
-            <div className="flex-1 rounded-xl px-4 py-3 flex flex-col items-center" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
-              <div className="flex items-center gap-1.5">
-                <Users size={14} style={{ color: "#5fd68a" }} />
-                <span className="text-2xl font-black leading-none" style={{ fontFamily: "var(--font-display)" }}>{stats.userCount.toLocaleString("ru-RU")}</span>
+            {stats.userCount >= 10 ? (
+              <div className="tile flex-1 px-4 py-3">
+                <div className="font-display font-black text-2xl">{stats.userCount.toLocaleString("ru-RU")}</div>
+                <div className="mono-label mt-0.5">участников</div>
               </div>
-              <span className="mono-label mt-1" style={{ color: "#8f8794" }}>участников</span>
-            </div>
+            ) : (
+              <div className="tile flex-1 px-4 py-3">
+                <div className="font-display font-black text-2xl">4</div>
+                <div className="mono-label mt-0.5">языка: sh · ru · tj · en</div>
+              </div>
+            )}
           </div>
         )}
 
-        {/* CTA */}
-        <div className="flex flex-col gap-3 w-full mt-6">
-          <Link href="/login" className="w-full">
-            <button
-              className="w-full py-4 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
-              style={{
-                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-                color: "#0e0d12",
-                boxShadow: "0 6px 28px rgba(240,163,94,0.40), 0 1px 4px rgba(0,0,0,0.4)",
-                fontFamily: "var(--font-display)",
-              }}
-            >
-              <Sparkles size={17} />
-              Войти / Зарегистрироваться
+        <div className="mt-auto pt-7 space-y-3">
+          <Link href="/login">
+            <button className="btn-3d btn-apricot w-full h-14 text-base font-display font-black" data-testid="button-start">
+              Учить шугнанский
             </button>
           </Link>
-          <Link href="/dictionary" className="w-full">
-            <button
-              className="w-full py-4 rounded-2xl font-semibold text-base flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98]"
-              style={{ background: "#17151d", border: "1px solid #2e2a36", color: "#efeae1" }}
-            >
-              <BookOpen size={17} />
+          <Link href="/dictionary">
+            <button className="btn-3d btn-snow w-full h-14 text-base" data-testid="button-open-dictionary">
               Открыть словарь
             </button>
           </Link>
+          <p className="text-center mono-label pt-2">Бесплатно · без рекламы · open source</p>
         </div>
-
-        <p className="mt-8 mono-label text-center" style={{ color: "rgba(239,234,225,0.3)" }}>
-          Шугнанский · один из языков Таджикистана
-        </p>
-      </div>
+      </main>
     </div>
   );
 }

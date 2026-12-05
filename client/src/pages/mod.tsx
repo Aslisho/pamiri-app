@@ -160,20 +160,20 @@ function SuggestionsTab() {
               <div className="space-y-1">
                 <span className="text-[10px] font-medium text-primary uppercase tracking-wider">Предложение:</span>
                 <div className="text-xs grid grid-cols-2 gap-1">
-                  <div className={changed.latin ? "font-bold text-green-700 dark:text-green-400" : ""}>
+                  <div className={changed.latin ? "font-bold text-success dark:text-success" : ""}>
                     <span className="text-muted-foreground">Лат: </span>{cap(s.latinPamiri)}
                   </div>
-                  <div className={changed.cyrillic ? "font-bold text-green-700 dark:text-green-400" : ""}>
+                  <div className={changed.cyrillic ? "font-bold text-success dark:text-success" : ""}>
                     <span className="text-muted-foreground">Кир: </span>{s.cyrillicPamiri ? cap(s.cyrillicPamiri) : "—"}
                   </div>
-                  <div className={changed.english ? "font-bold text-green-700 dark:text-green-400" : ""}>
+                  <div className={changed.english ? "font-bold text-success dark:text-success" : ""}>
                     <span className="text-muted-foreground">EN: </span>{cap(s.english)}
                   </div>
-                  <div className={changed.russian ? "font-bold text-green-700 dark:text-green-400" : ""}>
+                  <div className={changed.russian ? "font-bold text-success dark:text-success" : ""}>
                     <span className="text-muted-foreground">RU: </span>{cap(s.russian)}
                   </div>
                   {(s.tajik || (s.originalWord?.tajik)) && (
-                    <div className={`col-span-2 ${changed.tajik ? "font-bold text-green-700 dark:text-green-400" : ""}`}>
+                    <div className={`col-span-2 ${changed.tajik ? "font-bold text-success dark:text-success" : ""}`}>
                       <span className="text-muted-foreground">TG: </span>{s.tajik ? cap(s.tajik) : "—"}
                     </div>
                   )}

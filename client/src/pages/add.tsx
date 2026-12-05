@@ -9,7 +9,8 @@ import { PamiriKeyboard } from "@/components/PamiriKeyboard";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { CATEGORY_UNLOCKS, CATEGORY_RU, APPROVAL_THRESHOLD, type PendingWordReview } from "@shared/schema";
+import { CATEGORY_UNLOCKS, CATEGORY_RU, type PendingWordReview } from "@shared/schema";
+import { errorText } from "@/hooks/use-learning";
 import { cap } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Check, Sparkles, CheckCircle, ThumbsUp, ThumbsDown, ClipboardList, AlertTriangle, Info } from "lucide-react";
@@ -184,8 +185,8 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
               <div
                 className="w-16 h-16 rounded-full flex items-center justify-center text-white"
                 style={{
-                  background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-                  boxShadow: "0 4px 20px rgba(240,163,94,0.40)",
+                  background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)",
+                  boxShadow: "0 4px 20px transparent",
                 }}
               >
                 <Check size={32} />
@@ -213,12 +214,12 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     value={latinPamiri}
                     onChange={e => setLatinPamiri(e.target.value)}
                     onFocus={() => setFocusedField("latin")}
-                    className={`h-10 ${duplicateCheck?.exists ? "border-amber-500 focus-visible:ring-amber-500" : ""}`}
+                    className={`h-10 ${duplicateCheck?.exists ? "border-primary focus-visible:ring-primary" : ""}`}
                   />
                   {duplicateCheck?.exists && (
-                    <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 mt-1">
-                      <AlertTriangle size={13} className="text-amber-500 mt-0.5 shrink-0" />
-                      <div className="text-xs text-amber-700 dark:text-amber-400">
+                    <div className="flex items-start gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2 mt-1">
+                      <AlertTriangle size={13} className="text-primary mt-0.5 shrink-0" />
+                      <div className="text-xs text-primary dark:text-primary">
                         <span className="font-semibold">Слово уже существует.</span>
                         {duplicateCheck.word && (
                           <span> «{cap(duplicateCheck.word.latinPamiri)}» — {duplicateCheck.word.english} / {duplicateCheck.word.russian}</span>
@@ -323,7 +324,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <button
               className="w-full py-3.5 rounded-2xl text-base font-bold text-white flex items-center justify-center transition-all duration-200 hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
               style={{
-                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)",
                 boxShadow: "0 4px 16px rgba(240,163,94,0.35)",
               }}
               disabled={!canSubmit || submitMutation.isPending}
@@ -357,10 +358,17 @@ export function ReviewQueue({ user, isModerator = false }: {
   const [index, setIndex] = useState(0);
   const [sessionXp, setSessionXp] = useState(0);
   const [xpFlash, setXpFlash] = useState(false);
-  const [voteFeedback, setVoteFeedback] = useState<{ netVotes: number; autoApproved?: boolean; xpEarned?: number } | null>(null);
+  const [voteFeedback, setVoteFeedback] = useState<{ netVotes: number; autoApproved?: boolean; autoRejected?: boolean; xpEarned?: number } | null>(null);
   const [sessionVotedWords, setSessionVotedWords] = useState<Array<{ id: number; netVotes: number }>>([]);
 
   const queryKeyTag = isModerator ? "mod" : "user";
+  // How many votes a word needs right now (grows with the community)
+  const { data: rules } = useQuery<{ requiredVotes: number; approvePercent: number; rejectPercent: number; activeLearners: number; reviewerAgreementXp: number }>({
+    queryKey: ["/api/community/rules"],
+    queryFn: async () => (await apiRequest("GET", "/api/community/rules")).json(),
+    staleTime: 60_000,
+  });
+  const required = rules?.requiredVotes ?? 3;
   const { data: words, isLoading } = useQuery<PendingWordReview[]>({
     queryKey: ["/api/words/pending-review", user.id, queryKeyTag],
     queryFn: async () => {
@@ -382,11 +390,11 @@ export function ReviewQueue({ user, isModerator = false }: {
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
       // Show vote feedback with net votes
       const netVotes = data.word?.upvotesCount ?? 0;
-      setVoteFeedback({ netVotes, autoApproved: data.autoApproved, xpEarned: data.xpEarned });
-      setSessionVotedWords(prev => [...prev, { id: data.word.id, netVotes }]);
+      setVoteFeedback({ netVotes, autoApproved: data.autoApproved, autoRejected: data.autoRejected, xpEarned: data.xpEarned });
+      setSessionVotedWords(prev => [...prev, { id: vars.wordId, netVotes }]);
 
       if (data.xpEarned > 0) {
         setSessionXp(prev => prev + data.xpEarned);
@@ -434,7 +442,7 @@ export function ReviewQueue({ user, isModerator = false }: {
 
   if (done) {
     const closeToApproval = sessionVotedWords.filter(
-      w => w.netVotes >= APPROVAL_THRESHOLD - 1 && w.netVotes > 0
+      w => w.netVotes >= required - 1 && w.netVotes > 0
     ).length;
 
     return (
@@ -464,7 +472,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                 .replace("{y}", String(closeToApproval))}
             </p>
             {closeToApproval > 0 && (
-              <p className="text-sm text-green-600 font-medium">
+              <p className="text-sm text-success font-medium">
                 {closeToApproval} слов близки к одобрению
               </p>
             )}
@@ -502,11 +510,14 @@ export function ReviewQueue({ user, isModerator = false }: {
             exit={{ opacity: 0, y: -10 }}
             className="text-center space-y-1"
           >
-            <p className="text-sm font-medium text-green-600 dark:text-green-400">
+            <p className="text-sm font-medium text-success dark:text-success">
               {t("add.voteRecorded").replace("{n}", voteFeedback.netVotes > 0 ? `+${voteFeedback.netVotes}` : String(voteFeedback.netVotes))}
             </p>
             {voteFeedback.autoApproved && (
-              <p className="text-xs font-medium text-green-600">Слово одобрено автоматически!</p>
+              <p className="text-xs font-medium text-success">Сообщество согласно — слово добавлено в словарь!</p>
+            )}
+            {voteFeedback.autoRejected && (
+              <p className="text-xs font-medium text-destructive">Сообщество решило: слово не прошло проверку.</p>
             )}
             {(voteFeedback.xpEarned ?? 0) > 0 && (
               <div className="flex items-center justify-center gap-1 text-primary font-bold text-sm">
@@ -568,13 +579,24 @@ export function ReviewQueue({ user, isModerator = false }: {
                   )}
                 </div>
                 <div className="flex gap-3 text-xs">
-                  <span className="flex items-center gap-1 text-green-500 font-medium">
+                  <span className="flex items-center gap-1 text-success font-medium">
                     <ThumbsUp size={12} /> {word.upVotes}
                   </span>
-                  <span className="flex items-center gap-1 text-red-500 font-medium">
+                  <span className="flex items-center gap-1 text-destructive font-medium">
                     <ThumbsDown size={12} /> {word.downVotes}
                   </span>
                 </div>
+              </div>
+
+              {/* Progress toward a community decision */}
+              <div className="space-y-1 pt-1" data-testid="consensus-progress">
+                <div className="h-1.5 rounded-full bg-muted overflow-hidden flex">
+                  <div className="h-full bg-success" style={{ width: `${Math.min(100, (word.upVotes / required) * 100)}%` }} />
+                  <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (word.upVotes / required) * 100), (word.downVotes / required) * 100)}%` }} />
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  {word.upVotes + word.downVotes}/{required} голосов · нужно {rules?.approvePercent ?? 75}% «верно»
+                </p>
               </div>
             </CardContent>
           </Card>
@@ -591,7 +613,7 @@ export function ReviewQueue({ user, isModerator = false }: {
         <div className="grid grid-cols-2 gap-3">
           <Button
             variant="outline"
-            className="h-12 text-sm font-semibold border-red-500/40 text-red-500 hover:bg-red-500/10"
+            className="h-12 text-sm font-semibold border-destructive/40 text-destructive hover:bg-destructive/10"
             disabled={isVoting}
             onClick={() => voteMutation.mutate({ wordId: word.id, voteType: "down" })}
           >
@@ -599,7 +621,7 @@ export function ReviewQueue({ user, isModerator = false }: {
             {t("add.incorrect")}
           </Button>
           <Button
-            className="h-12 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white"
+            className="h-12 text-sm font-semibold bg-success hover:bg-success text-white"
             disabled={isVoting}
             onClick={() => voteMutation.mutate({ wordId: word.id, voteType: "up" })}
           >
@@ -638,7 +660,7 @@ export function ReviewQueue({ user, isModerator = false }: {
         <p className="text-destructive text-xs text-center">
           {voteMutation.error?.message?.includes("Too many")
             ? "Слишком много голосов. Подождите немного."
-            : voteMutation.error?.message || t("add.error")}
+            : errorText(voteMutation.error) || t("add.error")}
         </p>
       )}
 
@@ -646,6 +668,7 @@ export function ReviewQueue({ user, isModerator = false }: {
       {!alreadyVoted && (
         <p className="text-[11px] text-center text-muted-foreground">
           {t("add.xpPerReview")}
+          {rules && <> · +{rules.reviewerAgreementXp} XP, если сообщество решит так же, как вы</>}
         </p>
       )}
     </div>

@@ -12,6 +12,8 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // Daily reminders: the push handler lives in public/push-sw.js
+        importScripts: ["push-sw.js"],
         runtimeCaching: [
           {
             urlPattern: /^\/api\//,

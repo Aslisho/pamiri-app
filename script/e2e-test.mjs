@@ -1,0 +1,542 @@
+// Full end-to-end test of the Deve API against a running server.
+//
+//   node script/e2e-test.mjs <baseUrl> <phase> <stateFile>
+//
+// phase "main"    — everything, with many random users; saves state for phase 2
+// phase "restart" — run after the server restarted: data and logins must survive
+// phase "reset"   — run after restarting with ADMIN_RESET_USERNAME/PASSWORD set
+//
+// The server must run with MODERATOR_USERNAMES=modtester and COOKIE_INSECURE=1.
+import { readFileSync, writeFileSync } from "fs";
+import { createServer } from "http";
+import { createPublicKey, verify } from "crypto";
+
+const base = process.argv[2] || "http://localhost:5055";
+const phase = process.argv[3] || "main";
+const stateFile = process.argv[4] || "./e2e-state.json";
+
+let passed = 0, failed = 0;
+const failures = [];
+function check(cond, msg, extra) {
+  if (cond) { passed++; return true; }
+  failed++; failures.push(msg);
+  console.log(`FAIL  ${msg}${extra !== undefined ? "  → " + JSON.stringify(extra).slice(0, 300) : ""}`);
+  return false;
+}
+function section(name) { console.log(`\n== ${name}`); }
+
+let ipCounter = 10;
+function client(ip) {
+  const fakeIp = ip || `10.0.${Math.floor(ipCounter / 250)}.${ipCounter++ % 250 + 1}`;
+  const c = { cookie: "", ip: fakeIp };
+  c.req = async (method, path, body) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": c.ip,
+        ...(c.cookie ? { Cookie: c.cookie } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) c.cookie = set.split(";")[0];
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = text; }
+    return { status: res.status, data };
+  };
+  return c;
+}
+
+const rand = (n = 6) => Math.random().toString(36).slice(2, 2 + n);
+const noPrivate = (u) => !!u && !("password" in u) && !("email" in u);
+function levelFromXp(xp) {
+  const t = [[5000, 17], [4500, 16], [4000, 15], [3600, 14], [3200, 13], [2800, 12], [2400, 11], [2100, 10], [1800, 9], [1500, 8], [1200, 7], [1000, 6], [800, 5], [600, 4], [400, 3], [200, 2]];
+  for (const [x, l] of t) if (xp >= x) return l;
+  return 1;
+}
+
+async function newUser(prefix = "user") {
+  const c = client();
+  const username = `${prefix}_${rand(8)}`;
+  const password = `pw-${rand(10)}`;
+  const email = `${username}@example.com`.toLowerCase();
+  const r = await c.req("POST", "/api/auth/register", { username, displayName: `${prefix} ${rand(3)}`, password, email });
+  check(r.status === 200, `register ${username}`, r.data);
+  return { c, username, password, email, id: r.data?.id };
+}
+
+async function playQuiz(u, { wrong = 0 } = {}) {
+  const q = await u.c.req("GET", `/api/quiz/${u.id}`);
+  if (!check(q.status === 200 && Array.isArray(q.data) && q.data.length >= 4, "quiz generated", q.data)) return null;
+  let correct = 0;
+  for (const [i, question] of q.data.entries()) {
+    const right = i >= wrong;
+    const answer = right ? question.correctAnswer : question.options.find((o) => o !== question.correctAnswer);
+    const p = await u.c.req("POST", "/api/progress", { wordId: question.wordId, correct: true, answer });
+    check(p.status === 200, "answer recorded", p.data);
+    if (right) correct++;
+  }
+  const done = await u.c.req("POST", "/api/quiz/complete", { score: 999, totalQuestions: 999 });
+  check(done.status === 200, "quiz complete accepted", done.data);
+  check(done.data?.score === correct, `server score ${done.data?.score} = real ${correct}`);
+  const expectedXp = correct * 2 + (correct === q.data.length ? 10 : 0);
+  check(done.data?.xpEarned === expectedXp, `quiz XP ${done.data?.xpEarned} = ${expectedXp}`);
+  check(done.data?.user && !("password" in done.data.user), "quiz result hides password hash");
+  return { total: q.data.length, correct, xp: expectedXp };
+}
+
+async function integrity(users, label) {
+  section(`Data integrity (${label})`);
+  for (const u of users) {
+    const s = await u.c.req("GET", `/api/users/${u.id}/stats`);
+    const log = await u.c.req("GET", `/api/xp-log/${u.id}`);
+    if (s.status !== 200 || !Array.isArray(log.data)) { check(false, `stats/xp-log for ${u.username}`, [s.status, log.status]); continue; }
+    const sum = log.data.reduce((a, l) => a + (l.xpEarned || 0), 0);
+    check(s.data.totalXp === sum, `${u.username}: total XP ${s.data.totalXp} equals XP log sum ${sum}`);
+    check(s.data.level === levelFromXp(s.data.totalXp), `${u.username}: level ${s.data.level} matches XP ${s.data.totalXp}`);
+    check(s.data.totalXp >= 0 && s.data.currentStreak >= 0, `${u.username}: no negative values`);
+    check(noPrivate(s.data), `${u.username}: public stats hide private fields`);
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+if (phase === "main") {
+  section("Public endpoints");
+  const anon = client();
+  const health = await anon.req("GET", "/api/health");
+  check(health.status === 200 && health.data?.status === "ok", "health ok");
+  const words = await anon.req("GET", "/api/words");
+  check(Array.isArray(words.data) && words.data.length >= 200, `dictionary has ${words.data?.length} words`);
+  const sample = words.data?.[0] || {};
+  check(sample.latinPamiri && sample.russian && sample.english && "tajik" in sample, "words have Shugni, Russian, English, Tajik");
+  const dil = words.data?.find((w) => w.latinPamiri === "dil");
+  check(dil && dil.russian.includes("сердце"), "dil = сердце is in the dictionary");
+  const stats0 = await anon.req("GET", "/api/stats");
+  check(typeof stats0.data?.wordCount === "number", "stats");
+  const unauthWrite = await anon.req("POST", "/api/words", { latinPamiri: "x", english: "x", russian: "x", category: "Greetings and Basics" });
+  check(unauthWrite.status === 401, "adding a word requires login");
+  const unauthComplete = await anon.req("POST", "/api/quiz/complete", {});
+  check(unauthComplete.status === 401, "quiz completion requires login");
+
+  section("Registration validation");
+  const bad = [
+    [{ username: "ab", displayName: "A", password: "secret1" }, "too-short username"],
+    [{ username: "имя кириллицей", displayName: "A", password: "secret1" }, "username with spaces/Cyrillic"],
+    [{ username: "x".repeat(40), displayName: "A", password: "secret1" }, "too-long username"],
+    [{ username: `ok_${rand()}`, displayName: "A", password: "12345" }, "too-short password"],
+    [{ username: `ok_${rand()}`, displayName: "   ", password: "secret1" }, "blank display name"],
+    [{ username: `ok_${rand()}`, displayName: "A", password: "secret1", email: "not-an-email" }, "invalid email"],
+  ];
+  for (const [body, label] of bad) {
+    const r = await client().req("POST", "/api/auth/register", body);
+    check(r.status === 400 && typeof r.data?.error === "string", `rejects ${label}`, r);
+  }
+  const flood = client();
+  let limited = false;
+  for (let i = 0; i < 7; i++) {
+    const r = await flood.req("POST", "/api/auth/register", { username: `fl_${rand(8)}`, displayName: "F", password: "secret12" });
+    if (r.status === 429) limited = true;
+  }
+  check(limited, "mass sign-ups from one address are slowed down");
+
+  section("Accounts");
+  const alice = await newUser("alice");
+  const meA = await alice.c.req("GET", "/api/auth/me");
+  check(meA.status === 200 && meA.data.username === alice.username, "session works after register");
+  check(meA.data && !("password" in meA.data), "own profile hides password hash");
+  const dupCase = await client().req("POST", "/api/auth/register", { username: alice.username.toUpperCase(), displayName: "X", password: "secret12" });
+  check(dupCase.status === 409, "same username in other letter case is taken");
+  const dupEmail = await client().req("POST", "/api/auth/register", { username: `other_${rand()}`, displayName: "X", password: "secret12", email: alice.email.toUpperCase() });
+  check(dupEmail.status === 409, "email already used is rejected");
+
+  const out = await alice.c.req("POST", "/api/auth/logout");
+  check(out.status === 200, "logout");
+  check((await alice.c.req("GET", "/api/auth/me")).status === 401, "logged out session is gone");
+  const wrong = await alice.c.req("POST", "/api/auth/login", { usernameOrEmail: alice.username, password: "wrong-password" });
+  check(wrong.status === 401, "wrong password rejected");
+  const byEmail = await alice.c.req("POST", "/api/auth/login", { usernameOrEmail: alice.email, password: alice.password });
+  check(byEmail.status === 200, "login with email");
+  await alice.c.req("POST", "/api/auth/logout");
+  const byUpper = await alice.c.req("POST", "/api/auth/login", { usernameOrEmail: alice.username.toUpperCase(), password: alice.password });
+  check(byUpper.status === 200, "login with username in other letter case");
+
+  const cpWrong = await alice.c.req("POST", "/api/auth/change-password", { currentPassword: "nope-nope", newPassword: "newpass123" });
+  check(cpWrong.status === 401, "change password needs the current password");
+  const cpOk = await alice.c.req("POST", "/api/auth/change-password", { currentPassword: alice.password, newPassword: "newpass123" });
+  check(cpOk.status === 200, "change password");
+  alice.password = "newpass123";
+  await alice.c.req("POST", "/api/auth/logout");
+  check((await alice.c.req("POST", "/api/auth/login", { usernameOrEmail: alice.username, password: "newpass123" })).status === 200, "login with new password");
+
+  const prefBad = await alice.c.req("PUT", "/api/users/preferences", { preferredLanguage: "xx", preferredScript: "latin" });
+  check(prefBad.status === 400, "invalid preferences rejected");
+  const prefOk = await alice.c.req("PUT", "/api/users/preferences", { preferredLanguage: "ru", preferredScript: "cyrillic" });
+  check(prefOk.status === 200 && prefOk.data.preferredScript === "cyrillic", "preferences saved");
+  await alice.c.req("PUT", "/api/users/preferences", { preferredLanguage: "ru", preferredScript: "latin" });
+
+  const forgotUnknown = await client().req("POST", "/api/auth/forgot-password", { email: "nobody-here@example.com" });
+  check(forgotUnknown.status === 200, "forgot password does not reveal unknown emails");
+  const resetBad = await client().req("POST", "/api/auth/reset-password", { token: "AAAAAAAA", newPassword: "whatever1" });
+  check(resetBad.status === 400, "invalid reset code rejected");
+
+  section("Moderator from MODERATOR_USERNAMES");
+  const modC = client();
+  const modReg = await modC.req("POST", "/api/auth/register", { username: "modtester", displayName: "Mod", password: "modpass123", email: "mod@example.com" });
+  check(modReg.status === 200 && modReg.data?.role === "moderator", "modtester becomes moderator", modReg.data);
+  const mod = { c: modC, id: modReg.data?.id, username: "modtester" };
+  check((await alice.c.req("GET", "/api/admin/users")).status === 403, "normal user cannot open admin");
+  const adminUsers = await mod.c.req("GET", "/api/admin/users");
+  check(adminUsers.status === 200 && adminUsers.data.every((u) => !("password" in u)), "admin user list has no password hashes");
+
+  section("Voting needs a finished lesson");
+  const fresh = await newUser("fresh");
+  const freshWord = await alice.c.req("POST", "/api/words", { latinPamiri: `fw${rand(6)}`, english: "fresh test", russian: "свежий тест", category: "Greetings and Basics" });
+  check(freshWord.status === 200, "word for eligibility test");
+  const early = await fresh.c.req("POST", `/api/words/${freshWord.data?.id}/vote`, { voteType: "up" });
+  check(early.status === 403, "new account without a lesson cannot vote", early.data);
+  check((await fresh.c.req("POST", "/api/progress", { wordId: 1, correct: true, answer: "x" })).status === 400, "answers outside a lesson are refused");
+
+  section("Path lesson with spaced repetition");
+  const pl = await fresh.c.req("GET", `/api/quiz/${fresh.id}`);
+  check(pl.status === 200 && pl.data.length >= 4, "path lesson generated", pl.data);
+  const PATH = ["Greetings and Basics", "Numbers and Quantities", "Pronouns and Particles", "Family and Kinship"];
+  check(pl.data.length === 8, `first lesson introduces 8 words (got ${pl.data.length})`);
+  check(pl.data.every((q) => q.isNew), "first lesson: every word is new");
+  check(pl.data[0].category === "Greetings and Basics" || pl.data.some((q) => q.category === "Greetings and Basics"), "path starts with Greetings");
+  const greetCount = words.data.filter((w) => w.category === "Greetings and Basics").length;
+  check(pl.data.filter((q) => q.category === "Greetings and Basics").length === Math.min(8, greetCount),
+    `all ${greetCount} Greetings words come before the next topic`);
+  check(pl.data.every((q) => PATH.includes(q.category)), "only topics at the start of the path");
+  const firstNew = pl.data.findIndex((q) => !q.isNew);
+  check(firstNew === -1 || pl.data.slice(firstNew).every((q) => !q.isNew), "new words come first");
+  const learnedRight = new Set();
+  for (const [i, q] of pl.data.entries()) {
+    const right = i % 3 !== 0;
+    const ans = right ? q.correctAnswer : q.options.find((o) => o !== q.correctAnswer);
+    const r = await fresh.c.req("POST", "/api/progress", { wordId: q.wordId, correct: true, answer: ans });
+    check(r.status === 200 && r.data.review && r.data.correct === right, "answer graded and scheduled", r.data);
+    if (right) {
+      learnedRight.add(q.wordId);
+      const days = (Date.parse(r.data.review.nextReviewAt) - Date.now()) / 86400000;
+      check(days > 0.9 && days < 1.1, `correct new word comes back in 1 day (got ${days.toFixed(2)})`);
+    } else {
+      const mins = (Date.parse(r.data.review.nextReviewAt) - Date.now()) / 60000;
+      check(mins > 5 && mins < 15, `wrong word comes back in ~10 minutes (got ${mins.toFixed(1)})`);
+    }
+  }
+  const again1 = await fresh.c.req("POST", "/api/progress", { wordId: pl.data[0].wordId, correct: true, answer: pl.data[0].correctAnswer });
+  check(again1.status === 200 && again1.data.review === null, "second answer to the same word is not counted again");
+  const plDone = await fresh.c.req("POST", "/api/quiz/complete", {});
+  check(plDone.status === 200 && plDone.data.score === learnedRight.size, "path lesson graded");
+  const pl2 = await fresh.c.req("GET", `/api/quiz/${fresh.id}`);
+  const lesson1Ids = new Set(pl.data.map((q) => q.wordId));
+  check(pl2.status === 200 && pl2.data.filter((q) => q.isNew).length >= 3, "second lesson brings new words", pl2.data?.map((q) => q.isNew));
+  check(pl2.data.filter((q) => q.isNew).every((q) => !lesson1Ids.has(q.wordId)), "words marked new really are new");
+  check(!pl2.data.some((q) => q.isReview), "nothing is due for review yet (next review is tomorrow)");
+  const cats = (await fresh.c.req("GET", `/api/words/categories/${fresh.id}`)).data;
+  const reachedCats = new Set([...pl.data, ...pl2.data].map((q) => q.category));
+  check([...reachedCats].every((c) => cats.find((x) => x.category === c)?.unlocked), "topics reached on the path open for practice");
+  await fresh.c.req("POST", "/api/quiz/complete", {}).catch(() => {});
+
+  section("Daily goal and streak");
+  const ls = await fresh.c.req("GET", "/api/learning");
+  check(ls.status === 200 && ls.data.xpToday === plDone.data.xpEarned, `XP today ${ls.data?.xpToday} = lesson XP ${plDone.data?.xpEarned}`);
+  check(ls.data?.streak === 1 && ls.data?.studiedToday === true, "streak 1 after the first lesson", ls.data);
+  check(ls.data?.dailyGoal === 20 && ls.data?.streakFreezes === 0, "defaults: goal 20 XP, no freezes yet");
+  check((await fresh.c.req("PUT", "/api/learning", { dailyGoal: 15 })).status === 400, "only 10/20/30/50 goals allowed");
+  check((await fresh.c.req("PUT", "/api/learning", { timezone: "Mars/Olympus" })).status === 400, "unknown time zone refused");
+  check((await fresh.c.req("PUT", "/api/learning", { reminderHour: 25 })).status === 400, "reminder hour must be 0–23");
+  const g10 = await fresh.c.req("PUT", "/api/learning", { dailyGoal: 10, timezone: "Asia/Dushanbe" });
+  check(g10.status === 200 && g10.data.dailyGoal === 10 && g10.data.goalReached === (plDone.data.xpEarned >= 10), "daily goal saved", g10.data);
+  check((await anon.req("GET", "/api/learning")).status === 401, "learning status needs login");
+
+  section("20 random users take quizzes");
+  const users = [alice];
+  for (let i = 0; i < 19; i++) users.push(await newUser("learner"));
+  for (const [i, u] of users.entries()) {
+    const res = await playQuiz(u, { wrong: i % 4 });
+    if (!res) continue;
+    const me = await u.c.req("GET", "/api/auth/me");
+    check(me.data?.currentStreak === 1, `${u.username}: streak starts at 1`);
+  }
+  const fake = await users[1].c.req("POST", "/api/quiz/complete", { score: 10, totalQuestions: 10 });
+  check(fake.status === 400, "made-up quiz result refused");
+
+  section("Match game");
+  const greetings = words.data.filter((w) => w.category === "Greetings and Basics").slice(0, 4);
+  const mu = users[2];
+  const start = await mu.c.req("POST", "/api/game/start", { wordIds: greetings.map((w) => w.id) });
+  check(start.status === 200 && start.data.count === 4, "match game started", start.data);
+  await mu.c.req("POST", "/api/progress", { wordId: greetings[0].id, correct: false, matchedWordId: greetings[1].id });
+  for (const w of greetings) await mu.c.req("POST", "/api/progress", { wordId: w.id, correct: true, matchedWordId: w.id });
+  const mDone = await mu.c.req("POST", "/api/quiz/complete", {});
+  check(mDone.status === 200 && mDone.data.score === 4 && mDone.data.xpEarned === 18, "match graded on server (4/4, 18 XP)", mDone.data);
+  const fakeMatch = await mu.c.req("POST", "/api/game/start", { wordIds: [999999, 888888] });
+  check(fakeMatch.status === 400, "match game with unknown words refused");
+
+  section("Community words: add → vote → auto-approve");
+  const author = users[3];
+  const newWord = { latinPamiri: `tst${rand(5)}`, cyrillicPamiri: "", english: "test word", russian: "тестовое слово", tajik: "калимаи санҷишӣ", category: "Greetings and Basics" };
+  const add = await author.c.req("POST", "/api/words", newWord);
+  check(add.status === 200 && add.data.verified === false, "word submitted for review", add.data);
+  const wid = add.data?.id;
+  const xpBefore = (await author.c.req("GET", "/api/auth/me")).data.totalXp;
+  check((await users[4].c.req("POST", "/api/words", { ...newWord, latinPamiri: newWord.latinPamiri.toUpperCase() })).status === 409, "duplicate word (other letter case) rejected");
+  check((await author.c.req("POST", "/api/words", { ...newWord, latinPamiri: `x${rand()}`, category: "Not a category" })).status === 400, "unknown category rejected");
+  check((await author.c.req("POST", "/api/words", { ...newWord, latinPamiri: "   " })).status === 400, "blank word rejected");
+  check((await author.c.req("POST", "/api/words/" + wid + "/vote", { voteType: "up" })).status === 400, "author cannot vote for own word");
+  const review = await users[4].c.req("GET", "/api/words/pending-review");
+  check(Array.isArray(review.data) && review.data.some((w) => w.id === wid), "word appears in other users' review queue");
+  const rules = (await anon.req("GET", "/api/community/rules")).data;
+  const expectedRequired = Math.min(30, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
+  check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3)`);
+  check(rules.approvePercent === 75 && rules.rejectPercent === 40, "75% yes approves, under 40% rejects");
+  let auto = null;
+  const voterXp0 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
+  for (let i = 4; i < 4 + rules.requiredVotes + 1 && auto === null; i++) {
+    const r = await users[i].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
+    check(r.status === 200, `vote ${i - 3}`, r.data);
+    if (i === 4) check(r.data.xpEarned === 5, "first review earns 5 XP");
+    if (i - 3 < rules.requiredVotes) check(r.data.decision === "pending", `still pending after ${i - 3} votes`);
+    if (r.data?.autoApproved) auto = i - 3;
+  }
+  check(auto === rules.requiredVotes, `approved exactly when ${rules.requiredVotes} votes are in (got ${auto})`);
+  const voterXp1 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
+  check(voterXp1 - voterXp0 === 5 + 3, `reviewer got 5 XP for reviewing + 3 for agreeing with the community (got ${voterXp1 - voterXp0})`);
+  const again = await users[4].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
+  check(again.data?.xpEarned === 0, "voting twice gives no extra XP");
+  const xpAfter = (await author.c.req("GET", "/api/auth/me")).data.totalXp;
+  check(xpAfter - xpBefore === 50, `author got +50 XP on approval (got ${xpAfter - xpBefore})`);
+  const dict2 = await anon.req("GET", "/api/words");
+  check(dict2.data.some((w) => w.id === wid && w.verified), "approved word is in the public dictionary");
+
+  section("Moderator approve / reject");
+  const w2 = await users[9].c.req("POST", "/api/words", { ...newWord, latinPamiri: `mod${rand(5)}` });
+  const w3 = await users[9].c.req("POST", "/api/words", { ...newWord, latinPamiri: `rej${rand(5)}` });
+  const pending = await mod.c.req("GET", "/api/words/pending");
+  check(pending.status === 200 && pending.data.some((w) => w.id === w2.data.id), "moderator sees pending words");
+  check((await users[9].c.req("POST", `/api/words/${w2.data.id}/approve`)).status === 403, "normal user cannot approve");
+  const x0 = (await users[9].c.req("GET", "/api/auth/me")).data.totalXp;
+  check((await mod.c.req("POST", `/api/words/${w2.data.id}/approve`)).status === 200, "moderator approves");
+  await mod.c.req("POST", `/api/words/${w2.data.id}/approve`);
+  const x1 = (await users[9].c.req("GET", "/api/auth/me")).data.totalXp;
+  check(x1 - x0 === 50, `approving twice still gives +50 only once (got ${x1 - x0})`);
+  check((await mod.c.req("POST", `/api/words/${w3.data.id}/reject`)).status === 200, "moderator rejects");
+  const dict3 = await anon.req("GET", "/api/words");
+  check(!dict3.data.some((w) => w.id === w3.data.id), "rejected word is not in the dictionary");
+
+  section("Community rejects a wrong word");
+  const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });
+  const req2 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
+  let rejectedAt = null;
+  for (let i = 0; i < req2 && rejectedAt === null; i++) {
+    const r = await users[14 + (i % 6)].c.req("POST", `/api/words/${badW.data.id}/vote`, { voteType: "down" });
+    if (r.data?.autoRejected) rejectedAt = i + 1;
+  }
+  check(rejectedAt === req2, `rejected when ${req2} "wrong" votes are in (got ${rejectedAt})`);
+  check(!(await mod.c.req("GET", "/api/admin/words")).data.some((w) => w.id === badW.data.id), "rejected word removed");
+
+  section("Mixed votes stay open");
+  const mixed = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `mix${rand(5)}` });
+  const mixVoters = users.slice(14, 14 + Math.max(req2, 4));
+  let lastMix = null;
+  for (const [i, u] of mixVoters.entries()) {
+    lastMix = await u.c.req("POST", `/api/words/${mixed.data.id}/vote`, { voteType: i % 2 === 0 ? "up" : "down" });
+  }
+  check(lastMix?.data?.decision === "pending", "50/50 votes: no decision yet", lastMix?.data);
+
+  section("Corrections (suggestions)");
+  const target = dict3.data.find((w) => w.id === wid);
+  const sugU = users[10];
+  const sug = await sugU.c.req("POST", `/api/words/${target.id}/suggest`, { latinPamiri: target.latinPamiri, english: "corrected english", russian: "исправлено" });
+  check(sug.status === 200 && sug.data.xpEarned === 0, "suggestion saved, no XP yet", sug.data);
+  const sid = sug.data?.suggestion?.id;
+  check((await sugU.c.req("POST", `/api/suggestions/${sid}/vote`, { voteType: "up" })).status === 400, "cannot vote for own suggestion");
+  check((await users[11].c.req("POST", `/api/suggestions/${sid}/vote`, { voteType: "up" })).status === 200, "others can vote for suggestion");
+  const sList = await mod.c.req("GET", "/api/admin/suggestions");
+  check(sList.status === 200 && sList.data.some((s) => s.id === sid), "moderator sees suggestion");
+  const sx0 = (await sugU.c.req("GET", "/api/auth/me")).data.totalXp;
+  const sApprove = await mod.c.req("POST", `/api/suggestions/${sid}/approve`);
+  check(sApprove.status === 200 && sApprove.data.english === "corrected english", "approved suggestion updates the word", sApprove.data);
+  await mod.c.req("POST", `/api/suggestions/${sid}/approve`);
+  const sx1 = (await sugU.c.req("GET", "/api/auth/me")).data.totalXp;
+  check(sx1 - sx0 === 10, `suggestion author +10 XP once (got ${sx1 - sx0})`);
+
+  section("Community applies a correction by vote");
+  const sug2 = await users[15].c.req("POST", `/api/words/${target.id}/suggest`, { latinPamiri: target.latinPamiri, english: "community english", russian: "решение сообщества" });
+  const sid2 = sug2.data?.suggestion?.id;
+  const req3 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
+  let applied = null;
+  for (let i = 0; i < req3 && applied === null; i++) {
+    const r = await users[16 + (i % 4)].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" });
+    if (r.data?.decision === "approved") applied = i + 1;
+  }
+  check(applied === req3, `correction applied when ${req3} votes are in (got ${applied})`);
+  const fixedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.id === target.id);
+  check(fixedWord?.english === "community english", "word now shows the community correction");
+  check((await users[19].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" })).status === 409, "no voting on a closed correction");
+
+  section("Leaderboard and privacy");
+  const lb = await anon.req("GET", "/api/leaderboard");
+  check(Array.isArray(lb.data) && lb.data.length > 0, "leaderboard has users");
+  check(lb.data.every(noPrivate), "leaderboard hides email and password");
+  check(lb.data.every((u, i) => i === 0 || lb.data[i - 1].totalXp >= u.totalXp), "leaderboard sorted by XP");
+  check(!lb.data.some((u) => u.role === "moderator"), "moderators not on the leaderboard");
+  const pub = await anon.req("GET", `/api/users/${alice.id}`);
+  check(noPrivate(pub.data), "public profile hides email and password");
+
+  section("News");
+  check((await alice.c.req("POST", "/api/news", { title: "x", content: "y" })).status === 403, "normal user cannot post news");
+  const news = await mod.c.req("POST", "/api/news", { title: "Добро пожаловать", content: "Первая новость" });
+  check(news.status === 200 && news.data.authorId === mod.id, "moderator posts news as themselves", news.data);
+  check((await anon.req("GET", "/api/news")).data.some((n) => n.id === news.data.id), "news visible to everyone");
+  check((await mod.c.req("DELETE", `/api/news/${news.data.id}`)).status === 200, "moderator deletes news");
+
+  section("Concurrent load: 20 users at once");
+  const crowd = users.slice(0, 20);
+  const extraWord = await users[12].c.req("POST", "/api/words", { ...newWord, latinPamiri: `crowd${rand(5)}` });
+  await Promise.all(crowd.map(async (u, i) => {
+    await playQuiz(u, { wrong: i % 3 });
+    if (u !== users[12]) await u.c.req("POST", `/api/words/${extraWord.data.id}/vote`, { voteType: i % 10 === 0 ? "down" : "up" });
+  }));
+  const crowdWord = (await mod.c.req("GET", "/api/admin/words")).data.find((w) => w.id === extraWord.data.id);
+  const ups = crowd.filter((u, i) => u !== users[12] && i % 10 !== 0).length;
+  const downs = crowd.filter((u, i) => u !== users[12] && i % 10 === 0).length;
+  check(crowdWord && crowdWord.upvotesCount === ups - downs, `vote count consistent under load (${crowdWord?.upvotesCount} = ${ups}-${downs})`);
+  check(crowdWord && crowdWord.verified === true, "word auto-approved under load");
+  await integrity(users, "after load");
+
+  section("Daily reminders (web push)");
+  const received = [];
+  const fakePush = createServer((rq, rs) => { received.push({ url: rq.url, auth: rq.headers.authorization, ttl: rq.headers.ttl }); rs.statusCode = rq.url.includes("gone") ? 410 : 201; rs.end(); });
+  await new Promise((r) => fakePush.listen(5099, r));
+  const key = (await anon.req("GET", "/api/push/key")).data.publicKey;
+  check(typeof key === "string" && Buffer.from(key, "base64url").length === 65, "VAPID public key available");
+  check((await anon.req("POST", "/api/push/subscribe", { endpoint: "http://127.0.0.1:5099/x" })).status === 401, "subscribing needs login");
+  check((await fresh.c.req("POST", "/api/push/subscribe", { subscription: { endpoint: "ftp://evil/x" } })).status === 400, "bad push address refused");
+
+  // Pick a time zone where it is not yet 23:00, and remind at the current hour there
+  const zones = ["Asia/Dushanbe", "Europe/Moscow", "America/New_York", "Asia/Tokyo", "Pacific/Auckland", "UTC"];
+  const hourIn = (tz) => Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  const tz = zones.find((z) => hourIn(z) < 23);
+  const lazy = await newUser("lazy");   // has not studied today
+  const busy = fresh;                   // studied, goal 10 reached if lesson gave ≥10 XP
+  for (const u of [lazy, busy]) {
+    const sub = await u.c.req("POST", "/api/push/subscribe", { subscription: { endpoint: `http://127.0.0.1:5099/push/${u.username}`, keys: { p256dh: "x", auth: "y" } } });
+    check(sub.status === 200, `${u.username} subscribed`, sub.data);
+    await u.c.req("PUT", "/api/learning", { timezone: tz, reminderHour: hourIn(tz) });
+  }
+  const lst = await lazy.c.req("GET", "/api/learning");
+  check(lst.data.remindersEnabled === true && lst.data.pushDevices === 1, "subscribing turns reminders on");
+
+  const test = await lazy.c.req("POST", "/api/push/test");
+  check(test.status === 200 && test.data.delivered === 1, "test notification delivered");
+  const hit = received.find((r) => r.url.endsWith(lazy.username));
+  check(!!hit && /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(hit.auth || ""), "push has a VAPID authorization");
+  if (hit) {
+    const [, jwt] = hit.auth.match(/t=([^,]+)/);
+    const [h, p, sig] = jwt.split(".");
+    const raw = Buffer.from(key, "base64url");
+    const pub = createPublicKey({ key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") }, format: "jwk" });
+    const okSig = verify("sha256", Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"));
+    check(okSig, "VAPID signature is valid");
+    const claims = JSON.parse(Buffer.from(p, "base64url").toString());
+    check(claims.aud === "http://127.0.0.1:5099" && claims.exp > Date.now() / 1000, "VAPID claims are correct");
+  }
+  const msg = await lazy.c.req("GET", "/api/push/message");
+  check(typeof msg.data?.title === "string" && typeof msg.data?.body === "string", "reminder text for the service worker");
+
+  received.length = 0;
+  const run1 = await mod.c.req("POST", "/api/admin/run-reminders");
+  check(run1.status === 200, "reminder run", run1.data);
+  check(received.some((r) => r.url.endsWith(lazy.username)), "learner who has not studied gets a reminder");
+  const busyGoalReached = (await busy.c.req("GET", "/api/learning")).data.goalReached;
+  check(received.some((r) => r.url.endsWith(busy.username)) === !busyGoalReached, "no reminder once the daily goal is reached");
+  received.length = 0;
+  await mod.c.req("POST", "/api/admin/run-reminders");
+  check(!received.some((r) => r.url.endsWith(lazy.username)), "only one reminder per day");
+
+  // A subscription the push service says is gone gets removed
+  await lazy.c.req("POST", "/api/push/subscribe", { subscription: { endpoint: "http://127.0.0.1:5099/gone/1" } });
+  await lazy.c.req("POST", "/api/push/test");
+  check((await lazy.c.req("GET", "/api/learning")).data.pushDevices === 1, "expired device removed after 410 Gone");
+  fakePush.close();
+
+  section("Delete a user");
+  const victim = await newUser("todelete");
+  check((await mod.c.req("DELETE", `/api/admin/users/${victim.id}`)).status === 200, "moderator deletes user");
+  check((await victim.c.req("GET", "/api/auth/me")).status === 401, "deleted user's session no longer works");
+  check((await client().req("POST", "/api/auth/login", { usernameOrEmail: victim.username, password: victim.password })).status === 401, "deleted user cannot log in");
+
+  section("Speed");
+  const page = await fetch(base + "/", { headers: { "Accept-Encoding": "gzip" } });
+  const html = await page.text();
+  check(page.headers.get("cache-control") === "no-cache", "app page is always checked for updates");
+  const asset = html.match(/assets\/[\w.-]+\.js/)?.[0];
+  if (check(!!asset, "page links its JavaScript")) {
+    const js = await fetch(`${base}/${asset}`, { headers: { "Accept-Encoding": "gzip" } });
+    check(js.headers.get("content-encoding") === "gzip", "JavaScript is sent gzipped");
+    check(/immutable/.test(js.headers.get("cache-control") || ""), "JavaScript is cached by the browser");
+  }
+  const wordsRes = await fetch(base + "/api/words", { headers: { "Accept-Encoding": "gzip" } });
+  check(wordsRes.headers.get("content-encoding") === "gzip", "dictionary data is sent gzipped");
+
+  const timed = async (fn) => { const t = performance.now(); await fn(); return performance.now() - t; };
+  const p95 = (xs) => xs.sort((a, b) => a - b)[Math.floor(xs.length * 0.95) - 1];
+  const loads = {
+    "dictionary": () => anon.req("GET", "/api/words"),
+    "leaderboard": () => anon.req("GET", "/api/leaderboard"),
+    "home status": () => users[1].c.req("GET", "/api/learning"),
+    "profile stats": () => users[1].c.req("GET", `/api/users/${users[1].id}/stats`),
+    "new lesson": () => users[(Math.random() * 20) | 0].c.req("GET", `/api/quiz/${users[0].id}`),
+  };
+  for (const [name, fn] of Object.entries(loads)) {
+    const times = await Promise.all(Array.from({ length: 40 }, () => timed(fn)));
+    const ms = Math.round(p95(times));
+    console.log(`   ${name}: 40 at once, 95% answered within ${ms} ms`);
+    check(ms < 1500, `${name} stays fast under load (${ms} ms)`);
+  }
+
+  section("Errors");
+  const garbage = await alice.c.req("POST", "/api/words", { nonsense: true });
+  check(garbage.status === 400 && !/\.ts|at |stack/i.test(JSON.stringify(garbage.data)), "bad input gives a clean error");
+  const notFound = await anon.req("GET", "/api/users/does-not-exist");
+  check(notFound.status === 404, "unknown user is 404");
+
+  // Save state for the restart phase
+  writeFileSync(stateFile, JSON.stringify({
+    users: users.slice(0, 5).map((u) => ({ username: u.username, password: u.password, id: u.id, cookie: u.c.cookie, ip: u.c.ip })),
+    approvedWordId: wid,
+    vapidKey: (await anon.req("GET", "/api/push/key")).data.publicKey,
+    totalXp: Object.fromEntries(await Promise.all(users.slice(0, 5).map(async (u) => [u.id, (await u.c.req("GET", "/api/auth/me")).data.totalXp]))),
+  }));
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+if (phase === "restart") {
+  section("After server restart");
+  const st = JSON.parse(readFileSync(stateFile, "utf8"));
+  for (const s of st.users) {
+    const c = client(s.ip); c.cookie = s.cookie;
+    const me = await c.req("GET", "/api/auth/me");
+    check(me.status === 200 && me.data.username === s.username, `${s.username} still logged in after restart`, me.status);
+    check(me.data?.totalXp === st.totalXp[s.id], `${s.username} XP kept after restart`);
+  }
+  const words = await client().req("GET", "/api/words");
+  check(words.data.some((w) => w.id === st.approvedWordId && w.verified), "approved community word kept after restart");
+  check((await client().req("GET", "/api/push/key")).data.publicKey === st.vapidKey, "push key kept after restart (devices stay subscribed)");
+}
+
+if (phase === "reset") {
+  section("Admin password reset from environment");
+  const st = JSON.parse(readFileSync(stateFile, "utf8"));
+  const u = st.users[0];
+  const c = client();
+  check((await c.req("POST", "/api/auth/login", { usernameOrEmail: u.username, password: "reset-pass-789" })).status === 200, "login with the reset password");
+  check((await c.req("POST", "/api/auth/login", { usernameOrEmail: u.username, password: u.password })).status === 401, "old password no longer works");
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+if (failed) { console.log("Failures:\n- " + failures.join("\n- ")); process.exit(1); }

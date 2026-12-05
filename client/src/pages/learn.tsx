@@ -1,127 +1,127 @@
-import { useState } from "react";
+import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Lock, CheckCircle, XCircle, ChevronLeft, Shuffle, Play, Flame, Zap, Star, Megaphone } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
+import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { cap } from "@/lib/utils";
+import { useLearning, refreshLearning, AUTOSTART_KEY, errorText } from "@/hooks/use-learning";
 import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
-import { motion, AnimatePresence } from "framer-motion";
+import { Barsik, type Mood } from "@/components/Barsik";
+import { Chorkhona } from "@/components/Chorkhona";
+import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
 
-type View = "categories" | "flashcard" | "quiz" | "match" | "results";
+type View = "trail" | "intro" | "quiz" | "match" | "results";
+type LessonQuestion = QuizQuestion & { isNew?: boolean; isReview?: boolean; category?: string; direction?: string };
+interface Camp { category: string; wordCount: number; unlocked: boolean; level: number; xpRequired: number }
+
+const BADGE_NAMES: Record<string, string> = {
+  first_word: "Первое слово",
+  perfectionist: "Перфекционист",
+  streak_master: "Мастер серии",
+  scholar: "Знаток",
+  word_warrior: "Хранитель слов",
+};
+
+const PRAISE = ["Верно!", "Отлично!", "Так держать!", "Точно!", "Молодец!"];
+
+/** "мама / mother" → ["мама", "mother"] */
+function splitMeaning(s: string): [string, string] {
+  const i = s.indexOf(" / ");
+  return i === -1 ? [s, ""] : [s.slice(0, i), s.slice(i + 3)];
+}
 
 export default function LearnPage() {
   const { user, setUser } = useUser();
-  const { t, lang } = useLanguage();
-  const [view, setView]   = useState<View>("categories");
+  const { lang } = useLanguage();
+  const { data: learning } = useLearning();
+
+  const [view, setView] = useState<View>("trail");
   const [gameMode, setGameMode] = useState<"quiz" | "match">("quiz");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [wordFlipped, setWordFlipped] = useState(false);
+  const [sheetCamp, setSheetCamp] = useState<Camp | null>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
 
-  // ── Quiz state ──────────────────────────────────────────────────
-  const [questions, setQuestions]       = useState<QuizQuestion[]>([]);
-  const [currentQ, setCurrentQ]         = useState(0);
-  const [score, setScore]               = useState(0);
+  // Quiz
+  const [questions, setQuestions] = useState<LessonQuestion[]>([]);
+  const [currentQ, setCurrentQ] = useState(0);
+  const [score, setScore] = useState(0);
+  const [combo, setCombo] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
-  const [quizResult, setQuizResult]     = useState<any>(null);
 
-  // ── Match state ──────────────────────────────────────────────────
-  const [matchWords, setMatchWords]     = useState<Word[]>([]);
-  const [matchRound, setMatchRound]     = useState(0);
-  const [rightOrder, setRightOrder]     = useState<number[]>([]); // shuffled word IDs for right column
-  const [selectedLeft, setSelectedLeft]   = useState<number | null>(null);
+  // Match
+  const [matchWords, setMatchWords] = useState<Word[]>([]);
+  const [matchRound, setMatchRound] = useState(0);
+  const [rightOrder, setRightOrder] = useState<number[]>([]);
+  const [selectedLeft, setSelectedLeft] = useState<number | null>(null);
   const [selectedRight, setSelectedRight] = useState<number | null>(null);
-  const [matchedIds, setMatchedIds]     = useState<Set<number>>(new Set());
+  const [matchedIds, setMatchedIds] = useState<Set<number>>(new Set());
   const [wrongPairIds, setWrongPairIds] = useState<Set<number>>(new Set());
-  const [matchScore, setMatchScore]     = useState(0);
-  const [matchLocked, setMatchLocked]   = useState(false);
+  const [matchScore, setMatchScore] = useState(0);
+  const [matchLocked, setMatchLocked] = useState(false);
 
-  // ── Flashcard state ───────────────────────────────────────────────
-  const [flashcardWords, setFlashcardWords] = useState<Word[]>([]);
-  const [flashcardIndex, setFlashcardIndex] = useState(0);
-  const [flashcardRevealed, setFlashcardRevealed] = useState(false);
+  // Intro cards (new topic)
+  const [introWords, setIntroWords] = useState<Word[]>([]);
+  const [introIndex, setIntroIndex] = useState(0);
+  const [introRevealed, setIntroRevealed] = useState(false);
   const [pendingMode, setPendingMode] = useState<"quiz" | "match">("quiz");
 
-  // ── Shared results state ─────────────────────────────────────────
+  // Results
+  const [quizResult, setQuizResult] = useState<any>(null);
   const [resultScore, setResultScore] = useState(0);
   const [resultTotal, setResultTotal] = useState(0);
 
-  const DAILY_XP_GOAL = 50;
-
-  // ── Queries / mutations ──────────────────────────────────────────
-  const { data: categories, isLoading } = useQuery({
+  // ── Data ─────────────────────────────────────────────────────────
+  const { data: camps, isLoading } = useQuery<Camp[]>({
     queryKey: ["/api/words/categories", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/words/categories/${user!.id}`);
-      return res.json();
-    },
+    queryFn: async () => (await apiRequest("GET", `/api/words/categories/${user!.id}`)).json(),
     enabled: !!user,
   });
 
-  const { data: stats } = useQuery({
-    queryKey: ["/api/users", user?.id, "stats"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/users/${user!.id}/stats`);
-      return res.json();
-    },
+  const { data: xpLog } = useQuery<{ actionType: string; createdAt: string }[]>({
+    queryKey: ["/api/xp-log", user?.id],
+    queryFn: async () => (await apiRequest("GET", `/api/xp-log/${user!.id}`)).json(),
     enabled: !!user,
   });
 
-  const { data: unlockedWords } = useQuery<Word[]>({
-    queryKey: ["/api/words/unlocked", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/words/unlocked/${user!.id}`);
-      return res.json();
-    },
-    enabled: !!user,
-  });
-
-  const { data: news } = useQuery<{ id: number; title: string; body: string }[]>({
+  const { data: news } = useQuery<{ id: number; title: string; content: string }[]>({
     queryKey: ["/api/news"],
-    queryFn: async () => {
-      const res = await apiRequest("GET", "/api/news");
-      return res.json();
-    },
+    queryFn: async () => (await apiRequest("GET", "/api/news")).json(),
     staleTime: 5 * 60 * 1000,
   });
 
-
   const startQuizMutation = useMutation({
-    mutationFn: async (category: string) => {
-      const res = await apiRequest("GET", `/api/quiz/${user!.id}?category=${encodeURIComponent(category)}`);
-      return res.json() as Promise<QuizQuestion[]>;
+    // No category: a path lesson (reviews due + new words)
+    mutationFn: async (category: string | null) => {
+      const query = category ? `?category=${encodeURIComponent(category)}` : "";
+      return (await apiRequest("GET", `/api/quiz/${user!.id}${query}`)).json() as Promise<LessonQuestion[]>;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, category) => {
+      setSelectedCategory(category);
       setQuestions(data);
       setCurrentQ(0);
       setScore(0);
+      setCombo(0);
       setSelectedAnswer(null);
       setShowFeedback(false);
       setGameMode("quiz");
+      setSheetCamp(null);
       setView("quiz");
     },
   });
 
   const startMatchMutation = useMutation({
-    mutationFn: async (category: string) => {
-      const res = await apiRequest("GET", `/api/words?category=${encodeURIComponent(category)}`);
-      return res.json() as Promise<Word[]>;
-    },
-    onSuccess: (words) => {
+    mutationFn: async (category: string) =>
+      (await apiRequest("GET", `/api/words?category=${encodeURIComponent(category)}`)).json() as Promise<Word[]>,
+    onSuccess: (words, category) => {
       const shuffled = [...words].sort(() => Math.random() - 0.5);
-      // Round count to nearest multiple of 4, max 12 (3 rounds)
       const count = Math.min(12, Math.floor(shuffled.length / 4) * 4);
       const gameWords = shuffled.slice(0, count);
-      // Tell the server which words this game uses, so it can grade the matches
-      apiRequest("POST", "/api/game/start", { wordIds: gameWords.map(w => w.id) }).catch(() => {});
+      apiRequest("POST", "/api/game/start", { wordIds: gameWords.map((w) => w.id) }).catch(() => {});
       const round0 = gameWords.slice(0, 4);
+      setSelectedCategory(category);
       setMatchWords(gameWords);
-      setRightOrder([...round0].sort(() => Math.random() - 0.5).map(w => w.id));
+      setRightOrder([...round0].sort(() => Math.random() - 0.5).map((w) => w.id));
       setMatchRound(0);
       setMatchedIds(new Set());
       setMatchScore(0);
@@ -130,196 +130,100 @@ export default function LearnPage() {
       setWrongPairIds(new Set());
       setMatchLocked(false);
       setGameMode("match");
+      setSheetCamp(null);
       setView("match");
     },
   });
 
-  const completeGameMutation = useMutation({
-    mutationFn: async ({ finalScore, total }: { finalScore: number; total: number }) => {
-      const res = await apiRequest("POST", "/api/quiz/complete", {
-        userId: user!.id,
-        score: finalScore,
-        totalQuestions: total,
-        categoryId: selectedCategory,
-      });
-      return res.json();
+  const introMutation = useMutation({
+    mutationFn: async ({ category, mode }: { category: string; mode: "quiz" | "match" }) => {
+      const words = (await (await apiRequest("GET", `/api/words?category=${encodeURIComponent(category)}`)).json()) as Word[];
+      return { words, mode, category };
     },
+    onSuccess: ({ words, mode, category }) => {
+      setSelectedCategory(category);
+      setIntroWords([...words].sort(() => Math.random() - 0.5).slice(0, 6));
+      setIntroIndex(0);
+      setIntroRevealed(false);
+      setPendingMode(mode);
+      setSheetCamp(null);
+      setView("intro");
+    },
+  });
+
+  const completeGameMutation = useMutation({
+    mutationFn: async ({ finalScore, total }: { finalScore: number; total: number }) =>
+      (await apiRequest("POST", "/api/quiz/complete", {
+        userId: user!.id, score: finalScore, totalQuestions: total, categoryId: selectedCategory,
+      })).json(),
     onSuccess: (data) => {
       setQuizResult(data);
-      // The server grades the game; show its score
       if (typeof data.score === "number") setResultScore(data.score);
       if (typeof data.total === "number") setResultTotal(data.total);
       setView("results");
       if (data.user) setUser(data.user);
+      refreshLearning();
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/xp-log"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/categories"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/unlocked"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/progress"] });
     },
-    onError: () => {
-      // Unfreeze the match board if the request fails
-      setMatchLocked(false);
-    },
+    onError: () => setMatchLocked(false),
   });
 
-  const flashcardMutation = useMutation({
-    mutationFn: async ({ category, mode }: { category: string; mode: "quiz" | "match" }) => {
-      const res = await apiRequest("GET", `/api/words?category=${encodeURIComponent(category)}`);
-      const words = (await res.json()) as Word[];
-      return { words, mode };
-    },
-    onSuccess: ({ words, mode }) => {
-      const sample = [...words].sort(() => Math.random() - 0.5).slice(0, 6);
-      setFlashcardWords(sample.length > 0 ? sample : words.slice(0, 6));
-      setFlashcardIndex(0);
-      setFlashcardRevealed(false);
-      setPendingMode(mode);
-      setView("flashcard");
-    },
+  const recordAnswer = useMutation({
+    mutationFn: async (body: { wordId: number; correct: boolean; answer?: string; matchedWordId?: number }) =>
+      (await apiRequest("POST", "/api/progress", body)).json(),
   });
 
-  const recordAnswerMutation = useMutation({
-    mutationFn: async ({ wordId, correct, answer, matchedWordId }: { wordId: number; correct: boolean; answer?: string; matchedWordId?: number }) => {
-      const res = await apiRequest("POST", "/api/progress", { wordId, correct, answer, matchedWordId });
-      return res.json();
-    },
-  });
+  // Start a path lesson straight away when asked to (e.g. from a reminder)
+  useEffect(() => {
+    let flag: string | null = null;
+    try { flag = sessionStorage.getItem(AUTOSTART_KEY); sessionStorage.removeItem(AUTOSTART_KEY); } catch { /* ignore */ }
+    if (flag && user) startQuizMutation.mutate(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Helpers ──────────────────────────────────────────────────────
-  const normalizeOption = (s: string) => (s || "").trim().normalize("NFC").toLowerCase();
+  const norm = (s: string) => (s || "").trim().normalize("NFC").toLowerCase();
+  const shugni = (w: Word) => (user?.preferredScript === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri);
+  const busy = startQuizMutation.isPending || startMatchMutation.isPending || introMutation.isPending;
 
-  const getWordDisplay = (word: Word) =>
-    user?.preferredScript === "cyrillic" && word.cyrillicPamiri
-      ? word.cyrillicPamiri
-      : word.latinPamiri;
+  const exitToTrail = () => { setConfirmExit(false); setQuizResult(null); setView("trail"); };
 
-  // ── Emoji helpers ────────────────────────────────────────────────
-  const CATEGORY_EMOJI: Record<string, string> = {
-    "Greetings and Basics": "👋",
-    "Numbers and Quantities": "🔢",
-    "Pronouns and Particles": "👤",
-    "Family and Kinship": "👨‍👩‍👧",
-    "The Human Body": "🫀",
-    "Adjectives and Qualities": "✨",
-    "Verbs and Actions": "🏃",
-    "Food and Drink": "🍎",
-    "Nature and Landscape": "🏔️",
-    "House and Home": "🏠",
-    "Time and Seasons": "🌙",
-    "Agriculture and Livestock": "🌾",
-    "Animals and Birds": "🦅",
-    "Household Objects and Tools": "🔧",
-    "Clothing and Appearance": "👕",
-    "Social Life and Ceremonies": "🎉",
-    "Trade and Money": "💰",
-    "Emotions and Mental States": "❤️",
-    "Health and Illness": "🏥",
-    "Speech and Communication": "💬",
-    "Movement and Travel": "🚶",
-    "War and Conflict": "⚔️",
-    "Descriptive and Abstract": "💭",
-  };
-
-  function getWordEmoji(english: string, category: string): string {
-    const e = english.toLowerCase();
-    if (e.includes("hello") || e.includes("hi") || e.includes("greet")) return "👋";
-    if (e.includes("goodbye") || e.includes("bye")) return "🙋";
-    if (e.includes("thank")) return "🙏";
-    if (e.includes("yes")) return "✅";
-    if (e.includes("no") && e.length < 5) return "❌";
-    if (e.includes("okay") || e === "ok") return "👌";
-    if (e.includes("water")) return "💧";
-    if (e.includes("fire")) return "🔥";
-    if (e.includes("bread")) return "🍞";
-    if (e.includes("milk")) return "🥛";
-    if (e.includes("meat")) return "🥩";
-    if (e.includes("apple") || e.includes("fruit")) return "🍎";
-    if (e.includes("mother") || e.includes("mom")) return "👩";
-    if (e.includes("father") || e.includes("dad")) return "👨";
-    if (e.includes("son") || e.includes("brother")) return "👦";
-    if (e.includes("daughter") || e.includes("sister")) return "👧";
-    if (e.includes("child") || e.includes("baby")) return "🧒";
-    if (e.includes("sun")) return "☀️";
-    if (e.includes("moon")) return "🌙";
-    if (e.includes("star")) return "⭐";
-    if (e.includes("mountain")) return "⛰️";
-    if (e.includes("river") || e.includes("stream")) return "🌊";
-    if (e.includes("house") || e.includes("home")) return "🏠";
-    if (e.includes("dog")) return "🐕";
-    if (e.includes("cat")) return "🐱";
-    if (e.includes("horse")) return "🐴";
-    if (e.includes("bird")) return "🐦";
-    if (e.includes("sheep") || e.includes("goat")) return "🐑";
-    if (e.includes("cow") || e.includes("bull")) return "🐄";
-    if (e.includes("eye")) return "👁️";
-    if (e.includes("hand")) return "✋";
-    if (e.includes("heart")) return "❤️";
-    if (e.includes("head")) return "🧠";
-    if (e.includes("good") || e.includes("nice")) return "👍";
-    if (e.includes("bad")) return "👎";
-    if (e.includes("big") || e.includes("large")) return "🔼";
-    if (e.includes("small") || e.includes("little")) return "🔽";
-    if (e.includes("eat") || e.includes("food")) return "🍽️";
-    if (e.includes("drink")) return "🥤";
-    if (e.includes("sleep")) return "😴";
-    if (e.includes("love")) return "❤️";
-    if (e.includes("go") || e.includes("walk")) return "🚶";
-    if (e.includes("come")) return "👉";
-    if (e.includes("money") || e.includes("coin")) return "💰";
-    if (e.includes("day")) return "🌅";
-    if (e.includes("night")) return "🌃";
-    if (e.includes("year")) return "📅";
-    if (e.includes("winter")) return "❄️";
-    if (e.includes("summer")) return "☀️";
-    if (e.includes("spring")) return "🌸";
-    if (e.includes("autumn") || e.includes("fall")) return "🍂";
-    if (e === "i" || e === "me") return "🙋";
-    if (e === "you") return "👉";
-    if (e === "we" || e === "us") return "👥";
-    if (e === "they" || e === "them") return "👥";
-    if (e.includes("one") || e === "1") return "1️⃣";
-    if (e.includes("two") || e === "2") return "2️⃣";
-    if (e.includes("three") || e === "3") return "3️⃣";
-    if (e.includes("four") || e === "4") return "4️⃣";
-    if (e.includes("five") || e === "5") return "5️⃣";
-    return CATEGORY_EMOJI[category] || "📖";
-  }
-
-  // ── Quiz handlers ────────────────────────────────────────────────
+  // ── Quiz ─────────────────────────────────────────────────────────
   const handleAnswer = (answer: string) => {
     if (showFeedback) return;
     const q = questions[currentQ];
-    const isCorrect = normalizeOption(answer) === normalizeOption(q.correctAnswer);
+    const isCorrect = norm(answer) === norm(q.correctAnswer);
     setSelectedAnswer(answer);
     setShowFeedback(true);
-    if (isCorrect) setScore(s => s + 1);
-    recordAnswerMutation.mutate({ wordId: q.wordId, correct: isCorrect, answer });
+    if (isCorrect) { setScore((s) => s + 1); setCombo((c) => c + 1); } else setCombo(0);
+    recordAnswer.mutate({ wordId: q.wordId, correct: isCorrect, answer });
   };
 
   const handleNext = () => {
     if (currentQ >= questions.length - 1) {
-      // `score` already includes the current question (incremented in handleAnswer)
       setResultScore(score);
       setResultTotal(questions.length);
       completeGameMutation.mutate({ finalScore: score, total: questions.length });
     } else {
-      setCurrentQ(c => c + 1);
+      setCurrentQ((c) => c + 1);
       setSelectedAnswer(null);
       setShowFeedback(false);
     }
   };
 
-  // ── Match handlers ────────────────────────────────────────────────
+  // ── Match ────────────────────────────────────────────────────────
   const totalMatchRounds = Math.ceil(matchWords.length / 4);
-
-  const advanceMatchRound = (newMatchedIds: Set<number>, newScore: number) => {
+  const advanceMatchRound = (newScore: number) => {
     setMatchLocked(true);
     setTimeout(() => {
       const next = matchRound + 1;
       if (next < totalMatchRounds) {
         const nextWords = matchWords.slice(next * 4, (next + 1) * 4);
         setMatchRound(next);
-        setRightOrder([...nextWords].sort(() => Math.random() - 0.5).map(w => w.id));
+        setRightOrder([...nextWords].sort(() => Math.random() - 0.5).map((w) => w.id));
         setSelectedLeft(null);
         setSelectedRight(null);
         setMatchLocked(false);
@@ -328,676 +232,632 @@ export default function LearnPage() {
         setResultTotal(matchWords.length);
         completeGameMutation.mutate({ finalScore: newScore, total: matchWords.length });
       }
-    }, 500);
+    }, 450);
   };
-
-  const checkMatch = (leftId: number, rightId: number, curMatched: Set<number>, curScore: number) => {
+  const checkMatch = (leftId: number, rightId: number) => {
     if (leftId === rightId) {
-      // ✓ Correct
-      const newMatched = new Set(curMatched);
-      newMatched.add(leftId);
-      const newScore = curScore + 1;
-      setMatchedIds(newMatched);
-      setMatchScore(newScore);
-      setSelectedLeft(null);
-      setSelectedRight(null);
-      recordAnswerMutation.mutate({ wordId: leftId, correct: true, matchedWordId: rightId });
+      const newMatched = new Set(matchedIds); newMatched.add(leftId);
+      const newScore = matchScore + 1;
+      setMatchedIds(newMatched); setMatchScore(newScore);
+      setSelectedLeft(null); setSelectedRight(null);
+      recordAnswer.mutate({ wordId: leftId, correct: true, matchedWordId: rightId });
       const roundWords = matchWords.slice(matchRound * 4, (matchRound + 1) * 4);
-      if (roundWords.every(w => newMatched.has(w.id))) {
-        advanceMatchRound(newMatched, newScore);
-      }
+      if (roundWords.every((w) => newMatched.has(w.id))) advanceMatchRound(newScore);
     } else {
-      // ✗ Wrong — shake and clear
       setWrongPairIds(new Set([leftId, rightId]));
       setMatchLocked(true);
-      recordAnswerMutation.mutate({ wordId: leftId, correct: false, matchedWordId: rightId });
-      setTimeout(() => {
-        setWrongPairIds(new Set());
-        setSelectedLeft(null);
-        setSelectedRight(null);
-        setMatchLocked(false);
-      }, 650);
+      recordAnswer.mutate({ wordId: leftId, correct: false, matchedWordId: rightId });
+      setTimeout(() => { setWrongPairIds(new Set()); setSelectedLeft(null); setSelectedRight(null); setMatchLocked(false); }, 600);
     }
   };
-
-  const handleLeftSelect = (wordId: number) => {
-    if (matchLocked || matchedIds.has(wordId)) return;
-    if (selectedLeft === wordId) { setSelectedLeft(null); return; }
-    setSelectedLeft(wordId);
-    if (selectedRight !== null) checkMatch(wordId, selectedRight, matchedIds, matchScore);
+  const pickLeft = (id: number) => {
+    if (matchLocked || matchedIds.has(id)) return;
+    if (selectedLeft === id) return setSelectedLeft(null);
+    setSelectedLeft(id);
+    if (selectedRight !== null) checkMatch(id, selectedRight);
+  };
+  const pickRight = (id: number) => {
+    if (matchLocked || matchedIds.has(id)) return;
+    if (selectedRight === id) return setSelectedRight(null);
+    setSelectedRight(id);
+    if (selectedLeft !== null) checkMatch(selectedLeft, id);
   };
 
-  const handleRightSelect = (wordId: number) => {
-    if (matchLocked || matchedIds.has(wordId)) return;
-    if (selectedRight === wordId) { setSelectedRight(null); return; }
-    setSelectedRight(wordId);
-    if (selectedLeft !== null) checkMatch(selectedLeft, wordId, matchedIds, matchScore);
-  };
+  // ── Week of practice (for the streak strip) ─────────────────────
+  const week = useMemo(() => {
+    const done = new Set(
+      (xpLog || []).filter((l) => l.actionType === "quiz_complete").map((l) => new Date(l.createdAt).toDateString()),
+    );
+    const today = new Date();
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+    return ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((label, i) => {
+      const d = new Date(monday); d.setDate(monday.getDate() + i);
+      return { label, done: done.has(d.toDateString()), today: d.toDateString() === today.toDateString(), future: d > today };
+    });
+  }, [xpLog]);
 
   if (!user) return null;
 
-  // ══════════════════════════════════════════════════════════════════
-  // CATEGORIES VIEW  — Duolingo-style path
-  // ══════════════════════════════════════════════════════════════════
-  if (view === "categories") {
-    // zigzag offsets: each category node is offset left/right/center
-    const OFFSETS = ["justify-start pl-8", "justify-center", "justify-end pr-8", "justify-center"];
-
-    const totalXp = stats?.totalXp || user.totalXp;
-    const streak = stats?.currentStreak || user.currentStreak;
-    const todayXp = Math.min(DAILY_XP_GOAL, totalXp % DAILY_XP_GOAL || (totalXp > 0 ? DAILY_XP_GOAL : 0));
-    const dailyDone = todayXp >= DAILY_XP_GOAL;
-    const wordOfTheDay = unlockedWords && unlockedWords.length > 0
-      ? unlockedWords[Math.floor(new Date().getDate() * 7 + new Date().getMonth() * 31) % unlockedWords.length]
-      : null;
-
-    return (
-      <div className="pt-16 pb-20 px-4 max-w-lg mx-auto">
-        {/* Greeting header */}
-        <div className="pt-4 pb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold" data-testid="text-welcome">
-              {t("home.welcome")}, {user.displayName}!
-            </h2>
-            <p className="text-sm text-muted-foreground">{t("home.subtitle")}</p>
-          </div>
-          <div className="flex flex-col items-center gap-0.5 shrink-0">
-            <div className="flex items-center gap-1 bg-orange-500/10 border border-orange-500/20 rounded-full px-3 py-1.5">
-              <Flame size={15} className="text-orange-500" />
-              <span className="text-sm font-bold text-orange-500" data-testid="text-streak">{streak}</span>
-            </div>
-            <span className="text-[9px] text-muted-foreground uppercase tracking-wide">{t("home.streak")}</span>
-          </div>
-        </div>
-
-        {/* Daily goal bar */}
-        <div className="mb-4">
-          <Card className={dailyDone ? "border-primary/40" : ""}>
-            <CardContent className="pt-3 pb-3">
-              <div className="flex items-center gap-3">
-                <Zap size={16} className={dailyDone ? "text-primary shrink-0" : "text-muted-foreground shrink-0"} />
-                <div className="flex-1">
-                  <div className="flex justify-between items-center mb-1.5">
-                    <span className="text-xs font-medium">{t("home.dailyGoal")}</span>
-                    <span className="text-xs text-muted-foreground">{Math.min(todayXp, DAILY_XP_GOAL)}/{DAILY_XP_GOAL} XP</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-700"
-                      style={{ width: `${Math.min(100, (todayXp / DAILY_XP_GOAL) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-                {dailyDone && <span className="text-xs font-bold text-primary shrink-0">✓</span>}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Word of the Day */}
-        {wordOfTheDay && (
-          <div className="mb-4">
-            <Card
-              className="cursor-pointer overflow-hidden border-l-4 border-l-primary"
-              onClick={() => setWordFlipped(f => !f)}
-              data-testid="word-of-day"
-            >
-              <CardContent className="pt-3 pb-3">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Star size={12} className="text-primary" />
-                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    {t("home.wordOfDay")}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3 min-h-[36px]">
-                  {!wordFlipped ? (
-                    <>
-                      <p className="text-xl font-black font-display lang-sh">
-                        {cap(user.preferredScript === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                          ? wordOfTheDay.cyrillicPamiri
-                          : wordOfTheDay.latinPamiri)}
-                      </p>
-                      <p className="text-[11px] leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-base font-semibold text-primary">
-                        {cap(wordOfTheDay.russian)} / {cap(wordOfTheDay.english)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {cap(user.preferredScript === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                          ? wordOfTheDay.cyrillicPamiri
-                          : wordOfTheDay.latinPamiri)}
-                      </p>
-                    </>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {/* News / Announcements */}
-        {news && news.length > 0 && (
-          <div className="mb-4 space-y-2">
-            {news.slice(0, 3).map((item) => (
-              <div
-                key={item.id}
-                className="flex gap-3 items-start rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"
-              >
-                <Megaphone size={15} className="text-primary mt-0.5 shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold leading-snug">{item.title}</p>
-                  {item.body && (
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{item.body}</p>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Section label */}
-        <div className="pb-2">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider" data-testid="text-learn-title">{t("learn.title")}</h3>
-        </div>
-
-        {isLoading ? (
-          <div className="flex flex-col items-center gap-6 pt-6">
-            {[1, 2, 3, 4].map(i => (
-              <Skeleton key={i} className="w-20 h-20 rounded-full" />
-            ))}
-          </div>
-        ) : !categories || categories.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-12 text-center">
-            <div className="text-5xl">🏔️</div>
-            <p className="font-semibold text-base">Слова ещё не добавлены</p>
-            <p className="text-sm text-muted-foreground">Будьте первым — добавьте слово в словарь!</p>
-          </div>
-        ) : (
-          <div className="relative pt-4 pb-4">
-            {/* Vertical guide line */}
-            <div className="absolute left-1/2 top-0 bottom-0 w-0.5 -translate-x-1/2 bg-border/60 rounded-full" />
-
-            <div className="relative flex flex-col gap-1">
-              {categories?.map((cat: any, idx: number) => {
-                const isPlayable = cat.unlocked && cat.wordCount >= 4;
-                const isLocked = !cat.unlocked;
-                const isFewWords = cat.unlocked && cat.wordCount < 4;
-                const emoji = CATEGORY_EMOJI[cat.category] || "📖";
-                const offsetClass = OFFSETS[idx % OFFSETS.length];
-
-                return (
-                  <div
-                    key={cat.category}
-                    className="flex flex-col"
-                    data-testid={`category-${cat.category.replace(/\s+/g, "-").toLowerCase()}`}
-                  >
-                    {/* Node row */}
-                    <div className={`flex ${offsetClass}`}>
-                      <div className="flex flex-col items-center gap-2 py-3 w-36">
-                        {/* Circle node */}
-                        <motion.button
-                          whileTap={isPlayable ? { scale: 0.92 } : undefined}
-                          onClick={() => {
-                            if (!isPlayable) return;
-                            const mode: "quiz" | "match" = Math.random() > 0.5 ? "quiz" : "match";
-                            setSelectedCategory(cat.category);
-                            flashcardMutation.mutate({ category: cat.category, mode });
-                          }}
-                          disabled={flashcardMutation.isPending && selectedCategory === cat.category}
-                          className={`relative w-20 h-20 rounded-full border-[3px] flex flex-col items-center justify-center transition-all duration-200 select-none
-                            ${isLocked
-                              ? "border-muted-foreground/20 bg-muted/30 cursor-default"
-                              : isFewWords
-                              ? "border-muted-foreground/30 bg-muted/20 cursor-default"
-                              : "border-primary bg-primary/10 hover:bg-primary/20 cursor-pointer shadow-md shadow-primary/10"
-                            }
-                          `}
-                        >
-                          {/* Pulse ring for first playable category */}
-                          {isPlayable && idx === categories.findIndex((c: any) => c.unlocked && c.wordCount >= 4) && (
-                            <span className="absolute inset-0 rounded-full border-2 border-primary animate-ping opacity-30" />
-                          )}
-
-                          <span className={`text-2xl ${isLocked ? "grayscale opacity-40" : ""}`}>{emoji}</span>
-
-                          {isLocked && (
-                            <div className="absolute -top-1 -right-1 w-5 h-5 bg-muted-foreground/40 rounded-full flex items-center justify-center">
-                              <Lock size={10} className="text-background" />
-                            </div>
-                          )}
-
-                          {isPlayable && (
-                            <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-primary rounded-full flex items-center justify-center shadow">
-                              <Play size={10} fill="white" className="text-white ml-0.5" />
-                            </div>
-                          )}
-                        </motion.button>
-
-                        {/* Label */}
-                        <div className="text-center">
-                          <p className={`text-xs font-semibold leading-tight ${isLocked ? "text-muted-foreground/40" : "text-foreground"}`}>
-                            {getCategoryName(cat.category, lang)}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground/60 mt-0.5">
-                            {isLocked
-                              ? `${t("learn.lvl")} ${cat.level}`
-                              : `${cat.wordCount} ${t("learn.words")}`
-                            }
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════════
-  // FLASHCARD INTRO VIEW
-  // ══════════════════════════════════════════════════════════════════
-  if (view === "flashcard" && flashcardWords.length > 0) {
-    const word = flashcardWords[flashcardIndex];
-    const isLast = flashcardIndex === flashcardWords.length - 1;
-    const emoji = getWordEmoji(word.english, selectedCategory || "");
-    const pamiri = cap(
-      user?.preferredScript === "cyrillic" && word.cyrillicPamiri
-        ? word.cyrillicPamiri
-        : word.latinPamiri
-    );
-
-    const handleNext = () => {
-      if (!flashcardRevealed) {
-        setFlashcardRevealed(true);
-      } else if (isLast) {
-        if (pendingMode === "quiz") {
-          startQuizMutation.mutate(selectedCategory!);
-        } else {
-          startMatchMutation.mutate(selectedCategory!);
-        }
-      } else {
-        setFlashcardIndex(i => i + 1);
-        setFlashcardRevealed(false);
-      }
+  // ═════════════════════════════════════════════════════════════════
+  // LESSON SCREENS — full screen, the trail and nav step aside
+  // ═════════════════════════════════════════════════════════════════
+  // ── Intro cards ──────────────────────────────────────────────────
+  if (view === "intro" && introWords.length > 0) {
+    const w = introWords[introIndex];
+    const last = introIndex === introWords.length - 1;
+    const next = () => {
+      if (!introRevealed) return setIntroRevealed(true);
+      if (!last) { setIntroIndex((i) => i + 1); setIntroRevealed(false); return; }
+      if (pendingMode === "quiz") startQuizMutation.mutate(selectedCategory);
+      else startMatchMutation.mutate(selectedCategory!);
     };
-
     return (
-      <div className="pt-16 pb-20 px-4 max-w-lg mx-auto">
-        {/* Header */}
-        <div className="pt-4 pb-4 space-y-3">
-          <button
-            onClick={() => setView("categories")}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft size={16} /> {t("learn.back")}
-          </button>
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{selectedCategory ? (getCategoryName(selectedCategory, lang)) : ""}</span>
-            <span>{flashcardIndex + 1} / {flashcardWords.length}</span>
+      <Shell
+        onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo}
+        progress={(introIndex + (introRevealed ? 1 : 0.5)) / introWords.length}
+        footer={
+          <div className="border-t-2 border-border bg-card">
+            <div className="max-w-lg mx-auto p-4 pb-6">
+              <button className="btn-3d btn-apricot w-full h-14 text-base" onClick={next} disabled={busy} data-testid="button-intro-next">
+                {!introRevealed ? "Показать перевод" : last ? (pendingMode === "quiz" ? "Проверить себя" : "Начать игру") : "Следующее слово"}
+              </button>
+            </div>
           </div>
-          {/* Dot progress */}
-          <div className="flex gap-1.5 justify-center pt-1">
-            {flashcardWords.map((_, i) => (
-              <div
-                key={i}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i < flashcardIndex
-                    ? "bg-primary w-5"
-                    : i === flashcardIndex
-                    ? "bg-primary w-8"
-                    : "bg-muted w-5"
-                }`}
-              />
-            ))}
+        }
+      >
+        <Bubble mood="think">Новые слова: {getCategoryName(selectedCategory || "", lang)}. Запомните, потом проверим.</Bubble>
+        <button
+          type="button"
+          onClick={() => setIntroRevealed(true)}
+          className="tile w-full text-left p-6 min-h-[260px] flex flex-col justify-between"
+          data-testid="flashcard"
+        >
+          <div>
+            <span className="mono-label">Шугнанский · {introIndex + 1} из {introWords.length}</span>
+            <p className="word-text text-[44px] leading-[1.05] mt-2 lang-sh break-words">{shugni(w)}</p>
+            {user.preferredScript !== "cyrillic" && w.cyrillicPamiri && (
+              <p className="text-muted-foreground font-semibold mt-1">{w.cyrillicPamiri}</p>
+            )}
           </div>
-        </div>
-
-        {/* Flashcard */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${flashcardIndex}-${flashcardRevealed}`}
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -24 }}
-            transition={{ duration: 0.22 }}
-            onClick={() => !flashcardRevealed && setFlashcardRevealed(true)}
-            className="cursor-pointer select-none"
-          >
-            <Card className="min-h-[300px] flex items-center justify-center border-primary/30 overflow-hidden relative">
-              {/* Gradient background */}
-              <div className="absolute inset-0 bg-gradient-to-br from-primary/8 via-transparent to-amber-700/10 pointer-events-none" />
-              <CardContent className="pt-8 pb-8 text-center w-full space-y-5">
-                <div className="text-7xl leading-none">{emoji}</div>
-                <div className="space-y-2">
-                  <p className="text-3xl font-black tracking-tight">{pamiri}</p>
-                  {flashcardRevealed ? (
-                    <motion.div
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.18 }}
-                      className="space-y-1 pt-1"
-                    >
-                      <p className="text-xl font-bold text-primary">{cap(word.russian)}</p>
-                      <p className="text-base text-muted-foreground">{cap(word.english)}</p>
-                      {word.tajik && (
-                        <p className="text-sm text-muted-foreground/70">{cap(word.tajik)}</p>
-                      )}
-                    </motion.div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground/60 pt-1">
-                      Нажмите, чтобы увидеть перевод
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Action button */}
-        <div className="mt-5">
-          <Button
-            className="w-full h-12 text-base font-semibold"
-            onClick={handleNext}
-            disabled={startQuizMutation.isPending || startMatchMutation.isPending}
-          >
-            {!flashcardRevealed
-              ? "Показать перевод"
-              : isLast
-              ? pendingMode === "quiz"
-                ? "Начать тест →"
-                : "Начать игру →"
-              : "Следующее слово →"}
-          </Button>
-        </div>
-      </div>
+          {introRevealed ? (
+            <dl className="mt-6 space-y-2 animate-bounce-in">
+              {([["RU", w.russian, "lang-ru"], ["TJ", w.tajik, "lang-tg"], ["EN", w.english, "lang-en"]] as const)
+                .filter(([, v]) => v)
+                .map(([code, v, cls]) => (
+                  <div key={code} className="flex items-baseline gap-3">
+                    <dt className={`text-xs font-extrabold w-6 ${cls}`}>{code}</dt>
+                    <dd className="text-lg font-bold">{v}</dd>
+                  </div>
+                ))}
+            </dl>
+          ) : (
+            <p className="mt-6 text-sm text-muted-foreground">Нажмите, чтобы увидеть перевод</p>
+          )}
+        </button>
+      </Shell>
     );
   }
 
-  // ══════════════════════════════════════════════════════════════════
-  // QUIZ VIEW
-  // ══════════════════════════════════════════════════════════════════
+  // ── Quiz ─────────────────────────────────────────────────────────
   if (view === "quiz" && questions.length > 0) {
     const q = questions[currentQ];
+    const fromShugni = q.direction !== "meaning_to_pamiri" && !q.prompt.includes(" / ");
+    const correct = selectedAnswer !== null && norm(selectedAnswer) === norm(q.correctAnswer);
+    const [promptRu, promptEn] = splitMeaning(q.prompt);
     return (
-      <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-5">
-        <div className="pt-4 space-y-3">
-          <button
-            onClick={() => setView("categories")}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-            data-testid="button-back-categories"
-          >
-            <ChevronLeft size={16} /> {t("learn.back")}
-          </button>
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{selectedCategory ? (getCategoryName(selectedCategory, lang)) : ""}</span>
-              <span>{currentQ + 1}/{questions.length}</span>
-            </div>
-            <Progress value={((currentQ + 1) / questions.length) * 100} className="h-2" data-testid="quiz-progress" />
-          </div>
-        </div>
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentQ}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.2 }}
-          >
-            <Card className="mb-4">
-              <CardContent className="pt-6 pb-6 text-center">
-                <p className="text-xs text-muted-foreground mb-2">{t("learn.whatMeans")}</p>
-                <p className="text-xl font-bold" data-testid="text-quiz-prompt">{cap(q.prompt)}</p>
-              </CardContent>
-            </Card>
-
-            <div className="space-y-2">
-              {q.options.map((option, i) => {
-                let extra = "";
-                if (showFeedback) {
-                  if (normalizeOption(option) === normalizeOption(q.correctAnswer))
-                    extra = "border-green-500 bg-green-500/10 text-green-700 dark:text-green-400";
-                  else if (option === selectedAnswer)
-                    extra = "border-destructive bg-destructive/10 text-destructive";
-                }
-                return (
-                  <button
-                    key={i}
-                    onClick={() => handleAnswer(option)}
-                    disabled={showFeedback}
-                    data-testid={`option-${i}`}
-                    className={`w-full text-left p-3 rounded-lg border text-sm font-medium transition-all ${
-                      extra || "border-border hover:border-primary/40 bg-card"
-                    } ${showFeedback ? "pointer-events-none" : "cursor-pointer"}`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {showFeedback && normalizeOption(option) === normalizeOption(q.correctAnswer) && (
-                        <CheckCircle size={16} className="text-green-500 shrink-0" />
-                      )}
-                      {showFeedback && option === selectedAnswer && normalizeOption(option) !== normalizeOption(q.correctAnswer) && (
-                        <XCircle size={16} className="text-destructive shrink-0" />
-                      )}
-                      <span>{cap(option)}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        </AnimatePresence>
-
-        {showFeedback && (
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-            <Button
-              className="w-full h-12 text-base font-semibold"
-              onClick={handleNext}
-              data-testid="button-next"
-              disabled={completeGameMutation.isPending}
-            >
-              {currentQ >= questions.length - 1 ? t("learn.finish") : t("learn.next")}
-            </Button>
-          </motion.div>
-        )}
-      </div>
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════════
-  // MATCH GAME VIEW
-  // ══════════════════════════════════════════════════════════════════
-  if (view === "match") {
-    const roundWords  = matchWords.slice(matchRound * 4, (matchRound + 1) * 4);
-    const rightWords  = rightOrder
-      .map(id => matchWords.find(w => w.id === id))
-      .filter((w): w is Word => !!w);
-
-    const cellClass = (wordId: number, side: "left" | "right") => {
-      if (matchedIds.has(wordId))
-        return "border-green-500 bg-green-500/10 text-green-700 dark:text-green-400 cursor-default";
-      if (wrongPairIds.has(wordId))
-        return "border-destructive bg-destructive/10 text-destructive";
-      if (side === "left" && selectedLeft === wordId)
-        return "border-primary bg-primary/10 text-primary";
-      if (side === "right" && selectedRight === wordId)
-        return "border-primary bg-primary/10 text-primary";
-      return "border-border bg-card hover:border-primary/40 cursor-pointer";
-    };
-
-    const shakeAnim = (wordId: number) =>
-      wrongPairIds.has(wordId)
-        ? { x: [0, -7, 7, -5, 5, -3, 3, 0] }
-        : {};
-
-    return (
-      <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-4">
-        {/* Header */}
-        <div className="pt-4 space-y-3">
-          <button
-            onClick={() => setView("categories")}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft size={16} /> {t("learn.back")}
-          </button>
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <Shuffle size={12} />
-                {selectedCategory ? (getCategoryName(selectedCategory, lang)) : ""}
-              </span>
-              <span>{t("learn.round")} {matchRound + 1}/{totalMatchRounds}</span>
-            </div>
-            <Progress
-              value={(matchedIds.size / matchWords.length) * 100}
-              className="h-2"
-            />
-          </div>
-        </div>
-
-        <p className="text-xs text-center text-muted-foreground">
-          {t("learn.matchInstruction")}
-        </p>
-
-        {/* Match grid */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={matchRound}
-            initial={{ opacity: 0, x: 40 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -40 }}
-            transition={{ duration: 0.22 }}
-            className="grid grid-cols-2 gap-2"
-          >
-            {/* Left: Pamiri words */}
-            <div className="space-y-2">
-              {roundWords.map(word => (
-                <motion.button
-                  key={`L${word.id}`}
-                  onClick={() => handleLeftSelect(word.id)}
-                  animate={shakeAnim(word.id)}
-                  transition={{ duration: 0.45 }}
-                  className={`w-full min-h-[52px] p-2.5 rounded-xl border-2 text-sm font-bold text-left transition-colors ${cellClass(word.id, "left")}`}
+      <Shell
+        onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo}
+        progress={(currentQ + (showFeedback ? 1 : 0)) / questions.length}
+        showCombo
+        footer={
+          showFeedback ? (
+            <div className={`animate-sheet border-t ${correct ? "bg-success/15 dark:bg-[#0f2418]/95 border-success/50 shadow-[0_-12px_40px_rgba(74,222,128,.12)]" : "bg-destructive/10 dark:bg-[#2a0f14]/95 border-destructive/50 shadow-[0_-12px_40px_rgba(224,80,94,.12)]"}`} data-testid="feedback-sheet">
+              <div className="max-w-lg mx-auto p-4 pb-6 flex flex-col gap-3">
+                <div className="flex items-center gap-3">
+                  <Barsik mood={correct ? "happy" : "sad"} size={56} />
+                  <div className="min-w-0">
+                    <p className={`font-display font-bold ${correct ? "text-xl text-success" : "text-base text-destructive"}`}>
+                      {correct ? PRAISE[currentQ % PRAISE.length] : "Правильный ответ:"}
+                    </p>
+                    {!correct && (
+                      <p className="font-extrabold text-lg text-destructive break-words">{splitMeaning(q.correctAnswer)[0]}{splitMeaning(q.correctAnswer)[1] ? ` · ${splitMeaning(q.correctAnswer)[1]}` : ""}</p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  className={`btn-3d w-full h-14 text-base ${correct ? "btn-juniper" : "btn-felt"}`}
+                  onClick={handleNext}
+                  disabled={completeGameMutation.isPending}
+                  data-testid="button-next-question"
+                  autoFocus
                 >
-                  {matchedIds.has(word.id) && (
-                    <CheckCircle size={12} className="inline mr-1 text-green-500" />
-                  )}
-                  {cap(getWordDisplay(word))}
-                </motion.button>
-              ))}
-            </div>
-
-            {/* Right: translations (shuffled) */}
-            <div className="space-y-2">
-              {rightWords.map(word => (
-                <motion.button
-                  key={`R${word.id}`}
-                  onClick={() => handleRightSelect(word.id)}
-                  animate={shakeAnim(word.id)}
-                  transition={{ duration: 0.45 }}
-                  className={`w-full min-h-[52px] p-2.5 rounded-xl border-2 text-sm text-left transition-colors ${cellClass(word.id, "right")}`}
-                >
-                  {matchedIds.has(word.id) && (
-                    <CheckCircle size={12} className="inline mr-1 text-green-500" />
-                  )}
-                  {cap(word.russian)}
-                </motion.button>
-              ))}
-            </div>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Pair counter */}
-        {matchedIds.size > 0 && (
-          <p className="text-center text-xs text-muted-foreground">
-            {matchedIds.size} / {matchWords.length} {t("learn.pairs")}
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════════
-  // RESULTS VIEW
-  // ══════════════════════════════════════════════════════════════════
-  if (view === "results" && quizResult) {
-    const emoji = resultScore === resultTotal ? "🎉" : resultScore >= resultTotal / 2 ? "👍" : "💪";
-    return (
-      <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-5">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="pt-8 text-center space-y-4"
-        >
-          <div className="text-5xl mb-2">{emoji}</div>
-          <h2 className="text-xl font-bold" data-testid="text-quiz-score">
-            {resultScore}/{resultTotal} {t("learn.correct")}
-          </h2>
-
-          <Card>
-            <CardContent className="pt-4 pb-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">{t("learn.xpEarned")}</span>
-                <span className="font-bold text-primary" data-testid="text-xp-earned">+{quizResult.xpEarned} XP</span>
+                  {currentQ >= questions.length - 1 ? "Закончить урок" : correct ? "Продолжить" : "Понятно"}
+                </button>
               </div>
-              {quizResult.newLevel > (user?.level || 1) && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">{t("learn.newLevel")}</span>
-                  <span className="font-bold">{t("home.level")} {quizResult.newLevel}</span>
-                </div>
-              )}
-              {quizResult.newUnlocks?.length > 0 && (
-                <div className="pt-2 border-t border-border">
-                  <p className="text-xs text-muted-foreground mb-1">{t("learn.newCategories")}</p>
-                  {quizResult.newUnlocks.map((cat: string) => (
-                    <p key={cat} className="text-sm font-medium text-primary">{getCategoryName(cat, lang)}</p>
-                  ))}
-                </div>
-              )}
-              {quizResult.newBadges?.length > 0 && (
-                <div className="pt-2 border-t border-border">
-                  <p className="text-xs text-muted-foreground mb-1">{t("learn.newBadges")}</p>
-                  {quizResult.newBadges.map((b: string) => (
-                    <p key={b} className="text-sm font-medium">{b.replace(/_/g, " ")}</p>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            </div>
+          ) : null
+        }
+      >
+        <Bubble mood={showFeedback ? (correct ? "happy" : "sad") : "idle"}>
+          {(q.isNew || q.isReview) && (
+            <span className={`inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 ${q.isNew ? "text-primary" : "text-accent"}`} data-testid={q.isNew ? "badge-new-word" : "badge-review"}>
+              {q.isNew ? <><Sparkles size={12} /> Новое слово.</> : <><RotateCcw size={12} /> Повтор.</>}
+            </span>
+          )}
+          {fromShugni ? "Что значит это слово?" : "Как это будет по-шугнански?"}
+        </Bubble>
 
-          <div className="flex gap-3">
-            <Button
-              variant="secondary"
-              className="flex-1 h-11"
-              onClick={() => { setView("categories"); setQuizResult(null); }}
-              data-testid="button-back-to-categories"
-            >
-              {t("learn.categories")}
-            </Button>
-            <Button
-              className="flex-1 h-11"
+        <div className="mb-6" key={currentQ}>
+          {fromShugni ? (
+            <p className="word-text text-[42px] leading-[1.05] lang-sh break-words" data-testid="text-quiz-prompt">{q.prompt}</p>
+          ) : (
+            <div data-testid="text-quiz-prompt">
+              <p className="font-display font-bold text-[30px] leading-tight break-words">{promptRu}</p>
+              {promptEn && <p className="text-muted-foreground font-semibold text-lg">{promptEn}</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3" role="group" aria-label="Варианты ответа">
+          {q.options.map((opt, i) => {
+            const isRight = norm(opt) === norm(q.correctAnswer);
+            const isChosen = selectedAnswer === opt;
+            const [a, b] = splitMeaning(opt);
+            let state = "btn-snow";
+            if (showFeedback && isRight) state = "btn-snow !border-success !bg-success/15 animate-correct";
+            else if (showFeedback && isChosen) state = "btn-snow !border-destructive !bg-destructive/10 animate-shake";
+            else if (showFeedback) state = "btn-snow opacity-50";
+            return (
+              <button
+                key={opt}
+                onClick={() => handleAnswer(opt)}
+                disabled={showFeedback}
+                className={`btn-3d btn-static ${state} w-full min-h-[60px] px-4 py-3 flex items-center gap-3 text-left`}
+                data-testid={`option-${i}`}
+              >
+                <span className="w-7 h-7 shrink-0 rounded-lg border-2 border-border text-xs font-extrabold flex items-center justify-center text-muted-foreground">{i + 1}</span>
+                <span className="min-w-0">
+                  <span className={`block text-[17px] font-bold break-words ${fromShugni ? "" : "word-text lang-sh"}`}>{a}</span>
+                  {b && <span className="block text-sm font-medium text-muted-foreground">{b}</span>}
+                </span>
+                {showFeedback && isRight && <Check className="ml-auto text-success shrink-0" size={22} strokeWidth={3} />}
+              </button>
+            );
+          })}
+        </div>
+      </Shell>
+    );
+  }
+
+  // ── Match ────────────────────────────────────────────────────────
+  if (view === "match" && matchWords.length > 0) {
+    const roundWords = matchWords.slice(matchRound * 4, (matchRound + 1) * 4);
+    const right = rightOrder.map((id) => matchWords.find((w) => w.id === id)!).filter(Boolean);
+    const tile = (id: number, side: "l" | "r") => {
+      const matched = matchedIds.has(id);
+      const wrong = wrongPairIds.has(id) && (side === "l" ? selectedLeft === id : selectedRight === id);
+      const sel = side === "l" ? selectedLeft === id : selectedRight === id;
+      if (matched) return "btn-snow !border-success !bg-success/10 opacity-50";
+      if (wrong) return "btn-snow !border-destructive !bg-destructive/10 animate-shake";
+      if (sel) return "btn-snow !border-accent !bg-accent/10";
+      return "btn-snow";
+    };
+    return (
+      <Shell onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo} progress={(matchRound * 4 + roundWords.filter((w) => matchedIds.has(w.id)).length) / matchWords.length}>
+        <Bubble mood="idle">Соедините слово и перевод. Раунд {matchRound + 1} из {totalMatchRounds}.</Bubble>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
+            {roundWords.map((w) => (
+              <button key={w.id} onClick={() => pickLeft(w.id)} disabled={matchedIds.has(w.id)} className={`btn-3d btn-static ${tile(w.id, "l")} w-full min-h-[64px] px-3 word-text lang-sh text-[17px] break-words`} data-testid={`match-left-${w.id}`}>
+                {shugni(w)}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-3">
+            {right.map((w) => (
+              <button key={w.id} onClick={() => pickRight(w.id)} disabled={matchedIds.has(w.id)} className={`btn-3d btn-static ${tile(w.id, "r")} w-full min-h-[64px] px-3 text-[15px] font-bold break-words`} data-testid={`match-right-${w.id}`}>
+                {w.russian}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  // ── Results ──────────────────────────────────────────────────────
+  if (view === "results") {
+    const xp = quizResult?.xpEarned ?? 0;
+    const pct = resultTotal ? Math.round((resultScore / resultTotal) * 100) : 0;
+    const [titleA, titleB] = pct === 100 ? ["Без единой", "ошибки!"] : pct >= 70 ? ["Отличный", "подъём!"] : ["Каждый шаг", "ведёт вверх"];
+    const unlocks: string[] = quizResult?.newUnlocks || [];
+    const badges: string[] = quizResult?.newBadges || [];
+    return (
+      <div className="fixed inset-0 z-[60] lesson-bg flex flex-col" role="dialog" aria-modal="true">
+        {pct >= 70 && <Confetti />}
+        <div className="flex-1 overflow-y-auto">
+          <div className="max-w-lg mx-auto px-5 pt-12 pb-6 text-center">
+            <div className="relative w-[230px] h-[200px] mx-auto flex items-center justify-center">
+              <Chorkhona size={230} className="absolute inset-0 m-auto" opacity={0.85} />
+              <Barsik mood={pct >= 70 ? "cheer" : "happy"} size={150} className="relative" />
+            </div>
+            <h1 className="font-display font-black text-[32px] leading-[1.05] mt-3" data-testid="text-results-title">
+              <span className="block">{titleA}</span>
+              <span className="block text-flame glow-text">{titleB}</span>
+            </h1>
+            <p className="text-muted-foreground mt-1">{resultScore} из {resultTotal} правильно</p>
+
+            <div className="grid grid-cols-3 gap-3 mt-7">
+              {[
+                { label: "Опыт", value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
+                { label: "Подъём", value: `+${metresFromXp(xp)} м`, cls: "border-accent/50", txt: "text-accent", id: "text-metres" },
+                { label: "Точность", value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
+              ].map((s) => (
+                <div key={s.label} className={`tile !rounded-2xl border ${s.cls} overflow-hidden`}>
+                  <div className="mono-label pt-3 !tracking-[0.14em]">{s.label}</div>
+                  <div className={`font-display font-black text-[22px] pt-1 pb-3 animate-scorepop ${s.txt}`} data-testid={s.id}>{s.value}</div>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-sm text-muted-foreground mt-5">
+              Ваша высота: <b className="text-foreground">{formatMetres(altitudeFromXp(user.totalXp))}</b>
+              {learning && <> · цель дня {Math.min(learning.xpToday, learning.dailyGoal)}/{learning.dailyGoal} XP</>}
+            </p>
+
+            {(unlocks.length > 0 || badges.length > 0) && (
+              <div className="mt-6 space-y-2 text-left">
+                {unlocks.map((c) => (
+                  <div key={c} className="tile p-3 flex items-center gap-3 animate-bounce-in">
+                    <span className="text-2xl" aria-hidden="true">{CATEGORY_ICON[c] ?? "⛺"}</span>
+                    <span className="font-bold">Новый лагерь: {getCategoryName(c, lang)}</span>
+                  </div>
+                ))}
+                {badges.map((b) => (
+                  <div key={b} className="tile p-3 flex items-center gap-3 animate-bounce-in">
+                    <span className="text-2xl" aria-hidden="true">🏅</span>
+                    <span className="font-bold">Награда: {BADGE_NAMES[b] ?? b}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="border-t-2 border-border bg-card">
+          <div className="max-w-lg mx-auto p-4 pb-6 flex gap-3">
+            <button
+              className="btn-3d btn-snow h-14 px-5"
+              disabled={busy}
               onClick={() => {
-                if (!selectedCategory) return;
                 setQuizResult(null);
-                if (gameMode === "match") startMatchMutation.mutate(selectedCategory);
+                if (gameMode === "match" && selectedCategory) startMatchMutation.mutate(selectedCategory);
                 else startQuizMutation.mutate(selectedCategory);
               }}
-              data-testid="button-retry"
+              data-testid="button-play-again"
             >
-              {t("learn.retry")}
-            </Button>
+              Ещё раз
+            </button>
+            <button className="btn-3d btn-apricot h-14 flex-1 text-base" onClick={exitToTrail} data-testid="button-continue">
+              Продолжить
+            </button>
           </div>
-        </motion.div>
-
+        </div>
       </div>
     );
   }
 
-  return null;
+  // ═════════════════════════════════════════════════════════════════
+  // THE TRAIL — topics are camps on the way up
+  // ═════════════════════════════════════════════════════════════════
+  return (
+    <Trail
+      camps={camps}
+      isLoading={isLoading}
+      lang={lang}
+      week={week}
+      learning={learning}
+      news={news}
+      busy={busy}
+      startError={startQuizMutation.isError ? errorText(startQuizMutation.error) : null}
+      onPathLesson={() => startQuizMutation.mutate(null)}
+      sheetCamp={sheetCamp}
+      setSheetCamp={setSheetCamp}
+      onLearnTopic={(c) => introMutation.mutate({ category: c, mode: "quiz" })}
+      onQuizTopic={(c) => startQuizMutation.mutate(c)}
+      onMatchTopic={(c) => startMatchMutation.mutate(c)}
+    />
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════
+function Shell({ progress, children, footer, showCombo, combo, confirmExit, setConfirmExit, onExit }: {
+  progress: number; children: ReactNode; footer?: ReactNode; showCombo?: boolean; combo: number;
+  confirmExit: boolean; setConfirmExit: (v: boolean) => void; onExit: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[60] lesson-bg flex flex-col" role="dialog" aria-modal="true">
+      <div className="max-w-lg w-full mx-auto px-4 pt-4 flex items-center gap-3">
+        <button onClick={() => setConfirmExit(true)} className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" aria-label="Выйти из урока" data-testid="button-back-categories">
+          <X size={26} strokeWidth={2.6} />
+        </button>
+        <div className="flex-1 h-4 rounded-full bg-muted overflow-hidden" data-testid="quiz-progress">
+          <div className="h-full rounded-full embroidery transition-[width] duration-300 ease-out" style={{ width: `${Math.max(4, progress * 100)}%` }} />
+        </div>
+        {showCombo && combo >= 3 && (
+          <span className="flex items-center gap-0.5 text-destructive font-display font-bold text-sm animate-bounce-in" key={combo} title="Правильных ответов подряд">
+            <Flame size={16} fill="currentColor" /> {combo}
+          </span>
+        )}
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-lg mx-auto px-4 pt-5 pb-6">{children}</div>
+      </div>
+      {footer}
+      {confirmExit && (
+        <div className="fixed inset-0 z-[70] bg-foreground/40 flex items-end" onClick={() => setConfirmExit(false)}>
+          <div className="w-full bg-card rounded-t-3xl p-5 pb-8 animate-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="max-w-lg mx-auto text-center space-y-4">
+              <Barsik mood="sad" size={72} className="mx-auto" />
+              <p className="font-display font-bold text-lg">Сойти с тропы?</p>
+              <p className="text-sm text-muted-foreground">Ответы сохранятся для повторения, но опыт за этот урок не начислится.</p>
+              <button className="btn-3d btn-apricot w-full h-12" onClick={() => setConfirmExit(false)}>Продолжить урок</button>
+              <button className="w-full h-11 font-bold text-destructive" onClick={onExit} data-testid="button-exit-lesson">Выйти</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Bubble({ mood, children }: { mood: Mood; children: ReactNode }) {
+  return (
+    <div className="flex items-end gap-2 mb-6">
+      <Barsik mood={mood} size={76} className="shrink-0" />
+      <div className="relative tile px-4 py-3 mb-4 text-[15px] font-semibold leading-snug">
+        <span className="absolute -left-[7px] bottom-4 w-3 h-3 rotate-45 bg-card border-l-2 border-b-2 border-border" aria-hidden="true" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════
+function Confetti() {
+  const colors = ["#F29A2E", "#D2353F", "#2B4BA8", "#2E8B57", "#F6C453"];
+  const pieces = useMemo(
+    () => Array.from({ length: 36 }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 0.6,
+      dur: 2 + Math.random() * 1.6,
+      drift: (Math.random() - 0.5) * 160,
+      spin: 360 + Math.random() * 720,
+      color: colors[i % colors.length],
+      size: 8 + Math.random() * 8,
+    })),
+    [],
+  );
+  return (
+    <div aria-hidden="true">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          className="confetti-piece"
+          style={{
+            left: `${p.left}%`, background: p.color, width: p.size, height: p.size,
+            ["--delay" as any]: `${p.delay}s`, ["--dur" as any]: `${p.dur}s`, ["--drift" as any]: `${p.drift}px`, ["--spin" as any]: `${p.spin}deg`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════
+const ROW = 128;                       // vertical distance between camps
+const SWAY = [0, 70, 100, 70, 0, -70, -100, -70]; // the switchbacks
+
+function Trail(props: {
+  camps?: Camp[]; isLoading: boolean; lang: any;
+  week: { label: string; done: boolean; today: boolean; future: boolean }[];
+  learning?: { xpToday: number; dailyGoal: number; dueReviews: number; goalReached: boolean; streakFreezes: number } | undefined;
+  news?: { id: number; title: string; content: string }[];
+  busy: boolean; startError: string | null;
+  onPathLesson: () => void;
+  sheetCamp: Camp | null; setSheetCamp: (c: Camp | null) => void;
+  onLearnTopic: (c: string) => void; onQuizTopic: (c: string) => void; onMatchTopic: (c: string) => void;
+}) {
+  const { camps, isLoading, lang, week, learning, news, busy, startError, sheetCamp, setSheetCamp } = props;
+  const currentRef = useRef<HTMLButtonElement | null>(null);
+  const [newsOpen, setNewsOpen] = useState(false);
+
+  const list = (camps || []).filter((c) => c.wordCount > 0);
+  const currentIndex = list.reduce((acc, c, i) => (c.unlocked ? i : acc), 0);
+  // Highest camp at the top: draw from the peak down to Khorog
+  const top = [...list].reverse();
+  const height = top.length * ROW + 40;
+  const pos = (iFromBottom: number) => ({
+    x: SWAY[iFromBottom % SWAY.length],
+    y: (top.length - 1 - iFromBottom) * ROW + 56,
+  });
+
+  useEffect(() => {
+    if (!isLoading && currentRef.current) currentRef.current.scrollIntoView({ block: "center" });
+  }, [isLoading, list.length]);
+
+  const goalPct = learning ? Math.min(1, learning.xpToday / Math.max(1, learning.dailyGoal)) : 0;
+  const latestNews = news?.[0];
+
+  return (
+    <div className="pt-14 pb-44 max-w-lg mx-auto">
+      {/* Week strip */}
+      <div className="sticky top-14 z-30 bg-background/80 dark:bg-[#0e0b16]/75 backdrop-blur-xl px-4 pt-3 pb-2 border-b border-border">
+        <div className="flex items-center justify-between gap-2" data-testid="week-strip">
+          {week.map((d) => (
+            <div key={d.label} className="flex flex-col items-center gap-1 flex-1">
+              <span className={`mono-label !tracking-[0.1em] ${d.today ? "!text-foreground" : ""}`}>{d.label}</span>
+              <span
+                className={`w-7 h-7 rounded-full flex items-center justify-center border-2 ${
+                  d.done ? "border-transparent text-[#1a0d03] bg-gradient-to-br from-orange-400 to-amber-500 shadow-[0_0_14px_rgba(249,115,22,.55)]" : d.today ? "border-primary/70" : "border-border"
+                } ${d.future ? "opacity-50" : ""}`}
+                aria-label={d.done ? `${d.label}: занимались` : `${d.label}: нет урока`}
+              >
+                {d.done && <Flame size={14} fill="currentColor" />}
+              </span>
+            </div>
+          ))}
+        </div>
+        {latestNews && (
+          <button className="mt-2 w-full flex items-center gap-2 text-left text-sm" onClick={() => setNewsOpen((v) => !v)} data-testid="news-banner">
+            <Megaphone size={15} className="text-accent shrink-0" />
+            <span className="font-bold truncate">{latestNews.title}</span>
+          </button>
+        )}
+        {newsOpen && latestNews?.content && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line">{latestNews.content}</p>}
+      </div>
+
+      {/* Summit */}
+      <div className="text-center pt-6 pb-2 px-4">
+        <Flag className="mx-auto text-primary glow-text" size={28} />
+        <p className="font-display font-black text-base mt-1">Пик Исмоили Сомони</p>
+        <p className="mono-label mt-1">{formatMetres(PEAK_ALTITUDE)} · свободный разговор</p>
+      </div>
+
+      {/* The trail */}
+      {isLoading ? (
+        <div className="h-[60vh] flex items-center justify-center"><Barsik mood="think" size={80} /></div>
+      ) : (
+        <div className="relative mx-auto" style={{ height, width: 320 }} data-testid="trail">
+          <svg className="absolute inset-0" width={320} height={height} aria-hidden="true">
+            <polyline
+              points={top.map((_, j) => { const p = pos(top.length - 1 - j); return `${160 + p.x},${p.y + 36}`; }).join(" ")}
+              fill="none" stroke="rgba(150,130,200,.35)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 16"
+            />
+            <polyline
+              points={list.slice(0, currentIndex + 1).map((_, i) => { const p = pos(i); return `${160 + p.x},${p.y + 36}`; }).join(" ")}
+              fill="none" stroke="#f97316" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1 16" style={{ filter: "drop-shadow(0 0 6px rgba(249,115,22,.8))" }}
+            />
+          </svg>
+
+          {list.map((c, i) => {
+            const p = pos(i);
+            const isCurrent = i === currentIndex;
+            const done = c.unlocked && i < currentIndex;
+            const altitudeLeft = p.x > 0;
+            return (
+              <div key={c.category} className="absolute" style={{ left: 160 + p.x - 36, top: p.y }}>
+                {isCurrent && (
+                  <span className="absolute left-1/2 top-9 -translate-x-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">
+                    <Chorkhona size={150} opacity={0.9} />
+                  </span>
+                )}
+                <button
+                  ref={isCurrent ? currentRef : undefined}
+                  onClick={() => setSheetCamp(c)}
+                  className={`btn-3d w-[72px] h-[72px] !rounded-full flex items-center justify-center text-[30px] ${
+                    !c.unlocked ? "btn-snow opacity-80" : isCurrent ? "btn-apricot animate-camp" : done ? "btn-snow !border-primary/70 shadow-[0_4px_0_var(--edge),0_0_22px_rgba(249,115,22,.22)]" : "btn-apricot"
+                  }`}
+                  aria-label={`${getCategoryName(c.category, lang)}${c.unlocked ? "" : ", закрыто"}`}
+                  data-testid={`camp-${i}`}
+                >
+                  {c.unlocked ? <span aria-hidden="true">{CATEGORY_ICON[c.category] ?? "⛺"}</span> : <Lock size={24} strokeWidth={2.6} className="text-muted-foreground" />}
+                </button>
+                <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold font-display ${c.unlocked ? "" : "text-muted-foreground"}`}>
+                  {getCategoryName(c.category, lang)}
+                </p>
+                <span className={`absolute top-7 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} mono-label !tracking-[0.08em] whitespace-nowrap ${isCurrent ? "hidden" : ""}`}>
+                  {formatMetres(altitudeFromXp(c.xpRequired))}
+                </span>
+                {isCurrent && (
+                  <span className={`absolute top-2 ${altitudeLeft ? "left-[82px]" : "right-[82px]"}`} aria-hidden="true">
+                    <Barsik mood="idle" size={58} />
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Base camp */}
+      <div className="text-center pt-4 px-4">
+        <p className="font-display font-black text-base">Хорог</p>
+        <p className="mono-label mt-1">{formatMetres(BASE_ALTITUDE)} · начало пути</p>
+      </div>
+
+      {/* The main action, in thumb reach */}
+      <div className="fixed left-0 right-0 bottom-16 z-40 pointer-events-none pb-[env(safe-area-inset-bottom)]">
+        <div className="max-w-lg mx-auto px-4 pb-3 pointer-events-auto">
+          {startError && <p className="text-sm font-bold text-destructive bg-card rounded-xl px-3 py-2 mb-2 border-2 border-destructive/30">{startError}</p>}
+          <button
+            onClick={props.onPathLesson}
+            disabled={busy}
+            className="btn-3d btn-apricot w-full h-16 flex items-center gap-3 px-3 text-left"
+            data-testid="button-path-lesson"
+          >
+            <span className="relative w-11 h-11 shrink-0" aria-hidden="true">
+              <svg viewBox="0 0 44 44" className="w-11 h-11 -rotate-90">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(26,13,3,.2)" strokeWidth="5" />
+                <circle cx="22" cy="22" r="18" fill="none" stroke="#1a0d03" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${goalPct * 113} 113`} />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold">
+                {learning?.goalReached ? <Check size={16} strokeWidth={3.5} /> : `${learning?.xpToday ?? 0}`}
+              </span>
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block font-display font-black text-[17px] leading-tight">{busy ? "Собираем рюкзак…" : "Урок по пути"}</span>
+              <span className="block text-xs font-bold opacity-75 truncate">
+                {learning
+                  ? learning.goalReached
+                    ? "Цель дня выполнена · можно ещё"
+                    : `${learning.xpToday}/${learning.dailyGoal} XP сегодня${learning.dueReviews ? ` · ${learning.dueReviews} на повтор` : ""}`
+                  : "3 минуты"}
+              </span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Camp sheet */}
+      {sheetCamp && (
+        <div className="fixed inset-0 z-[55] bg-foreground/40 flex items-end" onClick={() => setSheetCamp(null)}>
+          <div className="w-full bg-card dark:bg-[#15121d] border-t border-border rounded-t-3xl animate-sheet" onClick={(e) => e.stopPropagation()} data-testid="camp-sheet">
+            <div className="max-w-lg mx-auto p-5 pb-8">
+              <div className="w-10 h-1.5 rounded-full bg-border mx-auto mb-4" />
+              <div className="flex items-center gap-4 mb-5">
+                <span className="w-16 h-16 rounded-2xl bg-primary/15 flex items-center justify-center text-4xl" aria-hidden="true">{CATEGORY_ICON[sheetCamp.category] ?? "⛺"}</span>
+                <div>
+                  <h2 className="font-display font-black text-xl leading-tight">{getCategoryName(sheetCamp.category, lang)}</h2>
+                  <p className="text-sm text-muted-foreground font-semibold">{sheetCamp.wordCount} слов · {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}</p>
+                </div>
+              </div>
+              {sheetCamp.unlocked ? (
+                <div className="space-y-3">
+                  <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => props.onLearnTopic(sheetCamp.category)} data-testid="button-learn-topic">
+                    <BookOpen size={20} /> Учить слова
+                  </button>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => props.onQuizTopic(sheetCamp.category)} data-testid="button-quiz-topic">
+                      <RotateCcw size={18} /> Тест
+                    </button>
+                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => props.onMatchTopic(sheetCamp.category)} data-testid="button-match-topic">
+                      <Shuffle size={18} /> Пары
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 rounded-2xl bg-muted p-4">
+                  <Lock className="text-muted-foreground shrink-0" />
+                  <p className="text-sm font-semibold">
+                    Лагерь откроется, когда урок по пути дойдёт сюда или вы подниметесь на {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
