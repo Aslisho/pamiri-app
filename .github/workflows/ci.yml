@@ -64,7 +64,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm install --no-audit --no-fund
+      - run: npm install --no-audit --no-fund --include=dev
       - run: npm run build
       - name: Choose database
         run: |
