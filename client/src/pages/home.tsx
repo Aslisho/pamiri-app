@@ -135,23 +135,23 @@ export default function HomePage() {
       {nextCategory && (
         <Link href="/learn">
           <div
-            className="rounded-2xl bg-gradient-to-br from-primary/90 to-violet-600 p-4 cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all duration-200 shadow-lg shadow-primary/20"
+            className="rounded-2xl brand-gradient p-4 cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-all duration-200 shadow-lg shadow-primary/20"
             data-testid="next-lesson-card"
           >
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-white/70 uppercase tracking-wider mb-1">
+                <p className="text-xs font-medium text-[#0e0d12]/70 uppercase tracking-wider mb-1">
                   {t("home.nextLesson")}
                 </p>
-                <p className="text-xl font-bold text-white leading-tight">
+                <p className="text-xl font-bold text-[#0e0d12] leading-tight">
                   {getCategoryName(nextCategory.category, lang)}
                 </p>
-                <p className="text-sm text-white/70 mt-0.5">
+                <p className="text-sm text-[#0e0d12]/70 mt-0.5">
                   {nextCategory.wordCount} {t("learn.words")}
                 </p>
               </div>
-              <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                <ChevronRight size={22} className="text-white" />
+              <div className="w-12 h-12 rounded-full bg-[#0e0d12]/15 flex items-center justify-center shrink-0">
+                <ChevronRight size={22} className="text-[#0e0d12]" />
               </div>
             </div>
           </div>

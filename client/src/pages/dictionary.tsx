@@ -48,15 +48,8 @@ export default function DictionaryPage() {
     ? unlockedWords[Math.floor(new Date().getDate() * 7 + new Date().getMonth() * 31) % unlockedWords.length]
     : null;
 
-  const isUnlocked = (word: Word) => {
-    if (!user) {
-      // Guests can see level 1 words
-      const unlock = CATEGORY_UNLOCKS[word.category];
-      return unlock ? unlock.level <= 1 : false;
-    }
-    const unlock = CATEGORY_UNLOCKS[word.category];
-    return unlock ? user.level >= unlock.level : false;
-  };
+  // The dictionary is open to everyone; levels only lock quiz topics
+  const isUnlocked = (_word: Word) => true;
 
   const sortedWords = useMemo(() => {
     const words = allWords || [];
@@ -120,15 +113,15 @@ export default function DictionaryPage() {
                 {t("home.wordOfDay")}
               </span>
             </div>
-            <div className="flex items-center justify-between min-h-[40px]">
+            <div className="flex items-center justify-between gap-3 min-h-[40px]">
               {!wordFlipped ? (
                 <>
-                  <p className="text-xl font-bold">
+                  <p className="text-xl font-black font-display lang-sh">
                     {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
                       ? wordOfTheDay.cyrillicPamiri
                       : wordOfTheDay.latinPamiri)}
                   </p>
-                  <p className="text-xs text-muted-foreground">{t("home.tapToFlip")}</p>
+                  <p className="text-[11px] leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
                 </>
               ) : (
                 <>
@@ -232,27 +225,25 @@ export default function DictionaryPage() {
               >
                 <CardContent className="pt-3 pb-3">
                   <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <p className="text-sm font-semibold">
+                    <div className="flex-1 min-w-0">
+                      <p className="mono-label text-muted-foreground mb-1">
+                        {getCategoryName(word.category, lang)}
+                      </p>
+                      <p className="text-xl font-black lang-sh font-display leading-tight">
                         {cap(script === "cyrillic" && word.cyrillicPamiri
                           ? word.cyrillicPamiri
                           : word.latinPamiri)}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        {cap(word.russian)} / {cap(word.english)}
-                        {word.tajik && ` / ${cap(word.tajik)}`}
-                      </p>
-                      {word.tajik && (
-                        <p className="text-xs text-muted-foreground/70">
-                          <span className="font-medium">{t("dict.tajik")}</span> {word.tajik}
-                        </p>
-                      )}
+                      <div className="mt-1.5 space-y-0.5 text-sm">
+                        <p><span className="mono-label lang-ru inline-block w-7">RU</span>{cap(word.russian)}</p>
+                        {word.tajik && (
+                          <p><span className="mono-label lang-tg inline-block w-7">TG</span>{cap(word.tajik)}</p>
+                        )}
+                        <p><span className="mono-label lang-en inline-block w-7">EN</span>{cap(word.english)}</p>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="secondary" className="text-[10px]">
-                        {getCategoryName(word.category, lang)}
-                      </Badge>
-                      {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <div className="flex items-center gap-2 self-start pt-1 text-muted-foreground">
+                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </div>
                   </div>
 

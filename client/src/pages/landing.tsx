@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ZivLogo } from "@/components/ZivLogo";
+import { Chorkhona } from "@/components/Chorkhona";
 import { BookOpen, Users, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -13,7 +14,7 @@ const FLOATING_WORDS = [
   { sgh: "Salōmolek!", ru: "Привет!" },
   { sgh: "Wālek!", ru: "Ответ на привет" },
   { sgh: "Carang tu awōl?", ru: "Как дела?" },
-  { sgh: "Tu nōm chāy?", ru: "Как тебя зовут?" },
+  { sgh: "Tu nōm čāy?", ru: "Как тебя зовут?" },
   { sgh: "Wūz", ru: "Я" },
   { sgh: "Tu", ru: "Ты" },
   { sgh: "Jūr", ru: "Ладно" },
@@ -21,55 +22,6 @@ const FLOATING_WORDS = [
   { sgh: "Tu fāmēyo?", ru: "Ты знаешь?" },
   { sgh: "Wāth", ru: "Они" },
 ];
-
-type Bubble = {
-  id: number;
-  word: typeof FLOATING_WORDS[0];
-  x: number;
-  y: number;
-  size: number;
-  duration: number;
-  delay: number;
-};
-
-function FloatingBubble({ bubble }: { bubble: Bubble }) {
-  return (
-    <div
-      className="absolute rounded-full select-none pointer-events-none flex flex-col items-center justify-center"
-      style={{
-        left: `${bubble.x}%`,
-        top: `${bubble.y}%`,
-        width: `${bubble.size}px`,
-        height: `${bubble.size}px`,
-        animation: `floatBubble${bubble.id % 3} ${bubble.duration}s ease-in-out ${bubble.delay}s infinite`,
-        background: "radial-gradient(circle at 35% 30%, rgba(255,255,255,0.14), rgba(255,255,255,0.03))",
-        border: "1.5px solid rgba(255,255,255,0.18)",
-        boxShadow: "inset 0 1px 12px rgba(255,255,255,0.08), 0 8px 32px rgba(0,0,0,0.3)",
-        backdropFilter: "blur(8px)",
-        WebkitBackdropFilter: "blur(8px)",
-      }}
-    >
-      <span style={{
-        fontSize: `${bubble.size * 0.21}px`,
-        fontWeight: 800,
-        color: "rgba(255,255,255,0.92)",
-        lineHeight: 1.1,
-        textAlign: "center",
-        textShadow: "0 1px 10px rgba(0,0,0,0.5)",
-        padding: "0 10px",
-        letterSpacing: "-0.01em",
-      }}>{bubble.word.sgh}</span>
-      <span style={{
-        fontSize: `${bubble.size * 0.12}px`,
-        color: "rgba(255,255,255,0.42)",
-        lineHeight: 1.3,
-        textAlign: "center",
-        marginTop: 3,
-        fontWeight: 500,
-      }}>{bubble.word.ru}</span>
-    </div>
-  );
-}
 
 export default function LandingPage() {
   const { data: stats } = useQuery<Stats>({
@@ -80,134 +32,99 @@ export default function LandingPage() {
     },
   });
 
-  const [bubbles, setBubbles] = useState<Bubble[]>([]);
-
+  // A phrasebook card that cycles through real Shugni phrases
+  const [idx, setIdx] = useState(0);
   useEffect(() => {
-    const generated: Bubble[] = FLOATING_WORDS.map((word, i) => ({
-      id: i,
-      word,
-      x: 5 + (i * 37 + i * i * 13) % 82,
-      y: 5 + (i * 29 + i * i * 7) % 85,
-      size: 105 + (i * 19) % 55,
-      duration: 6 + (i * 3) % 5,
-      delay: (i * 0.7) % 4,
-    }));
-    setBubbles(generated);
+    const id = setInterval(() => setIdx((i) => (i + 1) % FLOATING_WORDS.length), 2600);
+    return () => clearInterval(id);
   }, []);
+  const word = FLOATING_WORDS[idx];
 
   return (
-    <div className="relative min-h-screen overflow-hidden flex flex-col items-center justify-center px-4">
-      {/* Background gradient */}
-      <div className="absolute inset-0 bg-gradient-to-br from-[#0f0720] via-[#1a0d3a] to-[#0d0a1e]" />
+    <div className="relative min-h-screen overflow-hidden flex flex-col items-center justify-center px-5 py-10" style={{ background: "#0e0d12", color: "#efeae1" }}>
+      {/* Glow */}
+      <div className="absolute top-[18%] left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(240,163,94,0.13)" }} />
+      <div className="absolute bottom-0 right-0 w-80 h-80 rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(124,58,237,0.07)" }} />
 
-      {/* Ambient glow spots */}
-      <div className="absolute top-1/4 left-1/3 w-80 h-80 rounded-full bg-amber-500/8 blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-violet-600/12 blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 w-[500px] h-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-purple-800/8 blur-3xl pointer-events-none" />
-      <div className="absolute top-3/4 left-1/4 w-48 h-48 rounded-full bg-orange-500/6 blur-2xl pointer-events-none" />
-
-      {/* Floating word bubbles */}
-      <div className="absolute inset-0 pointer-events-none">
-        {bubbles.map((b) => (
-          <FloatingBubble key={b.id} bubble={b} />
-        ))}
-      </div>
-
-      {/* Bubble float animations */}
       <style>{`
-        @keyframes floatBubble0 {
-          0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
-          50% { transform: translateY(-20px) rotate(1.5deg); }
-        }
-        @keyframes floatBubble1 {
-          0%, 100% { transform: translateY(0px) rotate(1deg); }
-          50% { transform: translateY(-28px) rotate(-1deg); }
-        }
-        @keyframes floatBubble2 {
-          0%, 100% { transform: translateY(0px) rotate(0deg); }
-          33% { transform: translateY(-14px) rotate(2deg); }
-          66% { transform: translateY(-22px) rotate(-1.5deg); }
+        @keyframes cardSwap {
+          0% { opacity: 0; transform: translateY(8px); }
+          100% { opacity: 1; transform: translateY(0); }
         }
       `}</style>
 
-      {/* Main content */}
       <div className="relative z-10 w-full max-w-sm mx-auto flex flex-col items-center">
+        <p className="mono-label mb-6" style={{ color: "#f0a35e" }}>Shugni · Pamiri language</p>
 
-        {/* Logo + Title */}
-        <div className="flex flex-col items-center gap-5 mb-8">
+        {/* Logo inside the chorkhona skylight */}
+        <div className="relative w-[260px] h-[260px] flex items-center justify-center mb-2">
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Chorkhona size={260} />
+          </div>
           <div
-            className="w-24 h-24 rounded-[28px] flex items-center justify-center text-white shadow-2xl"
+            className="relative w-24 h-24 rounded-[28px] flex items-center justify-center text-white"
             style={{
-              background: "linear-gradient(135deg, #f59e0b 0%, #f97316 55%, #ea580c 100%)",
-              boxShadow: "0 8px 40px rgba(249,115,22,0.45), 0 2px 8px rgba(0,0,0,0.4)",
+              background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+              boxShadow: "0 8px 40px rgba(240,163,94,0.45), 0 2px 8px rgba(0,0,0,0.5)",
             }}
           >
             <ZivLogo size={52} />
           </div>
-          <div className="text-center">
-            <h1 className="text-5xl font-black text-white tracking-tight leading-none">Deve</h1>
-            <p
-              className="text-sm font-semibold tracking-[0.2em] uppercase mt-2"
-              style={{ color: "#f59e0b" }}
-            >
-              Памирский язык
-            </p>
-            <p className="text-xs text-white/35 mt-1 tracking-wider">Pamiri Language</p>
-          </div>
         </div>
 
-        {/* Mission statement */}
-        <div className="text-center mb-8 px-2">
-          <p className="text-white/90 text-lg font-bold leading-snug">
-            Сохраним языки вместе.
-          </p>
-          <p className="text-white/50 text-sm mt-2 leading-relaxed">
-            Вносите слова, учитесь вместе, сохраняйте язык живым.
-          </p>
+        <h1 className="text-6xl font-black tracking-tight leading-none" style={{ fontFamily: "var(--font-display)" }}>Deve</h1>
+        <p className="mt-3 text-center text-xl font-extrabold leading-snug" style={{ fontFamily: "var(--font-display)" }}>
+          Словарь, который <span style={{ color: "#f0a35e" }}>пишем вместе</span>
+        </p>
+        <p className="mt-2 text-center text-sm leading-relaxed" style={{ color: "rgba(239,234,225,0.55)" }}>
+          Шугнанский ⇄ таджикский, русский, английский. Учитесь в игре и добавляйте свои слова.
+        </p>
+
+        {/* Phrasebook card */}
+        <div className="w-full mt-6 rounded-xl overflow-hidden" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
+          <div className="px-4 pt-3 pb-1 mono-label" style={{ color: "#8f8794" }}>Фразы на шугнанском</div>
+          <div key={idx} style={{ animation: "cardSwap .45s ease-out both" }}>
+            <div className="flex items-center gap-4 px-4 py-2.5" style={{ borderTop: "1px solid #2e2a36" }}>
+              <span className="mono-label w-6" style={{ color: "#f0a35e" }}>SH</span>
+              <span className="text-2xl font-black" style={{ color: "#f0a35e", fontFamily: "var(--font-display)" }}>{word.sgh}</span>
+            </div>
+            <div className="flex items-center gap-4 px-4 py-2.5" style={{ borderTop: "1px solid #2e2a36" }}>
+              <span className="mono-label w-6" style={{ color: "#e0505e" }}>RU</span>
+              <span className="text-base font-medium">{word.ru}</span>
+            </div>
+          </div>
         </div>
 
         {/* Stats */}
         {stats && (
-          <div className="flex gap-3 mb-8 w-full">
-            <div
-              className="flex-1 rounded-2xl px-4 py-3.5 flex flex-col items-center"
-              style={{
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.10)",
-                backdropFilter: "blur(12px)",
-              }}
-            >
-              <div className="flex items-center gap-1.5 mb-0.5">
-                <BookOpen size={13} style={{ color: "#f59e0b" }} />
-                <span className="text-2xl font-black text-white leading-none">{stats.wordCount.toLocaleString()}</span>
+          <div className="flex gap-3 mt-4 w-full">
+            <div className="flex-1 rounded-xl px-4 py-3 flex flex-col items-center" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
+              <div className="flex items-center gap-1.5">
+                <BookOpen size={14} style={{ color: "#f0a35e" }} />
+                <span className="text-2xl font-black leading-none" style={{ fontFamily: "var(--font-display)" }}>{stats.wordCount.toLocaleString("ru-RU")}</span>
               </div>
-              <span className="text-[11px] text-white/40 font-medium">слов</span>
+              <span className="mono-label mt-1" style={{ color: "#8f8794" }}>слов</span>
             </div>
-            <div
-              className="flex-1 rounded-2xl px-4 py-3.5 flex flex-col items-center"
-              style={{
-                background: "rgba(255,255,255,0.06)",
-                border: "1px solid rgba(255,255,255,0.10)",
-                backdropFilter: "blur(12px)",
-              }}
-            >
-              <div className="flex items-center gap-1.5 mb-0.5">
-                <Users size={13} style={{ color: "#a78bfa" }} />
-                <span className="text-2xl font-black text-white leading-none">{stats.userCount.toLocaleString()}</span>
+            <div className="flex-1 rounded-xl px-4 py-3 flex flex-col items-center" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
+              <div className="flex items-center gap-1.5">
+                <Users size={14} style={{ color: "#5fd68a" }} />
+                <span className="text-2xl font-black leading-none" style={{ fontFamily: "var(--font-display)" }}>{stats.userCount.toLocaleString("ru-RU")}</span>
               </div>
-              <span className="text-[11px] text-white/40 font-medium">участников</span>
+              <span className="mono-label mt-1" style={{ color: "#8f8794" }}>участников</span>
             </div>
           </div>
         )}
 
-        {/* CTA Buttons */}
-        <div className="flex flex-col gap-3 w-full">
+        {/* CTA */}
+        <div className="flex flex-col gap-3 w-full mt-6">
           <Link href="/login" className="w-full">
             <button
-              className="w-full py-4 rounded-2xl font-bold text-base text-white flex items-center justify-center gap-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+              className="w-full py-4 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
               style={{
-                background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-                boxShadow: "0 4px 24px rgba(249,115,22,0.40), 0 1px 4px rgba(0,0,0,0.3)",
+                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                color: "#0e0d12",
+                boxShadow: "0 6px 28px rgba(240,163,94,0.40), 0 1px 4px rgba(0,0,0,0.4)",
+                fontFamily: "var(--font-display)",
               }}
             >
               <Sparkles size={17} />
@@ -216,22 +133,17 @@ export default function LandingPage() {
           </Link>
           <Link href="/dictionary" className="w-full">
             <button
-              className="w-full py-4 rounded-2xl font-semibold text-base text-white/80 flex items-center justify-center gap-2 transition-all duration-200 hover:bg-white/[0.12] active:scale-[0.98]"
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                backdropFilter: "blur(12px)",
-              }}
+              className="w-full py-4 rounded-2xl font-semibold text-base flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98]"
+              style={{ background: "#17151d", border: "1px solid #2e2a36", color: "#efeae1" }}
             >
               <BookOpen size={17} />
-              Просмотр словаря
+              Открыть словарь
             </button>
           </Link>
         </div>
 
-        {/* Footer note */}
-        <p className="mt-8 text-[11px] text-white/25 text-center tracking-wide">
-          Шугнанский — памирский язык.
+        <p className="mt-8 mono-label text-center" style={{ color: "rgba(239,234,225,0.3)" }}>
+          Шугнанский · один из языков Таджикистана
         </p>
       </div>
     </div>

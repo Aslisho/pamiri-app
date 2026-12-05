@@ -22,13 +22,13 @@ export function TopBar() {
             <div
               className="w-8 h-8 rounded-lg flex items-center justify-center text-white flex-shrink-0"
               style={{
-                background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-                boxShadow: "0 2px 8px rgba(249,115,22,0.35)",
+                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                boxShadow: "0 2px 8px rgba(240,163,94,0.35)",
               }}
             >
               <ZivLogo size={18} />
             </div>
-            <span className="font-black text-base tracking-tight">Deve</span>
+            <span className="font-black text-base tracking-tight font-display">Deve</span>
           </div>
         </Link>
 
@@ -69,8 +69,8 @@ export function TopBar() {
               data-testid="profile-link"
               className="flex items-center justify-center w-8 h-8 rounded-full text-white text-xs font-bold flex-shrink-0"
               style={{
-                background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-                boxShadow: "0 2px 8px rgba(249,115,22,0.30)",
+                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                boxShadow: "0 2px 8px rgba(240,163,94,0.30)",
               }}
             >
               {user.displayName.charAt(0).toUpperCase()}
