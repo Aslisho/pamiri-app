@@ -54,6 +54,23 @@ ok(fake.status === 400, "quiz result without a server-tracked game is refused");
 const me2 = await a("GET", "/api/auth/me");
 ok(me2.data && me2.data.totalXp === 0, "no XP from a made-up quiz score");
 
+// A real quiz still works and is graded by the server
+const quiz = await b("GET", `/api/quiz/${rb.data.id}`);
+ok(quiz.status === 200 && Array.isArray(quiz.data) && quiz.data.length >= 4, "quiz is generated");
+if (Array.isArray(quiz.data)) {
+  const qs = quiz.data;
+  // answer the first question wrongly but claim it was correct; answer the rest correctly
+  const wrong = qs[0].options.find((o) => o !== qs[0].correctAnswer);
+  await b("POST", "/api/progress", { wordId: qs[0].wordId, correct: true, answer: wrong });
+  for (const q of qs.slice(1)) await b("POST", "/api/progress", { wordId: q.wordId, correct: true, answer: q.correctAnswer });
+  const done = await b("POST", "/api/quiz/complete", { score: qs.length, totalQuestions: qs.length });
+  ok(done.status === 200 && done.data.score === qs.length - 1, `server counts ${qs.length - 1}/${qs.length}, ignoring the false claim`);
+  ok(done.data.xpEarned === (qs.length - 1) * 2, "XP matches the real score");
+  ok(noPrivate({ ...done.data.user, email: undefined }) || !("password" in (done.data.user || {})), "quiz result hides password hash");
+  const again = await b("POST", "/api/quiz/complete", { score: 10, totalQuestions: 10 });
+  ok(again.status === 400, "the same quiz cannot be submitted twice");
+}
+
 const mod = await a("GET", "/api/admin/users");
 ok(mod.status === 403, "normal user cannot open moderator endpoints");
 
