@@ -477,7 +477,7 @@ export default function LearnPage() {
         {pct >= 70 && <Confetti />}
         <div className="flex-1 overflow-y-auto">
           <div className="max-w-lg mx-auto px-5 pt-12 pb-6 text-center">
-            <Barsik mood="cheer" size={150} className="mx-auto" />
+            <Barsik mood={pct >= 70 ? "cheer" : "happy"} size={150} className="mx-auto" />
             <h1 className="font-display font-extrabold text-[28px] leading-tight mt-4" data-testid="text-results-title">{title}</h1>
             <p className="text-muted-foreground mt-1">{resultScore} из {resultTotal} правильно</p>
 
