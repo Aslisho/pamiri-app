@@ -120,8 +120,8 @@ export default function ProfilePage() {
           <div
             className="w-20 h-20 rounded-full text-white flex items-center justify-center text-3xl font-black"
             style={{
-              background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-              boxShadow: "0 4px 24px rgba(249,115,22,0.40)",
+              background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+              boxShadow: "0 4px 24px rgba(240,163,94,0.40)",
             }}
           >
             {user.displayName.charAt(0).toUpperCase()}

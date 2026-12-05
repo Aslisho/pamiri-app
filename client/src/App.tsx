@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
+import { Chorkhona } from "@/components/Chorkhona";
 import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
@@ -93,14 +94,15 @@ function AppRouter() {
 }
 
 function AppBackground() {
+  // Ink background with a soft amber glow and the chorkhona skylight in the corner
   return (
-    <div className="fixed inset-0 -z-10 hidden dark:block">
-      {/* Base gradient: matches landing page */}
-      <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-violet-950 to-slate-900" />
-      {/* Ambient glow spots */}
-      <div className="absolute top-1/4 left-1/3 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/3 right-1/4 w-64 h-64 rounded-full bg-violet-500/15 blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 w-96 h-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500/5 blur-3xl pointer-events-none" />
+    <div className="fixed inset-0 -z-10 hidden dark:block pointer-events-none overflow-hidden" aria-hidden="true">
+      <div className="absolute inset-0" style={{ background: "#0e0d12" }} />
+      <div className="absolute -top-32 -right-32 w-[420px] h-[420px] rounded-full blur-3xl" style={{ background: "rgba(240,163,94,0.10)" }} />
+      <div className="absolute bottom-0 -left-24 w-[360px] h-[360px] rounded-full blur-3xl" style={{ background: "rgba(124,58,237,0.06)" }} />
+      <div className="absolute -top-16 -right-16">
+        <Chorkhona size={260} opacity={0.16} glow={false} />
+      </div>
     </div>
   );
 }

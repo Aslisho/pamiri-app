@@ -35,3 +35,31 @@ jobs:
           done
           curl -sf http://localhost:5055/api/health
           node script/smoke-test.mjs http://localhost:5055
+
+  screenshots:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm install --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Take screenshots of the main screens
+        env:
+          NODE_ENV: production
+          SESSION_SECRET: ci-only-secret
+          DATABASE_PATH: ./shots.db
+          PORT: "5055"
+          COOKIE_INSECURE: "1"
+        run: |
+          node dist/index.cjs &
+          for i in $(seq 1 30); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
+          node script/screenshots.mjs http://localhost:5055 screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/

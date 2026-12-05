@@ -74,8 +74,8 @@ export default function RanksPage() {
                         : "bg-secondary text-secondary-foreground"
                     }`}
                     style={isCurrentUser || index < 3 ? {
-                      background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-                      boxShadow: "0 2px 8px rgba(249,115,22,0.30)",
+                      background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                      boxShadow: "0 2px 8px rgba(240,163,94,0.30)",
                     } : undefined}
                   >
                     {u.displayName.charAt(0).toUpperCase()}

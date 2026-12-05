@@ -184,8 +184,8 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
               <div
                 className="w-16 h-16 rounded-full flex items-center justify-center text-white"
                 style={{
-                  background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-                  boxShadow: "0 4px 20px rgba(249,115,22,0.40)",
+                  background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                  boxShadow: "0 4px 20px rgba(240,163,94,0.40)",
                 }}
               >
                 <Check size={32} />
@@ -323,8 +323,8 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <button
               className="w-full py-3.5 rounded-2xl text-base font-bold text-white flex items-center justify-center transition-all duration-200 hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
               style={{
-                background: "linear-gradient(135deg, #f59e0b 0%, #f97316 60%, #ea580c 100%)",
-                boxShadow: "0 4px 16px rgba(249,115,22,0.35)",
+                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
+                boxShadow: "0 4px 16px rgba(240,163,94,0.35)",
               }}
               disabled={!canSubmit || submitMutation.isPending}
               onClick={() => submitMutation.mutate()}

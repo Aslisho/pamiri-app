@@ -671,7 +671,7 @@ export default function LearnPage() {
           >
             <Card className="min-h-[300px] flex items-center justify-center border-primary/30 overflow-hidden relative">
               {/* Gradient background */}
-              <div className="absolute inset-0 bg-gradient-to-br from-primary/8 via-transparent to-violet-500/8 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-br from-primary/8 via-transparent to-amber-700/10 pointer-events-none" />
               <CardContent className="pt-8 pb-8 text-center w-full space-y-5">
                 <div className="text-7xl leading-none">{emoji}</div>
                 <div className="space-y-2">
