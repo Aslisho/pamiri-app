@@ -6,6 +6,7 @@ primary_region = "ams"
 [env]
   NODE_ENV = "production"
   DATABASE_PATH = "/data/deve.db"
+  MODERATOR_USERNAMES = "kalkut2014"
   PORT = "5000"
 
 [http_service]

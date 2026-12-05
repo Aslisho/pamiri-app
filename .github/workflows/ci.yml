@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run check
+      - name: Build
+        run: npm run build
+      - name: Smoke test (server starts and answers)
+        env:
+          NODE_ENV: production
+          SESSION_SECRET: ci-only-secret
+          DATABASE_PATH: ./ci.db
+          PORT: "5055"
+        run: |
+          node dist/index.cjs &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:5055/api/health && break
+            sleep 1
+          done
+          curl -sf http://localhost:5055/api/health
+          curl -sf http://localhost:5055/api/leaderboard | node -e "const u=JSON.parse(require('fs').readFileSync(0,'utf8'));if(u.some(x=>'password' in x||'email' in x)){console.error('leaderboard leaks private fields');process.exit(1)}"

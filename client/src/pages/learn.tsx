@@ -117,6 +117,8 @@ export default function LearnPage() {
       // Round count to nearest multiple of 4, max 12 (3 rounds)
       const count = Math.min(12, Math.floor(shuffled.length / 4) * 4);
       const gameWords = shuffled.slice(0, count);
+      // Tell the server which words this game uses, so it can grade the matches
+      apiRequest("POST", "/api/game/start", { wordIds: gameWords.map(w => w.id) }).catch(() => {});
       const round0 = gameWords.slice(0, 4);
       setMatchWords(gameWords);
       setRightOrder([...round0].sort(() => Math.random() - 0.5).map(w => w.id));
@@ -144,6 +146,9 @@ export default function LearnPage() {
     },
     onSuccess: (data) => {
       setQuizResult(data);
+      // The server grades the game; show its score
+      if (typeof data.score === "number") setResultScore(data.score);
+      if (typeof data.total === "number") setResultTotal(data.total);
       setView("results");
       if (data.user) setUser(data.user);
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
@@ -174,8 +179,8 @@ export default function LearnPage() {
   });
 
   const recordAnswerMutation = useMutation({
-    mutationFn: async ({ wordId, correct }: { wordId: number; correct: boolean }) => {
-      const res = await apiRequest("POST", "/api/progress", { userId: user!.id, wordId, correct });
+    mutationFn: async ({ wordId, correct, answer, matchedWordId }: { wordId: number; correct: boolean; answer?: string; matchedWordId?: number }) => {
+      const res = await apiRequest("POST", "/api/progress", { wordId, correct, answer, matchedWordId });
       return res.json();
     },
   });
@@ -288,7 +293,7 @@ export default function LearnPage() {
     setSelectedAnswer(answer);
     setShowFeedback(true);
     if (isCorrect) setScore(s => s + 1);
-    recordAnswerMutation.mutate({ wordId: q.wordId, correct: isCorrect });
+    recordAnswerMutation.mutate({ wordId: q.wordId, correct: isCorrect, answer });
   };
 
   const handleNext = () => {
@@ -336,7 +341,7 @@ export default function LearnPage() {
       setMatchScore(newScore);
       setSelectedLeft(null);
       setSelectedRight(null);
-      recordAnswerMutation.mutate({ wordId: leftId, correct: true });
+      recordAnswerMutation.mutate({ wordId: leftId, correct: true, matchedWordId: rightId });
       const roundWords = matchWords.slice(matchRound * 4, (matchRound + 1) * 4);
       if (roundWords.every(w => newMatched.has(w.id))) {
         advanceMatchRound(newMatched, newScore);
@@ -345,7 +350,7 @@ export default function LearnPage() {
       // ✗ Wrong — shake and clear
       setWrongPairIds(new Set([leftId, rightId]));
       setMatchLocked(true);
-      recordAnswerMutation.mutate({ wordId: leftId, correct: false });
+      recordAnswerMutation.mutate({ wordId: leftId, correct: false, matchedWordId: rightId });
       setTimeout(() => {
         setWrongPairIds(new Set());
         setSelectedLeft(null);

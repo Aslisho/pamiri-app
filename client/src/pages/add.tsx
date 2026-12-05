@@ -194,7 +194,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <p className="text-base font-semibold">{t("add.thanks")}</p>
             <div className="flex items-center justify-center gap-1 text-primary font-bold">
               <Sparkles size={16} />
-              <span>+50 XP</span>
+              <span>{t("add.xpOnApproval")}</span>
             </div>
             <p className="text-xs text-muted-foreground">
               {t("add.sentForReview")}
