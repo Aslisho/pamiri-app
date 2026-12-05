@@ -10,7 +10,6 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
-import { Chorkhona } from "@/components/Chorkhona";
 import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
@@ -55,8 +54,8 @@ function AppRouter() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center" aria-label="Загрузка">
+        <div className="w-10 h-10 border-[5px] border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -93,20 +92,6 @@ function AppRouter() {
   );
 }
 
-function AppBackground() {
-  // Ink background with a soft amber glow and the chorkhona skylight in the corner
-  return (
-    <div className="fixed inset-0 -z-10 hidden dark:block pointer-events-none overflow-hidden" aria-hidden="true">
-      <div className="absolute inset-0" style={{ background: "#0e0d12" }} />
-      <div className="absolute -top-32 -right-32 w-[420px] h-[420px] rounded-full blur-3xl" style={{ background: "rgba(240,163,94,0.10)" }} />
-      <div className="absolute bottom-0 -left-24 w-[360px] h-[360px] rounded-full blur-3xl" style={{ background: "rgba(124,58,237,0.06)" }} />
-      <div className="absolute -top-16 -right-16">
-        <Chorkhona size={260} opacity={0.16} glow={false} />
-      </div>
-    </div>
-  );
-}
-
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -114,7 +99,6 @@ function App() {
         <UserProvider>
           <LanguageProvider>
             <TooltipProvider>
-              <AppBackground />
               <Toaster />
               <Router hook={useHashLocation}>
                 <AppRouter />

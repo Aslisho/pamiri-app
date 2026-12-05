@@ -123,7 +123,7 @@ jobs:
         run: |
           node dist/index.cjs &
           for i in $(seq 1 30); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
-          node script/screenshots.mjs http://localhost:5055 screenshots
+          node script/screenshots.mjs http://localhost:5055 screenshots --print
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

@@ -48,10 +48,14 @@ export function refreshLearning() {
   queryClient.invalidateQueries({ queryKey: LEARNING_KEY });
 }
 
-/** "403: text" → "text" */
+/** '403: {"error":"text"}' → "text" */
 export function errorText(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.replace(/^\d{3}:\s*/, "");
+  const msg = (e instanceof Error ? e.message : String(e)).replace(/^\d{3}:\s*/, "");
+  try {
+    const body = JSON.parse(msg);
+    if (body && typeof body.error === "string") return body.error;
+  } catch { /* plain text */ }
+  return msg;
 }
 
 /** Start a path lesson when the Learn page opens (set from the home screen) */

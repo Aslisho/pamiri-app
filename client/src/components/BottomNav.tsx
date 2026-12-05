@@ -1,15 +1,15 @@
 import { Link, useLocation } from "wouter";
-import { BookOpen, PlusCircle, Search, Trophy, UserCircle } from "lucide-react";
+import { Mountain, BookOpenText, Plus, Trophy, UserRound } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/lib/translations";
 
-const tabs: { path: string; icon: typeof BookOpen; labelKey: TranslationKey; center?: boolean }[] = [
-  { path: "/learn", icon: BookOpen, labelKey: "nav.learn" },
-  { path: "/dictionary", icon: Search, labelKey: "nav.dictionary" },
-  { path: "/add", icon: PlusCircle, labelKey: "nav.add", center: true },
+const tabs: { path: string; icon: typeof Mountain; labelKey: TranslationKey; center?: boolean }[] = [
+  { path: "/learn", icon: Mountain, labelKey: "nav.learn" },
+  { path: "/dictionary", icon: BookOpenText, labelKey: "nav.dictionary" },
+  { path: "/add", icon: Plus, labelKey: "nav.add", center: true },
   { path: "/ranks", icon: Trophy, labelKey: "nav.ranks" },
-  { path: "/profile", icon: UserCircle, labelKey: "nav.profile" },
+  { path: "/profile", icon: UserRound, labelKey: "nav.profile" },
 ];
 
 export function BottomNav() {
@@ -20,35 +20,37 @@ export function BottomNav() {
   if (!user) return null;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-card/95 backdrop-blur-sm border-t border-border" data-testid="bottom-nav">
-      <div className="flex items-center justify-around h-16 max-w-lg mx-auto px-2">
+    <nav
+      className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t-2 border-border pb-[env(safe-area-inset-bottom)]"
+      data-testid="bottom-nav"
+    >
+      <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
         {tabs.map((tab) => {
           const isActive = location === tab.path;
           const Icon = tab.icon;
-          const label = t(tab.labelKey);
           return (
             <Link key={tab.path} href={tab.path}>
               <button
                 data-testid={`nav-${tab.labelKey}`}
-                className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg transition-all duration-200 ${
-                  tab.center ? "relative -top-3" : ""
-                } ${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground hover:scale-105"}`}
+                aria-current={isActive ? "page" : undefined}
+                className="w-full h-full flex flex-col items-center justify-center gap-0.5"
               >
                 {tab.center ? (
-                  <div className={`flex items-center justify-center w-12 h-12 rounded-full transition-all duration-200 hover:scale-110 ${
-                    isActive ? "bg-primary text-primary-foreground shadow-lg" : "bg-secondary text-foreground shadow-md"
-                  }`}>
-                    <Icon size={22} />
-                  </div>
+                  <span className="btn-3d btn-apricot w-11 h-9 flex items-center justify-center !rounded-xl" aria-hidden="true">
+                    <Icon size={22} strokeWidth={3} />
+                  </span>
                 ) : (
-                  <div className="relative">
-                    <Icon size={20} />
-                    {isActive && (
-                      <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-primary" />
-                    )}
-                  </div>
+                  <span
+                    className={`w-12 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                      isActive ? "bg-primary/20 text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    <Icon size={21} strokeWidth={isActive ? 2.6 : 2} />
+                  </span>
                 )}
-                <span className={`text-[10px] font-medium ${tab.center ? "mt-0.5" : ""}`}>{label}</span>
+                <span className={`text-[11px] ${isActive ? "font-extrabold text-foreground" : "font-semibold text-muted-foreground"}`}>
+                  {t(tab.labelKey)}
+                </span>
               </button>
             </Link>
           );

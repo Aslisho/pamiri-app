@@ -754,7 +754,7 @@ export async function registerRoutes(
     const flags = new Map(picks.map((p) => [p.word.id, p]));
     const quizWords = picks.map((p) => p.word);
 
-    const questions: (QuizQuestion & { isNew?: boolean; isReview?: boolean; hint?: string; category?: string })[] = quizWords.map((word) => {
+    const questions: (QuizQuestion & { isNew?: boolean; isReview?: boolean; hint?: string; category?: string; direction?: string })[] = quizWords.map((word) => {
       // New words are asked Shugni → meaning first, which is easier
       const direction = flags.get(word.id)?.isNew || Math.random() > 0.5 ? "pamiri_to_meaning" : "meaning_to_pamiri";
 
@@ -785,6 +785,7 @@ export async function registerRoutes(
           isReview: flags.get(word.id)?.isReview ?? false,
           category: word.category,
           questionType: "multiple_choice" as const,
+          direction,
           prompt: pamiriText,
           correctAnswer,
           options,
@@ -807,6 +808,7 @@ export async function registerRoutes(
           isReview: flags.get(word.id)?.isReview ?? false,
           category: word.category,
           questionType: "multiple_choice" as const,
+          direction,
           prompt: meaningText,
           correctAnswer,
           options,

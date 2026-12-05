@@ -1,151 +1,116 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ZivLogo } from "@/components/ZivLogo";
-import { Chorkhona } from "@/components/Chorkhona";
-import { BookOpen, Users, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Barsik } from "@/components/Barsik";
 
-interface Stats {
-  wordCount: number;
-  userCount: number;
-}
+interface Stats { wordCount: number; userCount: number }
 
-const FLOATING_WORDS = [
+const PHRASES = [
   { sgh: "Salōmolek!", ru: "Привет!" },
-  { sgh: "Wālek!", ru: "Ответ на привет" },
   { sgh: "Carang tu awōl?", ru: "Как дела?" },
   { sgh: "Tu nōm čāy?", ru: "Как тебя зовут?" },
-  { sgh: "Wūz", ru: "Я" },
-  { sgh: "Tu", ru: "Ты" },
-  { sgh: "Jūr", ru: "Ладно" },
-  { sgh: "Sarām čūd", ru: "Начнём" },
   { sgh: "Tu fāmēyo?", ru: "Ты знаешь?" },
-  { sgh: "Wāth", ru: "Они" },
+  { sgh: "Sarām čūd", ru: "Начнём" },
 ];
+
+/** The Pamirs at dawn, with the trail that every learner climbs */
+function Ridge() {
+  return (
+    <svg viewBox="0 0 400 230" className="w-full h-auto block" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#F7C98B" />
+          <stop offset="0.55" stopColor="#F4E3C8" />
+          <stop offset="1" stopColor="#E9F0EE" />
+        </linearGradient>
+      </defs>
+      <rect width="400" height="230" fill="url(#sky)" />
+      <circle cx="300" cy="70" r="26" fill="#F29A2E" opacity="0.9" />
+      {/* far range */}
+      <path d="M0 150 L50 96 L82 120 L130 62 L168 104 L210 40 L250 96 L292 70 L336 112 L372 84 L400 104 V230 H0 Z" fill="#9DB0C0" />
+      <path d="M130 62 L118 76 L128 74 L136 80 L142 70 Z M210 40 L196 58 L206 55 L214 62 L222 52 Z M292 70 L282 82 L292 80 L298 86 L304 78 Z" fill="#FCFDFC" />
+      {/* near range */}
+      <path d="M0 176 L64 126 L108 150 L170 98 L230 150 L270 124 L330 160 L400 132 V230 H0 Z" fill="#5E7384" />
+      <path d="M170 98 L156 112 L168 110 L176 118 L186 108 Z M64 126 L54 136 L64 134 L72 140 Z" fill="#FCFDFC" />
+      {/* valley */}
+      <path d="M0 200 C80 180 150 196 220 186 C290 176 340 190 400 180 V230 H0 Z" fill="#2E8B57" opacity="0.85" />
+      {/* the trail up to the summit flag */}
+      <path d="M92 222 C130 206 112 190 150 180 C184 172 160 150 190 138 C212 128 200 116 210 100 C214 84 208 64 210 46" fill="none" stroke="#FCFDFC" strokeWidth="4" strokeLinecap="round" strokeDasharray="1 10" />
+      <path d="M210 44 V22" stroke="#1D2B36" strokeWidth="3" strokeLinecap="round" />
+      <path d="M210 22 L228 28 L210 34 Z" fill="#D2353F" />
+    </svg>
+  );
+}
 
 export default function LandingPage() {
   const { data: stats } = useQuery<Stats>({
     queryKey: ["/api/stats"],
-    queryFn: async () => {
-      const res = await fetch("/api/stats");
-      return res.json();
-    },
+    queryFn: async () => (await fetch("/api/stats")).json(),
   });
 
-  // A phrasebook card that cycles through real Shugni phrases
   const [idx, setIdx] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setIdx((i) => (i + 1) % FLOATING_WORDS.length), 2600);
+    const id = setInterval(() => setIdx((i) => (i + 1) % PHRASES.length), 2800);
     return () => clearInterval(id);
   }, []);
-  const word = FLOATING_WORDS[idx];
+  const phrase = PHRASES[idx];
 
   return (
-    <div className="relative min-h-screen overflow-hidden flex flex-col items-center justify-center px-5 py-10" style={{ background: "#0e0d12", color: "#efeae1" }}>
-      {/* Glow */}
-      <div className="absolute top-[18%] left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(240,163,94,0.13)" }} />
-      <div className="absolute bottom-0 right-0 w-80 h-80 rounded-full blur-3xl pointer-events-none" style={{ background: "rgba(124,58,237,0.07)" }} />
+    <div className="min-h-screen bg-background flex flex-col">
+      <header className="max-w-lg w-full mx-auto px-5 pt-5 flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-foreground">
+          <ZivLogo size={28} />
+          <span className="font-display font-extrabold text-lg">deve</span>
+        </span>
+        <Link href="/login">
+          <span className="text-sm font-extrabold text-accent cursor-pointer" data-testid="link-login">Войти</span>
+        </Link>
+      </header>
 
-      <style>{`
-        @keyframes cardSwap {
-          0% { opacity: 0; transform: translateY(8px); }
-          100% { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-
-      <div className="relative z-10 w-full max-w-sm mx-auto flex flex-col items-center">
-        <p className="mono-label mb-6" style={{ color: "#f0a35e" }}>Shugni · Pamiri language</p>
-
-        {/* Logo inside the chorkhona skylight */}
-        <div className="relative w-[260px] h-[260px] flex items-center justify-center mb-2">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Chorkhona size={260} />
-          </div>
-          <div
-            className="relative w-24 h-24 rounded-[28px] flex items-center justify-center text-white"
-            style={{
-              background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-              boxShadow: "0 8px 40px rgba(240,163,94,0.45), 0 2px 8px rgba(0,0,0,0.5)",
-            }}
-          >
-            <ZivLogo size={52} />
-          </div>
-        </div>
-
-        <h1 className="text-6xl font-black tracking-tight leading-none" style={{ fontFamily: "var(--font-display)" }}>Deve</h1>
-        <p className="mt-3 text-center text-xl font-extrabold leading-snug" style={{ fontFamily: "var(--font-display)" }}>
-          Словарь, который <span style={{ color: "#f0a35e" }}>пишем вместе</span>
-        </p>
-        <p className="mt-2 text-center text-sm leading-relaxed" style={{ color: "rgba(239,234,225,0.55)" }}>
-          Шугнанский ⇄ таджикский, русский, английский. Учитесь в игре и добавляйте свои слова.
-        </p>
-
-        {/* Phrasebook card */}
-        <div className="w-full mt-6 rounded-xl overflow-hidden" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
-          <div className="px-4 pt-3 pb-1 mono-label" style={{ color: "#8f8794" }}>Фразы на шугнанском</div>
-          <div key={idx} style={{ animation: "cardSwap .45s ease-out both" }}>
-            <div className="flex items-center gap-4 px-4 py-2.5" style={{ borderTop: "1px solid #2e2a36" }}>
-              <span className="mono-label w-6" style={{ color: "#f0a35e" }}>SH</span>
-              <span className="text-2xl font-black" style={{ color: "#f0a35e", fontFamily: "var(--font-display)" }}>{word.sgh}</span>
-            </div>
-            <div className="flex items-center gap-4 px-4 py-2.5" style={{ borderTop: "1px solid #2e2a36" }}>
-              <span className="mono-label w-6" style={{ color: "#e0505e" }}>RU</span>
-              <span className="text-base font-medium">{word.ru}</span>
+      <main className="flex-1 max-w-lg w-full mx-auto px-5 pt-5 pb-8 flex flex-col">
+        {/* Hero: the mountain, the guide and a real phrase */}
+        <div className="relative rounded-[28px] overflow-hidden border-2 border-border">
+          <Ridge />
+          <div className="absolute left-3 bottom-2 flex items-end gap-2">
+            <Barsik mood="happy" size={86} />
+            <div key={idx} className="relative bg-card rounded-2xl border-2 border-border px-3 py-2 mb-10 animate-bounce-in" aria-live="polite">
+              <span className="absolute -left-[7px] bottom-3 w-3 h-3 rotate-45 bg-card border-l-2 border-b-2 border-border" aria-hidden="true" />
+              <span className="block word-text lang-sh text-lg leading-tight">{phrase.sgh}</span>
+              <span className="block text-xs font-semibold text-muted-foreground">{phrase.ru}</span>
             </div>
           </div>
         </div>
 
-        {/* Stats */}
+        <h1 className="font-display font-extrabold text-[34px] leading-[1.08] mt-7">
+          Учите шугнанский. Пишите словарь вместе.
+        </h1>
+        <p className="mt-3 text-[17px] leading-relaxed text-muted-foreground">
+          Уроки по три минуты, слова от носителей языка, переводы на русский, таджикский и английский.
+          Каждое новое слово проверяет сообщество.
+        </p>
+
         {stats && (
-          <div className="flex gap-3 mt-4 w-full">
-            <div className="flex-1 rounded-xl px-4 py-3 flex flex-col items-center" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
-              <div className="flex items-center gap-1.5">
-                <BookOpen size={14} style={{ color: "#f0a35e" }} />
-                <span className="text-2xl font-black leading-none" style={{ fontFamily: "var(--font-display)" }}>{stats.wordCount.toLocaleString("ru-RU")}</span>
-              </div>
-              <span className="mono-label mt-1" style={{ color: "#8f8794" }}>слов</span>
-            </div>
-            <div className="flex-1 rounded-xl px-4 py-3 flex flex-col items-center" style={{ background: "#17151d", border: "1px solid #2e2a36" }}>
-              <div className="flex items-center gap-1.5">
-                <Users size={14} style={{ color: "#5fd68a" }} />
-                <span className="text-2xl font-black leading-none" style={{ fontFamily: "var(--font-display)" }}>{stats.userCount.toLocaleString("ru-RU")}</span>
-              </div>
-              <span className="mono-label mt-1" style={{ color: "#8f8794" }}>участников</span>
-            </div>
-          </div>
+          <p className="mt-4 text-sm font-bold" data-testid="text-landing-stats">
+            В словаре уже <span className="text-foreground">{stats.wordCount.toLocaleString("ru-RU")} слов</span>
+            {stats.userCount > 0 && <>, участников: {stats.userCount.toLocaleString("ru-RU")}</>}
+          </p>
         )}
 
-        {/* CTA */}
-        <div className="flex flex-col gap-3 w-full mt-6">
-          <Link href="/login" className="w-full">
-            <button
-              className="w-full py-4 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
-              style={{
-                background: "linear-gradient(135deg, #f0a35e 0%, #e88a3c 55%, #d9822b 100%)",
-                color: "#0e0d12",
-                boxShadow: "0 6px 28px rgba(240,163,94,0.40), 0 1px 4px rgba(0,0,0,0.4)",
-                fontFamily: "var(--font-display)",
-              }}
-            >
-              <Sparkles size={17} />
-              Войти / Зарегистрироваться
+        <div className="mt-auto pt-8 space-y-3">
+          <Link href="/login">
+            <button className="btn-3d btn-apricot w-full h-14 text-base" data-testid="button-start">
+              Начать подъём
             </button>
           </Link>
-          <Link href="/dictionary" className="w-full">
-            <button
-              className="w-full py-4 rounded-2xl font-semibold text-base flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.98]"
-              style={{ background: "#17151d", border: "1px solid #2e2a36", color: "#efeae1" }}
-            >
-              <BookOpen size={17} />
+          <Link href="/dictionary">
+            <button className="btn-3d btn-snow w-full h-14 text-base" data-testid="button-open-dictionary">
               Открыть словарь
             </button>
           </Link>
+          <p className="text-center text-xs text-muted-foreground pt-1">Бесплатно. Без рекламы.</p>
         </div>
-
-        <p className="mt-8 mono-label text-center" style={{ color: "rgba(239,234,225,0.3)" }}>
-          Шугнанский · один из языков Таджикистана
-        </p>
-      </div>
+      </main>
     </div>
   );
 }
