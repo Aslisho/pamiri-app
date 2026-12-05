@@ -82,7 +82,7 @@ export default function LandingPage() {
           </div>
         </div>
 
-        <h1 className="font-display font-extrabold text-[34px] leading-[1.08] mt-7">
+        <h1 className="font-display font-bold text-[28px] leading-[1.15] mt-7">
           Учите шугнанский. Пишите словарь вместе.
         </h1>
         <p className="mt-3 text-[17px] leading-relaxed text-muted-foreground">

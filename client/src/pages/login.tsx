@@ -90,9 +90,9 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-6 relative z-10">
         <div className="flex items-end gap-3" data-testid="app-title">
           <Barsik mood={mode === "login" ? "happy" : "cheer"} size={92} />
-          <div className="relative tile px-4 py-3 mb-6">
+          <div className="relative tile flex-1 px-4 py-3 mb-6">
             <span className="absolute -left-[7px] bottom-4 w-3 h-3 rotate-45 bg-card border-l-2 border-b-2 border-border" aria-hidden="true" />
-            <p className="font-display font-bold text-lg leading-tight">{mode === "login" ? "С возвращением!" : "Давайте знакомиться"}</p>
+            <p className="font-display font-bold text-base leading-tight">{mode === "login" ? "С возвращением!" : "Давайте знакомиться"}</p>
             <p className="text-sm text-muted-foreground font-semibold">{mode === "login" ? "Тропа ждёт вас." : "Аккаунт нужен, чтобы сохранять путь."}</p>
           </div>
         </div>

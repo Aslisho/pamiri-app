@@ -356,11 +356,11 @@ export default function LearnPage() {
                 <div className="flex items-center gap-3">
                   <Barsik mood={correct ? "happy" : "sad"} size={56} />
                   <div className="min-w-0">
-                    <p className={`font-display font-bold text-xl ${correct ? "text-success" : "text-destructive"}`}>
-                      {correct ? PRAISE[currentQ % PRAISE.length] : "Почти. Правильно так:"}
+                    <p className={`font-display font-bold ${correct ? "text-xl text-success" : "text-base text-destructive"}`}>
+                      {correct ? PRAISE[currentQ % PRAISE.length] : "Правильный ответ:"}
                     </p>
                     {!correct && (
-                      <p className="font-bold text-destructive break-words">{splitMeaning(q.correctAnswer)[0]}{splitMeaning(q.correctAnswer)[1] ? ` · ${splitMeaning(q.correctAnswer)[1]}` : ""}</p>
+                      <p className="font-extrabold text-lg text-destructive break-words">{splitMeaning(q.correctAnswer)[0]}{splitMeaning(q.correctAnswer)[1] ? ` · ${splitMeaning(q.correctAnswer)[1]}` : ""}</p>
                     )}
                   </div>
                 </div>
@@ -746,22 +746,22 @@ function Trail(props: {
                   ref={isCurrent ? currentRef : undefined}
                   onClick={() => setSheetCamp(c)}
                   className={`btn-3d w-[72px] h-[72px] !rounded-full flex items-center justify-center text-[30px] ${
-                    !c.unlocked ? "btn-snow !bg-muted" : isCurrent ? "btn-apricot animate-camp" : done ? "btn-juniper" : "btn-apricot"
+                    !c.unlocked ? "btn-snow !bg-secondary !border-input" : isCurrent ? "btn-apricot animate-camp" : done ? "btn-juniper" : "btn-apricot"
                   }`}
                   aria-label={`${getCategoryName(c.category, lang)}${c.unlocked ? "" : ", закрыто"}`}
                   data-testid={`camp-${i}`}
                 >
-                  {c.unlocked ? <span aria-hidden="true">{CATEGORY_ICON[c.category] ?? "⛺"}</span> : <Lock size={24} className="text-muted-foreground" />}
+                  {c.unlocked ? <span aria-hidden="true">{CATEGORY_ICON[c.category] ?? "⛺"}</span> : <Lock size={24} strokeWidth={2.6} className="text-muted-foreground" />}
                 </button>
                 <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold ${c.unlocked ? "" : "text-muted-foreground"}`}>
                   {getCategoryName(c.category, lang)}
                 </p>
-                <span className={`absolute top-6 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} text-[11px] font-bold text-muted-foreground whitespace-nowrap`}>
+                <span className={`absolute top-6 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} text-[11px] font-bold text-muted-foreground whitespace-nowrap ${isCurrent ? "hidden" : ""}`}>
                   {formatMetres(altitudeFromXp(c.xpRequired))}
                 </span>
                 {isCurrent && (
-                  <span className={`absolute -top-12 ${altitudeLeft ? "-left-6" : "left-10"}`} aria-hidden="true">
-                    <Barsik mood="idle" size={54} />
+                  <span className={`absolute top-2 ${altitudeLeft ? "left-[82px]" : "right-[82px]"}`} aria-hidden="true">
+                    <Barsik mood="idle" size={58} />
                   </span>
                 )}
               </div>

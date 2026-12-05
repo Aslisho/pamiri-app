@@ -16,7 +16,6 @@ import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
 
 const LandingPage = lazy(() => import("@/pages/landing"));
-const HomePage = lazy(() => import("@/pages/home"));
 const LearnPage = lazy(() => import("@/pages/learn"));
 const AddPage = lazy(() => import("@/pages/add"));
 const DictionaryPage = lazy(() => import("@/pages/dictionary"));
@@ -42,6 +41,15 @@ function lazyWrap(C: ComponentType) {
   };
 }
 
+// Wrap once: wrapping inside render would remount pages on every re-render
+const Landing = lazyWrap(LandingPage);
+const Learn = lazyWrap(LearnPage);
+const Add = lazyWrap(AddPage);
+const Dictionary = lazyWrap(DictionaryPage);
+const Ranks = lazyWrap(RanksPage);
+const Profile = lazyWrap(ProfilePage);
+const Mod = lazyWrap(ModPage);
+
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -63,10 +71,10 @@ function AppRouter() {
   if (!isLoggedIn) {
     return (
       <Switch>
-        <Route path="/" component={lazyWrap(LandingPage)} />
+        <Route path="/" component={Landing} />
         <Route path="/login" component={LoginPage} />
         <Route path="/reset/:token" component={ResetPasswordPage} />
-        <Route path="/dictionary" component={lazyWrap(DictionaryPage)} />
+        <Route path="/dictionary" component={Dictionary} />
         <Route><Redirect to="/" /></Route>
       </Switch>
     );
@@ -76,14 +84,14 @@ function AppRouter() {
     <>
       <TopBar />
       <Switch>
-        <Route path="/" component={() => <Redirect to="/learn" />} />
-        <Route path="/home" component={() => <Redirect to="/learn" />} />
-        <Route path="/learn" component={lazyWrap(LearnPage)} />
-        <Route path="/add" component={lazyWrap(AddPage)} />
-        <Route path="/dictionary" component={lazyWrap(DictionaryPage)} />
-        <Route path="/ranks" component={lazyWrap(RanksPage)} />
-        <Route path="/profile" component={lazyWrap(ProfilePage)} />
-        <Route path="/mod" component={lazyWrap(ModPage)} />
+        <Route path="/"><Redirect to="/learn" /></Route>
+        <Route path="/home"><Redirect to="/learn" /></Route>
+        <Route path="/learn" component={Learn} />
+        <Route path="/add" component={Add} />
+        <Route path="/dictionary" component={Dictionary} />
+        <Route path="/ranks" component={Ranks} />
+        <Route path="/profile" component={Profile} />
+        <Route path="/mod" component={Mod} />
         <Route component={NotFound} />
       </Switch>
       <BottomNav />

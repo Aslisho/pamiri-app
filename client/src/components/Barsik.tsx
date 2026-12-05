@@ -26,16 +26,14 @@ export function Barsik({ mood = "idle", size = 96, className = "" }: { mood?: Mo
       <circle cx="89" cy="35" r="6" fill={pink} opacity="0.7" />
       {/* head */}
       <ellipse cx="60" cy="64" rx="42" ry="38" fill={fur} stroke={ink} strokeWidth="3" />
-      {/* rosettes */}
-      <g fill="none" stroke={spot} strokeWidth="2.5" strokeLinecap="round">
-        <path d="M54 36 a4 4 0 1 1 6 4" />
-        <path d="M66 32 a3.5 3.5 0 1 1 5 4" />
-        <path d="M27 60 a4 4 0 1 1 5 5" />
-        <path d="M90 58 a4 4 0 1 1 5 6" />
-        <path d="M33 80 a3 3 0 1 1 4 4" />
-        <path d="M84 80 a3 3 0 1 1 4 4" />
+      {/* rosettes: small clusters of dark spots */}
+      <g fill={spot}>
+        <circle cx="52" cy="36" r="2.6" /><circle cx="58" cy="33" r="2.2" /><circle cx="56" cy="40" r="1.8" />
+        <circle cx="68" cy="35" r="2.4" /><circle cx="73" cy="39" r="1.8" />
+        <circle cx="26" cy="60" r="2.6" /><circle cx="29" cy="67" r="2" />
+        <circle cx="94" cy="60" r="2.6" /><circle cx="91" cy="67" r="2" />
+        <circle cx="33" cy="84" r="2" /><circle cx="87" cy="84" r="2" />
       </g>
-      <circle cx="60" cy="45" r="2.2" fill={spot} />
       {/* muzzle */}
       <ellipse cx="60" cy="82" rx="18" ry="13" fill="#FFFFFF" />
       {(mood === "happy" || mood === "cheer") && (
