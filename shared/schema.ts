@@ -13,7 +13,12 @@ export const insertUserSchema = z.object({
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
 export const registerUserSchema = insertUserSchema.extend({
-  password: z.string().min(6, "Пароль должен содержать минимум 6 символов"),
+  username: z.string().trim()
+    .min(3, "Имя пользователя: минимум 3 символа")
+    .max(32, "Имя пользователя: максимум 32 символа")
+    .regex(/^[A-Za-z0-9_.-]+$/, "Имя пользователя: только латинские буквы, цифры и _ . -"),
+  displayName: z.string().trim().min(1, "Введите имя").max(50, "Имя: максимум 50 символов"),
+  password: z.string().min(6, "Пароль должен содержать минимум 6 символов").max(128, "Пароль слишком длинный"),
   email: z.string().email("Введите корректный email").optional().or(z.literal("")),
 });
 
@@ -45,13 +50,15 @@ export interface User {
 }
 
 // Words table schema
+const wordText = (max = 120) => z.string().trim().max(max, "Слишком длинный текст");
+
 export const insertWordSchema = z.object({
-  latinPamiri: z.string().min(1),
-  cyrillicPamiri: z.string().default(""),
-  english: z.string().min(1),
-  russian: z.string().min(1),
-  tajik: z.string().default(""),
-  category: z.string().min(1),
+  latinPamiri: wordText().pipe(z.string().min(1, "Введите слово")),
+  cyrillicPamiri: wordText().default(""),
+  english: wordText(200).pipe(z.string().min(1, "Введите перевод на английский")),
+  russian: wordText(200).pipe(z.string().min(1, "Введите перевод на русский")),
+  tajik: wordText(200).default(""),
+  category: z.string().refine((c) => c in CATEGORY_UNLOCKS, "Выберите категорию"),
   source: z.enum(["manual", "zarubin", "community"]).default("community"),
   addedByUserId: z.string().nullable().default(null),
 });
@@ -144,8 +151,8 @@ export interface Badge {
 
 // News schema
 export const insertNewsSchema = z.object({
-  title: z.string().min(1),
-  content: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().min(1).max(5000),
   authorId: z.string(),
 });
 
@@ -170,10 +177,10 @@ export interface PendingWordReview extends Word {
 export const insertSuggestionSchema = z.object({
   wordId: z.number(),
   userId: z.string(),
-  latinPamiri: z.string().min(1),
-  cyrillicPamiri: z.string().default(""),
-  english: z.string().min(1),
-  russian: z.string().min(1),
+  latinPamiri: z.string().trim().min(1).max(120),
+  cyrillicPamiri: z.string().trim().max(120).default(""),
+  english: z.string().trim().min(1).max(200),
+  russian: z.string().trim().min(1).max(200),
 });
 
 export type InsertSuggestion = z.infer<typeof insertSuggestionSchema>;

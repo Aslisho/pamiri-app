@@ -104,11 +104,31 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
 
+  // PostgreSQL creates its tables asynchronously; wait for them before startup tasks
+  const maybeReady = (storage as unknown as { ready?: () => Promise<void> }).ready;
+  if (typeof maybeReady === "function") await maybeReady.call(storage);
+
   // Give moderator rights to the usernames listed in MODERATOR_USERNAMES
   for (const name of Array.from(moderatorUsernames())) {
     await storage.setUserRoleByUsername(name, "moderator").catch((err: any) =>
       console.error("Could not set moderator role:", err?.message),
     );
+  }
+
+  // One-time password reset for an account, set from the hosting dashboard:
+  // ADMIN_RESET_USERNAME + ADMIN_RESET_PASSWORD (remove both after logging in).
+  const resetName = process.env.ADMIN_RESET_USERNAME?.trim();
+  const resetPass = process.env.ADMIN_RESET_PASSWORD;
+  if (resetName && resetPass) {
+    try {
+      if (resetPass.length < 6) throw new Error("ADMIN_RESET_PASSWORD must be at least 6 characters");
+      const target = await storage.getUserByUsername(resetName);
+      if (!target) throw new Error(`user "${resetName}" not found`);
+      await storage.setPasswordHash(target.id, await bcrypt.hash(resetPass, 10));
+      console.warn(`[admin-reset] Password for "${target.username}" was reset. Remove ADMIN_RESET_USERNAME and ADMIN_RESET_PASSWORD now.`);
+    } catch (err: any) {
+      console.error("[admin-reset] failed:", err?.message);
+    }
   }
 
   // Health check
@@ -908,7 +928,7 @@ export async function registerRoutes(
 
   app.post("/api/news", requireModerator, async (req, res) => {
     try {
-      const parsed = insertNewsSchema.parse(req.body);
+      const parsed = insertNewsSchema.parse({ ...req.body, authorId: req.session.userId });
       const newsItem = await storage.createNews(parsed);
       return res.json(newsItem);
     } catch (e: any) {
