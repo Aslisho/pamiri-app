@@ -26,6 +26,7 @@ jobs:
           SESSION_SECRET: ci-only-secret
           DATABASE_PATH: ./ci.db
           PORT: "5055"
+          COOKIE_INSECURE: "1"
         run: |
           node dist/index.cjs &
           for i in $(seq 1 30); do
@@ -33,4 +34,4 @@ jobs:
             sleep 1
           done
           curl -sf http://localhost:5055/api/health
-          curl -sf http://localhost:5055/api/leaderboard | node -e "const u=JSON.parse(require('fs').readFileSync(0,'utf8'));if(u.some(x=>'password' in x||'email' in x)){console.error('leaderboard leaks private fields');process.exit(1)}"
+          node script/smoke-test.mjs http://localhost:5055

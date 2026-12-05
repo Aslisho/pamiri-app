@@ -90,7 +90,8 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: process.env.NODE_ENV === "production",
+      // COOKIE_INSECURE=1 is only for local/CI testing over plain http
+      secure: process.env.NODE_ENV === "production" && process.env.COOKIE_INSECURE !== "1",
       httpOnly: true,
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       sameSite: "lax",
