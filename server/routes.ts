@@ -14,7 +14,7 @@ import {
   startReminderLoop, awardXp,
 } from "./learning";
 import {
-  safeUser, publicUser, makeRateLimiter, clientIp, sendError, signIn, moderatorUsernames,
+  safeUser, publicUser, makeRateLimiter, makeQuota, clientIp, sendError, signIn, moderatorUsernames,
 } from "./security";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -57,7 +57,11 @@ async function requireModerator(req: Request, res: Response, next: NextFunction)
 // ─── Rate limiters ───────────────────────────────────────────────────────────
 const isRateLimited = makeRateLimiter(30, 60_000);              // votes per user per minute
 const isLoginRateLimited = makeRateLimiter(10, 60_000);         // login attempts per IP per minute
-const isRegisterRateLimited = makeRateLimiter(30, 60 * 60_000); // new accounts per IP per hour (mobile networks put many people behind one IP)
+// Sign-ups: only successful ones count toward the hourly quota, because a
+// whole mobile network can share one IP. Attempts (typos, taken names) have
+// their own, looser limit against scripted abuse.
+const registerQuota = makeQuota(30, 60 * 60_000);                // new accounts per IP per hour
+const isRegisterAttemptLimited = makeRateLimiter(60, 10 * 60_000); // attempts per IP per 10 minutes
 const isResetRateLimited = makeRateLimiter(10, 15 * 60_000);    // forgot/reset attempts per IP
 const isWordSubmitLimited = makeRateLimiter(30, 60 * 60_000);   // new words per user per hour
 const isSuggestLimited = makeRateLimiter(30, 60 * 60_000);      // suggestions per user per hour
@@ -163,8 +167,10 @@ export async function registerRoutes(
 
   // Auth - Register
   app.post("/api/auth/register", async (req, res) => {
-    if (isRegisterRateLimited(clientIp(req))) {
-      return res.status(429).json({ error: "Слишком много регистраций. Попробуйте позже." });
+    const ip = clientIp(req);
+    if (registerQuota.full(ip) || isRegisterAttemptLimited(ip)) {
+      console.warn(`[register] rate limited ${ip}`);
+      return res.status(429).json({ error: "Слишком много регистраций с вашей сети. Попробуйте через час или напишите нам в Instagram @aqle_naw." });
     }
     try {
       const parsed = registerUserSchema.parse(req.body);
@@ -199,6 +205,7 @@ export async function registerRoutes(
         passwordHash
       );
 
+      registerQuota.add(ip);
       await signIn(req, user);
       return res.json(safeUser(user));
     } catch (e: any) {

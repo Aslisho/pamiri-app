@@ -1,12 +1,10 @@
 name: Live check
 
-# Checks the real app at pamiri-app.fly.dev: after each deploy to main,
-# every 30 minutes, and on demand (Actions tab › Live check › Run workflow).
+# Checks the real app at pamiri-app.fly.dev every 30 minutes and on demand
+# (the Deploy workflow runs the same check right after each deploy) (Actions tab › Live check › Run workflow).
 # If it fails, GitHub emails you, so you hear about problems before users do.
 
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -24,8 +22,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Wait for Fly to finish deploying
-        if: github.event_name == 'push'
-        run: sleep 240
       - name: Check the live app
         run: node script/live-check.mjs https://pamiri-app.fly.dev

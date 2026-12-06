@@ -67,6 +67,32 @@ export function makeRateLimiter(limit: number, windowMs: number) {
   };
 }
 
+/**
+ * A quota that only counts what you record: check `full(key)` before an
+ * action and call `add(key)` after it succeeds. Used for sign-ups, so typos
+ * and "name taken" answers don't use up a whole network's allowance.
+ */
+export function makeQuota(limit: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  const fresh = (key: string, now: number) => (hits.get(key) || []).filter((t) => now - t < windowMs);
+  const timer = setInterval(() => {
+    const now = Date.now();
+    hits.forEach((_list, key) => {
+      const f = fresh(key, now);
+      if (f.length === 0) hits.delete(key);
+      else hits.set(key, f);
+    });
+  }, Math.max(windowMs, 60_000));
+  timer.unref?.();
+  return {
+    full: (key: string) => fresh(key, Date.now()).length >= limit,
+    add: (key: string) => {
+      const now = Date.now();
+      hits.set(key, [...fresh(key, now), now]);
+    },
+  };
+}
+
 export function clientIp(req: Request): string {
   // On Fly.io a request passes through more than one Fly proxy, so req.ip can be
   // a Fly proxy address shared by many users. Fly puts the real visitor's
