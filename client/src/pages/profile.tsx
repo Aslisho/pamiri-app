@@ -218,6 +218,8 @@ export default function ProfilePage() {
         )}
       </div>
 
+      <ScriptSetting />
+
       <StudySettings />
 
       {/* Change Password */}
@@ -285,6 +287,70 @@ export default function ProfilePage() {
         {t("profile.logout")}
       </Button>
 
+    </div>
+  );
+}
+
+/** Latin or Cyrillic for Shugni words, changeable at any time */
+function ScriptSetting() {
+  const { user, setUser } = useUser();
+  const [saving, setSaving] = useState<"latin" | "cyrillic" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!user) return null;
+  const current = user.preferredScript === "cyrillic" ? "cyrillic" : "latin";
+
+  const choose = async (script: "latin" | "cyrillic") => {
+    if (script === current || saving) return;
+    setSaving(script);
+    setError(null);
+    try {
+      const res = await apiRequest("PUT", "/api/users/preferences", {
+        preferredScript: script,
+        preferredLanguage: user.preferredLanguage,
+      });
+      setUser(await res.json());
+    } catch {
+      setError("Не удалось сохранить. Попробуйте ещё раз.");
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const options: { id: "latin" | "cyrillic"; label: string; sample: string }[] = [
+    { id: "latin", label: "Латиница", sample: "Abc" },
+    { id: "cyrillic", label: "Кириллица", sample: "Абв" },
+  ];
+
+  return (
+    <div>
+      <h3 className="text-sm font-semibold mb-2">Письмо шугнанских слов</h3>
+      <Card>
+        <CardContent className="pt-4 pb-4 space-y-2">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Письмо шугнанских слов">
+            {options.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={current === o.id}
+                disabled={saving !== null}
+                onClick={() => choose(o.id)}
+                className={`rounded-xl border-2 py-2.5 text-center transition-colors ${
+                  current === o.id ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-primary/50"
+                }`}
+                data-testid={`script-${o.id}`}
+              >
+                <span className="block text-sm font-semibold">{saving === o.id ? "..." : o.label}</span>
+                <span className="block text-[11px] text-muted-foreground" translate="no">{o.sample}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-snug">
+            Кириллица есть пока не у всех слов. Если её нет, показываем латиницу.
+          </p>
+          {error && <p className="text-destructive text-xs">{error}</p>}
+        </CardContent>
+      </Card>
     </div>
   );
 }
