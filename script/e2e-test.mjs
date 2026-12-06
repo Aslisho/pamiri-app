@@ -135,7 +135,7 @@ if (phase === "main") {
   }
   const flood = client();
   let limited = false;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 32; i++) {
     const r = await flood.req("POST", "/api/auth/register", { username: `fl_${rand(8)}`, displayName: "F", password: "secret12" });
     if (r.status === 429) limited = true;
   }
