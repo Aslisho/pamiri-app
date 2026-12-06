@@ -140,6 +140,14 @@ if (phase === "main") {
     if (r.status === 429) limited = true;
   }
   check(limited, "mass sign-ups from one address are slowed down");
+  // Failed attempts (typos, taken names) must not use up a network's sign-ups:
+  // many people in Tajikistan share one mobile-network IP
+  const shared = client();
+  for (let i = 0; i < 40; i++) {
+    await shared.req("POST", "/api/auth/register", { username: "ab", displayName: "F", password: "secret12" });
+  }
+  const afterTypos = await shared.req("POST", "/api/auth/register", { username: `ok_${rand(8)}`, displayName: "F", password: "secret12" });
+  check(afterTypos.status === 200, "failed attempts don't block a real sign-up from the same network", afterTypos);
 
   section("Accounts");
   const alice = await newUser("alice");
