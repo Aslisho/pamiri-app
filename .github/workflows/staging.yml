@@ -1,0 +1,38 @@
+name: Deploy to staging
+
+# Every pull request goes to the private test copy first:
+# https://pamiri-app-staging.fly.dev (own database, never real users' data).
+# Open it, try the change, and merge only when you are happy.
+# The newest pull request update wins; re-run this to put another one back.
+# Needs the GitHub secret FLY_STAGING_API_TOKEN, made with:
+#   fly tokens create deploy -a pamiri-app-staging
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: fly-staging
+  cancel-in-progress: true
+
+jobs:
+  staging:
+    # Pull requests from forks get no secrets: skip them
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: https://pamiri-app-staging.fly.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy this pull request to staging
+        run: flyctl deploy --remote-only --config fly.staging.toml --app pamiri-app-staging
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_STAGING_API_TOKEN }}
+      - name: Check the staging app
+        run: node script/live-check.mjs https://pamiri-app-staging.fly.dev
+      - name: Summary
+        run: echo "Try it on staging → https://pamiri-app-staging.fly.dev" >> "$GITHUB_STEP_SUMMARY"
