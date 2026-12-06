@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { setPageLanguage } from "@/lib/translate-guard";
 import { type UILanguage, t, type TranslationKey } from "@/lib/translations";
 
 interface LanguageContextType {
@@ -34,6 +35,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  // Tell the browser which language the page is in (it said English before)
+  useEffect(() => setPageLanguage(lang), [lang]);
 
   const translate = useCallback(
     (key: TranslationKey) => t(key, lang),
