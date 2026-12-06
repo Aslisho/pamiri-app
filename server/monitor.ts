@@ -156,12 +156,18 @@ async function sendTelegram(text: string): Promise<void> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000), disable_web_page_preview: true }),
       signal: controller.signal,
     });
+    if (!res.ok) {
+      // Most common: 401 = wrong token; 400 "chat not found" = wrong chat id;
+      // 403 = the owner never pressed Start in the bot
+      const data: any = await res.json().catch(() => ({}));
+      console.error(`[monitor] Telegram refused the alert: ${res.status} ${data?.description || ""}`);
+    }
   } finally {
     clearTimeout(timer);
   }

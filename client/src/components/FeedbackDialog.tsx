@@ -10,8 +10,14 @@ import { currentPage } from "@/lib/monitor";
 
 type FeedbackType = "problem" | "idea" | "word";
 
-/** "Report a problem / send an idea" button with its form. Goes to the owner at once. */
-export function FeedbackButton({ className = "" }: { className?: string }) {
+/**
+ * "Report a problem / send an idea" button with its form. Goes to the owner at once.
+ * variant "link": a quiet text link (login page: "Can't sign in? Write to us").
+ */
+export function FeedbackButton({
+  className = "",
+  variant = "button",
+}: { className?: string; variant?: "button" | "link" }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<FeedbackType>("problem");
@@ -51,15 +57,27 @@ export function FeedbackButton({ className = "" }: { className?: string }) {
 
   return (
     <>
-      <Button
-        variant="outline"
-        className={`w-full gap-2 ${className}`}
-        onClick={() => { reset(); setOpen(true); }}
-        data-testid="button-feedback"
-      >
-        <MessageSquareHeart size={16} className="text-primary" />
-        {t("feedback.button")}
-      </Button>
+      {variant === "link" ? (
+        <button
+          type="button"
+          className={`w-full flex items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground py-2 ${className}`}
+          onClick={() => { reset(); setOpen(true); }}
+          data-testid="button-feedback-login"
+        >
+          <MessageSquareHeart size={15} className="text-primary" />
+          {t("feedback.loginHelp")}
+        </button>
+      ) : (
+        <Button
+          variant="outline"
+          className={`w-full gap-2 ${className}`}
+          onClick={() => { reset(); setOpen(true); }}
+          data-testid="button-feedback"
+        >
+          <MessageSquareHeart size={16} className="text-primary" />
+          {t("feedback.button")}
+        </Button>
+      )}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
