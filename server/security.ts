@@ -67,6 +67,11 @@ export function makeRateLimiter(limit: number, windowMs: number) {
 }
 
 export function clientIp(req: Request): string {
+  // On Fly.io a request passes through more than one Fly proxy, so req.ip can be
+  // a Fly proxy address shared by many users. Fly puts the real visitor's
+  // address in Fly-Client-IP; prefer it.
+  const fly = req.headers["fly-client-ip"];
+  if (typeof fly === "string" && fly.trim()) return fly.trim();
   return req.ip || req.socket.remoteAddress || "unknown";
 }
 

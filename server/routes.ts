@@ -54,7 +54,7 @@ async function requireModerator(req: Request, res: Response, next: NextFunction)
 // ─── Rate limiters ───────────────────────────────────────────────────────────
 const isRateLimited = makeRateLimiter(30, 60_000);              // votes per user per minute
 const isLoginRateLimited = makeRateLimiter(10, 60_000);         // login attempts per IP per minute
-const isRegisterRateLimited = makeRateLimiter(5, 60 * 60_000);  // new accounts per IP per hour
+const isRegisterRateLimited = makeRateLimiter(30, 60 * 60_000); // new accounts per IP per hour (mobile networks put many people behind one IP)
 const isResetRateLimited = makeRateLimiter(10, 15 * 60_000);    // forgot/reset attempts per IP
 const isWordSubmitLimited = makeRateLimiter(30, 60 * 60_000);   // new words per user per hour
 const isSuggestLimited = makeRateLimiter(30, 60 * 60_000);      // suggestions per user per hour
