@@ -17,7 +17,8 @@ const LETTERS: Record<string, string> = {
 
 export function foldText(s: string | null | undefined): string {
   if (!s) return "";
-  const lower = s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  // Drop combining accents (ō → o, č → c, x̌ → x, ӯ → у)
+  const lower = s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g, "");
   let out = "";
   for (const ch of lower) out += LETTERS[ch] ?? ch;
   return out.normalize("NFC").replace(/\s+/g, " ").trim();
