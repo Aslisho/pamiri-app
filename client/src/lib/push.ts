@@ -11,7 +11,28 @@ export function needsHomeScreenInstall(): boolean {
   return ios && !standalone;
 }
 
-/** The service worker is registered by vite-plugin-pwa; wait for it */
+/**
+ * Register the service worker (offline use and reminders) once the page has loaded.
+ * Some browsers refuse it, such as the Instagram, Facebook or Telegram in-app browsers
+ * and private windows: their promise rejects with just "Rejected". The app works
+ * without it, so a refusal is ignored instead of reaching the crash alerts.
+ */
+export function registerOfflineSupport(): void {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  const register = () => {
+    try {
+      navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((e) => {
+        console.warn("[sw] registration refused:", e?.message || e);
+      });
+    } catch (e: any) {
+      console.warn("[sw] registration refused:", e?.message || e);
+    }
+  };
+  if (document.readyState === "complete") register();
+  else window.addEventListener("load", register, { once: true });
+}
+
+/** Get the service worker registration, registering it if needed */
 export async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return null;
   try {

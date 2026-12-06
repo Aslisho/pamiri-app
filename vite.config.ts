@@ -8,6 +8,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      // We register the service worker ourselves in main.tsx, so a browser that
+      // refuses it (in-app browsers, private mode) is not reported as a crash
+      injectRegister: false,
       includeAssets: ["favicon.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"],
       manifest: false,
       workbox: {
