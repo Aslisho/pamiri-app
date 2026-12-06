@@ -89,6 +89,9 @@ export default function RanksPage() {
     queryKey: ["/api/leaderboard/summary"],
     queryFn: async () => (await apiRequest("GET", "/api/leaderboard/summary")).json(),
     enabled: !!user,
+    // XP changes all the time, so always fetch fresh places when this page opens
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const board = useInfiniteQuery<RankedUser[]>({
@@ -98,6 +101,8 @@ export default function RanksPage() {
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.length < PAGE ? undefined : all.length * PAGE),
     enabled: !!user,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   if (!user) return null;

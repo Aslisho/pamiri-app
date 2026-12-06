@@ -93,6 +93,13 @@ export async function sendPasswordResetEmail(
   return true;
 }
 
+/** Alert for the app owner (ALERT_EMAIL). Does nothing if email is not set up. */
+export async function sendAlertEmail(subject: string, text: string): Promise<void> {
+  const to = process.env.ALERT_EMAIL;
+  if (!transporter || !to) return;
+  await transporter.sendMail({ from: FROM, to, subject: subject.slice(0, 150), text });
+}
+
 function pluralDays(n: number): string {
   if (n % 10 === 1 && n % 100 !== 11) return "день";
   if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return "дня";

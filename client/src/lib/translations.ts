@@ -134,6 +134,19 @@ const translations = {
   "ranks.error": { ru: "Не удалось загрузить рейтинг", sgh: "", tj: "Рейтинг бор нашуд" },
   "ranks.retry": { ru: "Повторить", sgh: "", tj: "Аз нав" },
 
+  // ── Feedback / support (sgh empty: shown in Russian until a native speaker adds it) ──
+  "feedback.button": { ru: "Сообщить о проблеме или идее", sgh: "", tj: "Дар бораи мушкил ё ғоя нависед" },
+  "feedback.title": { ru: "Напишите нам", sgh: "", tj: "Ба мо нависед" },
+  "feedback.subtitle": { ru: "Нашли ошибку, неверное слово или есть идея? Мы читаем каждое сообщение.", sgh: "", tj: "Хато, калимаи нодуруст ё ғоя доред? Мо ҳар паёмро мехонем." },
+  "feedback.typeProblem": { ru: "Ошибка", sgh: "", tj: "Хато" },
+  "feedback.typeIdea": { ru: "Идея", sgh: "", tj: "Ғоя" },
+  "feedback.typeWord": { ru: "Слово", sgh: "", tj: "Калима" },
+  "feedback.placeholder": { ru: "Опишите, что случилось или что улучшить…", sgh: "", tj: "Нависед, чӣ шуд ё чиро беҳтар кунем…" },
+  "feedback.contact": { ru: "Телеграм или email для ответа (необязательно)", sgh: "", tj: "Телеграм ё email барои ҷавоб (ихтиёрӣ)" },
+  "feedback.send": { ru: "Отправить", sgh: "", tj: "Фиристодан" },
+  "feedback.thanks": { ru: "Спасибо! Сообщение отправлено.", sgh: "", tj: "Ташаккур! Паём фиристода шуд." },
+  "feedback.error": { ru: "Не удалось отправить. Попробуйте ещё раз.", sgh: "", tj: "Фиристода нашуд. Боз кӯшиш кунед." },
+
   // ── Language toggle ─────────────────────────────────────────────
   "lang.ru": { ru: "РУ", sgh: "RU", tj: "РУ" },
   "lang.sgh": { ru: "ШУГ", sgh: "SHU", tj: "ШУГ" },

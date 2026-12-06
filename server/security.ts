@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import type { User } from "@shared/schema";
+import { reportServerError } from "./monitor";
 
 /**
  * The signed-in user's own record: everything except the password hash.
@@ -85,6 +86,7 @@ export function sendError(res: Response, e: any, fallbackStatus = 500) {
     return res.status(400).json({ error: e.errors?.[0]?.message || "Ошибка валидации" });
   }
   console.error("Request failed:", e?.message || e);
+  if (fallbackStatus >= 500) reportServerError(e, `${res.req?.method ?? ""} ${res.req?.originalUrl ?? ""}`.trim() || "request");
   return res
     .status(fallbackStatus)
     .json({ error: fallbackStatus === 400 ? "Некорректный запрос" : "Внутренняя ошибка сервера" });
