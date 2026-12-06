@@ -194,7 +194,7 @@ export default function HomePage() {
             <div className="flex items-center justify-center gap-1 mb-1">
               <Globe size={14} className="text-accent-foreground" />
               <span className="text-lg font-bold" data-testid="text-rank">
-                #{stats?.globalRank || "—"}
+                {stats?.globalRank ? `#${stats.globalRank}` : "—"}
               </span>
             </div>
             <p className="text-[10px] text-muted-foreground">{t("home.rank")}</p>

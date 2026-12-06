@@ -127,6 +127,12 @@ const translations = {
   "ranks.you": { ru: "(вы)", sgh: "(Wuz)", tj: "(шумо)" },
   "ranks.level": { ru: "Уровень", sgh: "Uroven", tj: "Сатҳ" },
   "ranks.days": { ru: "дн.", sgh: "ruz", tj: "рӯз" },
+  // sgh left empty: shown in Russian until a native speaker adds the Shughni text
+  "ranks.more": { ru: "Показать ещё", sgh: "", tj: "Боз нишон додан" },
+  "ranks.yourPlace": { ru: "Ваше место", sgh: "", tj: "Ҷои шумо" },
+  "ranks.learners": { ru: "участников", sgh: "", tj: "иштирокчӣ" },
+  "ranks.error": { ru: "Не удалось загрузить рейтинг", sgh: "", tj: "Рейтинг бор нашуд" },
+  "ranks.retry": { ru: "Повторить", sgh: "", tj: "Аз нав" },
 
   // ── Language toggle ─────────────────────────────────────────────
   "lang.ru": { ru: "РУ", sgh: "RU", tj: "РУ" },
