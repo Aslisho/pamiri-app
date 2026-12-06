@@ -165,6 +165,8 @@ export default function LearnPage() {
       refreshLearning();
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       queryClient.invalidateQueries({ queryKey: ["/api/xp-log"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/leaderboard"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/leaderboard/summary"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/categories"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/unlocked"] });
     },
