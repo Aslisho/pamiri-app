@@ -12,10 +12,14 @@ primary_region = 'fra'
   MODERATOR_USERNAMES = 'kalkut2014'
   NODE_ENV = 'production'
   PORT = '5000'
+  # Send a daily copy of the database to the owner's Telegram chat (see README, Backups)
+  BACKUP_TO_TELEGRAM = '1'
 
 [[mounts]]
   source = 'deve_data'
   destination = '/data'
+  # Keep Fly's daily disk snapshots for 30 days (default 5)
+  snapshot_retention = 30
 
 [http_service]
   internal_port = 5000

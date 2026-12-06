@@ -14,6 +14,8 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // Daily reminders: the push handler lives in public/push-sw.js
         importScripts: ["push-sw.js"],
+        // Links to the server (like /api/admin/backup) must reach it, not open the app
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /^\/api\//,
