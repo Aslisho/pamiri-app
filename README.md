@@ -57,6 +57,26 @@ npm run db:push
 
 This applies the Drizzle schema to your database.
 
+## Backups (Fly.io, SQLite)
+
+There are two separate copies of the live database:
+
+1. **Fly volume snapshots.** Fly.io snapshots the `deve_data` volume every day. `snapshot_retention` in `fly.toml` sets how many days they are kept for new volumes; for the existing volume run `fly volumes update <volume id> --snapshot-retention 30` once.
+2. **Daily file in Telegram.** With `BACKUP_TO_TELEGRAM=1` (set in `fly.toml`) and the Telegram alert secrets, the app sends a compressed copy of the database (`deve-backup-….db.gz`) to the owner's Telegram chat once a day. If it fails, an alert says so, and it tries again 6 hours later. The file contains users' emails (and password hashes): keep that chat private.
+
+A moderator can also download a fresh copy at any time while signed in: `https://pamiri-app.fly.dev/api/admin/backup`.
+
+### Restoring from a backup file
+
+1. Unzip it: `gunzip deve-backup-….db.gz` (gives a `.db` file).
+2. Upload it to the server in place of `/data/deve.db` with `fly ssh sftp shell -a pamiri-app` (`put deve-backup-….db /data/restore.db`), then on the machine (`fly ssh console -a pamiri-app`): `mv /data/restore.db /data/deve.db && rm -f /data/deve.db-wal /data/deve.db-shm`, and restart with `fly machine restart -a pamiri-app`.
+
+Try a restore on Pamiri test first.
+
+### Restoring from a Fly snapshot
+
+`fly volumes list -a pamiri-app`, then `fly volumes snapshots list <volume id>`, then create a new volume from a snapshot: `fly volumes create deve_data --snapshot-id <snapshot id> -a pamiri-app -r fra`, and point the machine at it.
+
 ## Deploying to Render
 
 1. Create a **PostgreSQL** database on Render and copy its **Internal Database URL**.

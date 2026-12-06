@@ -7,6 +7,7 @@ import { storage } from "./storage";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
+import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -132,6 +133,7 @@ export async function registerRoutes(
   await migrateLearning();
   await initMonitor(storage);
   if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
+  startBackupLoop(storage);
 
   // Give moderator rights to the usernames listed in MODERATOR_USERNAMES
   for (const name of Array.from(moderatorUsernames())) {
@@ -1158,6 +1160,20 @@ export async function registerRoutes(
       page: typeof req.body?.page === "string" ? req.body.page : null,
     });
     return res.status(204).end();
+  });
+
+  // Moderator: download a fresh copy of the whole database (SQLite only)
+  app.get("/api/admin/backup", requireModerator, async (_req, res) => {
+    if (!backupsSupported()) return res.status(404).json({ error: "Backups are made by the database provider" });
+    try {
+      const { gz } = await makeBackup(storage);
+      res.setHeader("Content-Type", "application/gzip");
+      res.setHeader("Content-Disposition", `attachment; filename="${backupFileName()}"`);
+      res.setHeader("Cache-Control", "no-store");
+      return res.send(gz);
+    } catch (e) {
+      return sendError(res, e);
+    }
   });
 
   // Moderator inbox: errors and feedback, newest first
