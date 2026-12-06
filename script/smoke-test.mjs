@@ -79,5 +79,19 @@ ok(mod.status === 403, "normal user cannot open moderator endpoints");
 const err = await a("POST", "/api/words", { nonsense: true });
 ok(err.status === 400 && typeof err.data?.error === "string" && !/at |\.ts|stack/i.test(err.data.error), "errors do not leak internals");
 
+// Support system: feedback and crash reports are accepted, the inbox is moderator-only
+const fb = await b("POST", "/api/feedback", { type: "problem", message: "smoke test feedback", page: "#/learn" });
+ok(fb.status === 200 && fb.data?.ok === true, "user can send a problem report");
+const fbEmpty = await b("POST", "/api/feedback", { message: "" });
+ok(fbEmpty.status === 400, "empty feedback is refused");
+const ce = await client()("POST", "/api/client-error", { message: "smoke test client error", page: "#/learn" });
+ok(ce.status === 204, "app crash reports are accepted");
+const inbox = await a("GET", "/api/admin/events");
+ok(inbox.status === 403, "normal user cannot read the reports inbox");
+
+// Leaderboard shows a learner right after they earn XP
+const lbAfter = await b("GET", "/api/leaderboard/summary");
+ok(lbAfter.status === 200 && lbAfter.data?.me && lbAfter.data.me.id === rb.data.id, "learner sees their own place on the leaderboard");
+
 console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed");
 process.exit(failed ? 1 : 0);

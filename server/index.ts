@@ -9,6 +9,10 @@ import pg from "pg";
 import { join } from "path";
 import { SqliteSessionStore } from "./sqliteSessionStore";
 import compression from "compression";
+import { installProcessHandlers, reportServerError } from "./monitor";
+
+// Report crashes anywhere in the process, not only inside requests
+installProcessHandlers();
 
 const app = express();
 const httpServer = createServer(app);
@@ -133,8 +137,9 @@ app.use((req, res, next) => {
 (async () => {
   await registerRoutes(httpServer, app);
 
-  app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+  app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
+    if (status >= 500) reportServerError(err, `${req.method} ${req.originalUrl}`, req.session?.userId ?? null);
 
     if (process.env.NODE_ENV !== "production") {
       console.error("Internal Server Error:", err);

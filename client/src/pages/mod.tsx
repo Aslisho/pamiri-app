@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, X, Shield, Users, BookOpen, Edit3, UserX } from "lucide-react";
+import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { cap } from "@/lib/utils";
 import { ReviewQueue } from "@/pages/add";
 import type { Word, User, WordSuggestion } from "@shared/schema";
 
-type Tab = "review" | "suggestions" | "users";
+type Tab = "review" | "suggestions" | "users" | "reports";
 
 export default function ModPage() {
   const { user } = useUser();
@@ -29,6 +29,7 @@ export default function ModPage() {
     { id: "review", label: "Слова", icon: BookOpen },
     { id: "suggestions", label: "Исправления", icon: Edit3 },
     { id: "users", label: "Юзеры", icon: Users },
+    { id: "reports", label: "Отчёты", icon: Inbox },
   ];
 
   return (
@@ -60,6 +61,7 @@ export default function ModPage() {
       {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
       {activeTab === "suggestions" && <SuggestionsTab />}
       {activeTab === "users" && <UsersTab />}
+      {activeTab === "reports" && <ReportsTab />}
     </div>
   );
 }
@@ -295,6 +297,139 @@ function UsersTab() {
           </CardContent>
         </Card>
       ))}
+    </div>
+  );
+}
+
+// ─── Reports: crashes and user feedback ─────────────────────────────────────
+
+interface AppEvent {
+  id: string;
+  kind: "server_error" | "client_error" | "feedback";
+  message: string;
+  details: string;
+  userId: string | null;
+  page: string | null;
+  status: "new" | "done";
+  createdAt: string;
+}
+
+const KIND_LABEL: Record<AppEvent["kind"], string> = {
+  feedback: "💬 Отзыв",
+  client_error: "🟠 Ошибка в приложении",
+  server_error: "🔴 Ошибка сервера",
+};
+
+function ReportsTab() {
+  const [kind, setKind] = useState<"" | AppEvent["kind"]>("");
+  const [status, setStatus] = useState<"new" | "done">("new");
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const listKey = ["/api/admin/events", kind, status];
+  const { data: events, isLoading, isError, refetch } = useQuery<AppEvent[]>({
+    queryKey: listKey,
+    queryFn: async () =>
+      (await apiRequest("GET", `/api/admin/events?status=${status}${kind ? `&kind=${kind}` : ""}`)).json(),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+
+  const { data: counts } = useQuery<Record<string, number>>({
+    queryKey: ["/api/admin/events/counts"],
+    queryFn: async () => (await apiRequest("GET", "/api/admin/events/counts")).json(),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, next }: { id: string; next: "new" | "done" }) =>
+      apiRequest("POST", `/api/admin/events/${id}/status`, { status: next }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/events/counts"] });
+    },
+  });
+
+  const filters: { id: "" | AppEvent["kind"]; label: string }[] = [
+    { id: "", label: "Все" },
+    { id: "feedback", label: `Отзывы${counts?.feedback ? ` (${counts.feedback})` : ""}` },
+    { id: "client_error", label: `Приложение${counts?.client_error ? ` (${counts.client_error})` : ""}` },
+    { id: "server_error", label: `Сервер${counts?.server_error ? ` (${counts.server_error})` : ""}` },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5">
+        {filters.map((f) => (
+          <Button
+            key={f.id || "all"}
+            size="sm"
+            variant={kind === f.id ? "default" : "secondary"}
+            onClick={() => setKind(f.id)}
+            data-testid={`reports-filter-${f.id || "all"}`}
+          >
+            {f.label}
+          </Button>
+        ))}
+      </div>
+      <div className="flex gap-1.5">
+        <Button size="sm" variant={status === "new" ? "default" : "outline"} onClick={() => setStatus("new")}>Новые</Button>
+        <Button size="sm" variant={status === "done" ? "default" : "outline"} onClick={() => setStatus("done")}>Решённые</Button>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
+      ) : isError ? (
+        <div className="text-center py-8 space-y-2">
+          <p className="text-sm text-muted-foreground">Не удалось загрузить отчёты</p>
+          <Button variant="secondary" size="sm" onClick={() => refetch()}>Повторить</Button>
+        </div>
+      ) : !events || events.length === 0 ? (
+        <p className="text-center py-8 text-sm text-muted-foreground" data-testid="reports-empty">
+          {status === "new" ? "Новых отчётов нет 🎉" : "Пока ничего"}
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {events.map((ev) => (
+            <Card key={ev.id} data-testid={`report-${ev.id}`}>
+              <CardContent className="pt-3 pb-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant="secondary" className="text-[10px]">{KIND_LABEL[ev.kind] ?? ev.kind}</Badge>
+                  <span className="text-[10px] text-muted-foreground">
+                    {new Date(ev.createdAt).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" })}
+                  </span>
+                </div>
+                <p className="text-sm whitespace-pre-wrap break-words">{ev.message}</p>
+                {ev.page && <p className="text-[11px] text-muted-foreground break-all">Страница: {ev.page}</p>}
+                {ev.details && (
+                  <button
+                    type="button"
+                    className="text-[11px] text-primary"
+                    onClick={() => setOpenId(openId === ev.id ? null : ev.id)}
+                  >
+                    {openId === ev.id ? "Скрыть детали" : "Детали"}
+                  </button>
+                )}
+                {openId === ev.id && (
+                  <pre className="text-[10px] bg-muted rounded p-2 overflow-x-auto whitespace-pre-wrap break-all max-h-60">
+                    {ev.details}
+                  </pre>
+                )}
+                <Button
+                  size="sm"
+                  variant={ev.status === "new" ? "default" : "outline"}
+                  className="w-full gap-1"
+                  disabled={statusMutation.isPending}
+                  onClick={() => statusMutation.mutate({ id: ev.id, next: ev.status === "new" ? "done" : "new" })}
+                  data-testid={`button-report-status-${ev.id}`}
+                >
+                  {ev.status === "new" ? <><Check size={14} /> Решено</> : <><RotateCcw size={14} /> Вернуть в новые</>}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

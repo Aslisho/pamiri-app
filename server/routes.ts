@@ -6,6 +6,7 @@ import { foldText } from "@shared/text";
 import { storage } from "./storage";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
+import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -60,6 +61,8 @@ const isRegisterRateLimited = makeRateLimiter(30, 60 * 60_000); // new accounts 
 const isResetRateLimited = makeRateLimiter(10, 15 * 60_000);    // forgot/reset attempts per IP
 const isWordSubmitLimited = makeRateLimiter(30, 60 * 60_000);   // new words per user per hour
 const isSuggestLimited = makeRateLimiter(30, 60 * 60_000);      // suggestions per user per hour
+const isFeedbackLimited = makeRateLimiter(5, 10 * 60_000);      // problem reports / ideas per IP per 10 minutes
+const isClientErrorLimited = makeRateLimiter(20, 10 * 60_000);  // crash reports from one phone per 10 minutes
 
 const WORD_APPROVED_XP = 50;
 const SUGGESTION_APPROVED_XP = 10;
@@ -127,6 +130,7 @@ export async function registerRoutes(
   if (typeof maybeReady === "function") await maybeReady.call(storage);
 
   await migrateLearning();
+  await initMonitor(storage);
   if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
 
   // Give moderator rights to the usernames listed in MODERATOR_USERNAMES
@@ -1113,6 +1117,76 @@ export async function registerRoutes(
     }
 
     return res.json({ sent, skipped, total: users.length });
+  });
+
+  // ===== SUPPORT: feedback, crash reports, moderator inbox =====
+
+  // A user reports a problem or sends an idea (signed in or not)
+  app.post("/api/feedback", (req, res) => {
+    if (isFeedbackLimited(clientIp(req))) {
+      return res.status(429).json({ error: "Слишком много сообщений. Попробуйте через несколько минут." });
+    }
+    const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+    const type = req.body?.type === "idea" ? "idea" : req.body?.type === "word" ? "word" : "problem";
+    const contact = typeof req.body?.contact === "string" ? req.body.contact.trim().slice(0, 200) : "";
+    if (message.length < 3) return res.status(400).json({ error: "Напишите хотя бы пару слов" });
+    if (message.length > 2000) return res.status(400).json({ error: "Сообщение слишком длинное" });
+    const page = typeof req.body?.page === "string" ? req.body.page : null;
+    const ua = String(req.headers["user-agent"] || "").slice(0, 300);
+    report({
+      kind: "feedback",
+      message: `[${type}] ${message}`,
+      details: [contact && `Contact: ${contact}`, `Device: ${ua}`].filter(Boolean).join("\n"),
+      userId: req.session?.userId ?? null,
+      page,
+    });
+    return res.json({ ok: true });
+  });
+
+  // The app on a user's phone hit an error (sent by the error screen and window handlers)
+  app.post("/api/client-error", (req, res) => {
+    if (isClientErrorLimited(clientIp(req))) return res.status(204).end();
+    const message = typeof req.body?.message === "string" ? req.body.message : "";
+    if (!message) return res.status(204).end();
+    const stack = typeof req.body?.stack === "string" ? req.body.stack : "";
+    const ua = String(req.headers["user-agent"] || "").slice(0, 300);
+    report({
+      kind: "client_error",
+      message,
+      details: `${stack}\n\nDevice: ${ua}`.trim(),
+      userId: req.session?.userId ?? null,
+      page: typeof req.body?.page === "string" ? req.body.page : null,
+    });
+    return res.status(204).end();
+  });
+
+  // Moderator inbox: errors and feedback, newest first
+  app.get("/api/admin/events", requireModerator, async (req, res) => {
+    try {
+      const kind = typeof req.query.kind === "string" ? req.query.kind : undefined;
+      const status = typeof req.query.status === "string" ? req.query.status : undefined;
+      return res.json(await listEvents(kind, status, Number(req.query.limit) || 100));
+    } catch (e) {
+      return sendError(res, e);
+    }
+  });
+
+  app.get("/api/admin/events/counts", requireModerator, async (_req, res) => {
+    try {
+      return res.json(await countNewEvents());
+    } catch (e) {
+      return sendError(res, e);
+    }
+  });
+
+  app.post("/api/admin/events/:id/status", requireModerator, async (req, res) => {
+    try {
+      const status = req.body?.status === "new" ? "new" : "done";
+      const ok = await setEventStatus(String(req.params.id), status);
+      return ok ? res.json({ ok: true }) : res.status(404).json({ error: "Not found" });
+    } catch (e) {
+      return sendError(res, e);
+    }
   });
 
   return httpServer;
