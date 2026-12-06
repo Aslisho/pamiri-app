@@ -324,6 +324,29 @@ function ReportsTab() {
   const [kind, setKind] = useState<"" | AppEvent["kind"]>("");
   const [status, setStatus] = useState<"new" | "done">("new");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  // Download a fresh copy of the whole database (for safe keeping)
+  async function downloadBackup() {
+    setDownloading(true);
+    try {
+      const res = await fetch("/api/admin/backup", { credentials: "include", cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || "deve-backup.db.gz";
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      window.alert("Не удалось скачать копию базы");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   const listKey = ["/api/admin/events", kind, status];
   const { data: events, isLoading, isError, refetch } = useQuery<AppEvent[]>({
@@ -375,6 +398,9 @@ function ReportsTab() {
       <div className="flex gap-1.5">
         <Button size="sm" variant={status === "new" ? "default" : "outline"} onClick={() => setStatus("new")}>Новые</Button>
         <Button size="sm" variant={status === "done" ? "default" : "outline"} onClick={() => setStatus("done")}>Решённые</Button>
+        <Button size="sm" variant="outline" className="ml-auto" onClick={downloadBackup} disabled={downloading} data-testid="download-backup">
+          {downloading ? "Готовим…" : "Копия базы"}
+        </Button>
       </div>
 
       {isLoading ? (
