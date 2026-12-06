@@ -7,6 +7,7 @@ import { storage } from "./storage";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
+import { startTelegramBot } from "./telegramBot";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -131,6 +132,8 @@ export async function registerRoutes(
 
   await migrateLearning();
   await initMonitor(storage);
+  // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
+  startTelegramBot();
   if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
 
   // Give moderator rights to the usernames listed in MODERATOR_USERNAMES
