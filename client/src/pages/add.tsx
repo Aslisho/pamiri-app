@@ -116,7 +116,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
     return () => clearTimeout(timer);
   }, [latinPamiri]);
 
-  const { data: duplicateCheck } = useQuery<{ exists: boolean; word: any }>({
+  const { data: duplicateCheck } = useQuery<{ exists: boolean; similar?: boolean; word: any }>({
     queryKey: ["/api/words/check-duplicate", debouncedLatin],
     queryFn: async () => {
       if (!debouncedLatin) return { exists: false, word: null };
@@ -214,13 +214,13 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     value={latinPamiri}
                     onChange={e => setLatinPamiri(e.target.value)}
                     onFocus={() => setFocusedField("latin")}
-                    className={`h-10 ${duplicateCheck?.exists ? "border-primary focus-visible:ring-primary" : ""}`}
+                    className={`h-10 ${duplicateCheck?.exists || duplicateCheck?.similar ? "border-primary focus-visible:ring-primary" : ""}`}
                   />
-                  {duplicateCheck?.exists && (
-                    <div className="flex items-start gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2 mt-1">
+                  {(duplicateCheck?.exists || duplicateCheck?.similar) && (
+                    <div className="flex items-start gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2 mt-1" role="status">
                       <AlertTriangle size={13} className="text-primary mt-0.5 shrink-0" />
                       <div className="text-xs text-primary dark:text-primary">
-                        <span className="font-semibold">Слово уже существует.</span>
+                        <span className="font-semibold">{duplicateCheck.exists ? "Слово уже существует." : "Похожее слово уже есть."}</span>
                         {duplicateCheck.word && (
                           <span> «{cap(duplicateCheck.word.latinPamiri)}» — {duplicateCheck.word.english} / {duplicateCheck.word.russian}</span>
                         )}

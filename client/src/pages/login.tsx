@@ -72,8 +72,17 @@ export default function LoginPage() {
   });
 
   const isPending = loginMutation.isPending || registerMutation.isPending;
+  // Same rule as the server (registerUserSchema), checked while typing so a
+  // Cyrillic or too-short username is explained before the form is sent
+  const usernameProblem =
+    mode !== "register" || username.trim().length === 0 ? null
+    : !/^[A-Za-z0-9_.-]+$/.test(username.trim()) ? "Только латинские буквы, цифры и _ . - (без пробелов)"
+    : username.trim().length < 3 ? "Минимум 3 символа"
+    : username.trim().length > 32 ? "Максимум 32 символа"
+    : null;
   const canSubmit =
     username.trim().length > 0 &&
+    !usernameProblem &&
     password.length >= (mode === "register" ? 6 : 1);
 
   const handleSubmit = () => {
@@ -101,15 +110,29 @@ export default function LoginPage() {
           <CardContent className="pt-6 space-y-5">
             {/* Username */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Имя пользователя</label>
+              <label htmlFor="username" className="text-sm font-medium">
+                {mode === "register" ? "Имя пользователя" : "Имя пользователя или email"}
+              </label>
               <Input
+                id="username"
                 data-testid="input-username"
-                placeholder="Введите имя пользователя"
+                placeholder={mode === "register" ? "Например: aslisho_99" : "Введите имя пользователя или email"}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="h-11"
+                className={`h-11 ${usernameProblem ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                aria-invalid={!!usernameProblem}
+                aria-describedby={mode === "register" ? "username-hint" : undefined}
                 onKeyDown={(e) => e.key === "Enter" && canSubmit && handleSubmit()}
               />
+              {mode === "register" && (
+                <p id="username-hint" className={`text-xs ${usernameProblem ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
+                  {usernameProblem ?? "Латинские буквы, цифры и _ . - · от 3 символов"}
+                </p>
+              )}
             </div>
 
             {/* Display Name - register only */}
@@ -143,10 +166,12 @@ export default function LoginPage() {
 
             {/* Password */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Пароль</label>
+              <label htmlFor="password" className="text-sm font-medium">Пароль</label>
               <Input
+                id="password"
                 data-testid="input-password"
                 type="password"
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
                 placeholder={mode === "register" ? "Минимум 6 символов" : "Введите пароль"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

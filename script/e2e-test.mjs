@@ -284,6 +284,11 @@ if (phase === "main") {
   const wid = add.data?.id;
   const xpBefore = (await author.c.req("GET", "/api/auth/me")).data.totalXp;
   check((await users[4].c.req("POST", "/api/words", { ...newWord, latinPamiri: newWord.latinPamiri.toUpperCase() })).status === 409, "duplicate word (other letter case) rejected");
+  const dupExact = await anon.req("GET", `/api/words/check-duplicate?latin=${encodeURIComponent(newWord.latinPamiri.toUpperCase())}`);
+  check(dupExact.data.exists === true && dupExact.data.word?.id === wid, "duplicate check finds the same spelling");
+  const accented = newWord.latinPamiri.replace("t", "ṭ");
+  const dupSimilar = await anon.req("GET", `/api/words/check-duplicate?latin=${encodeURIComponent(accented)}`);
+  check(dupSimilar.data.exists === false && dupSimilar.data.similar === true && dupSimilar.data.word?.id === wid, "duplicate check hints at a similar spelling (accents ignored)", dupSimilar.data);
   check((await author.c.req("POST", "/api/words", { ...newWord, latinPamiri: `x${rand()}`, category: "Not a category" })).status === 400, "unknown category rejected");
   check((await author.c.req("POST", "/api/words", { ...newWord, latinPamiri: "   " })).status === 400, "blank word rejected");
   check((await author.c.req("POST", "/api/words/" + wid + "/vote", { voteType: "up" })).status === 400, "author cannot vote for own word");
@@ -384,6 +389,22 @@ if (phase === "main") {
   check(lb.data.every(noPrivate), "leaderboard hides email and password");
   check(lb.data.every((u, i) => i === 0 || lb.data[i - 1].totalXp >= u.totalXp), "leaderboard sorted by XP");
   check(!lb.data.some((u) => u.role === "moderator"), "moderators not on the leaderboard");
+  const p1 = await anon.req("GET", "/api/leaderboard?limit=5&offset=0");
+  const p2 = await anon.req("GET", "/api/leaderboard?limit=5&offset=5");
+  check(p1.data.length === 5 && p2.data.length > 0, "leaderboard pages with limit/offset");
+  check(!p2.data.some((u) => p1.data.some((v) => v.id === u.id)), "leaderboard pages don't repeat people");
+  check(p1.data.every((u, i) => u.rank === i + 1) && p2.data.every((u, i) => u.rank === i + 6), "leaderboard ranks continue across pages");
+  const big = await anon.req("GET", "/api/leaderboard?limit=100000");
+  check(Array.isArray(big.data) && big.data.length <= 100, "leaderboard page size is capped");
+  const summary = await alice.c.req("GET", "/api/leaderboard/summary");
+  const all = await anon.req("GET", "/api/leaderboard?limit=100");
+  const aliceAt = all.data.findIndex((u) => u.id === alice.id) + 1;
+  check(summary.data.total >= all.data.length, "summary counts every ranked learner", summary.data);
+  check(aliceAt > 0 && summary.data.me?.rank === aliceAt, `summary gives your own place (${summary.data.me?.rank} vs ${aliceAt})`);
+  check(noPrivate(summary.data.me), "summary hides email and password");
+  const aliceStats = await anon.req("GET", `/api/users/${alice.id}/stats`);
+  check(aliceStats.data.globalRank === aliceAt, "profile rank matches the leaderboard");
+  check((await mod.c.req("GET", "/api/leaderboard/summary")).data.me === null, "moderators have no place on the board");
   const pub = await anon.req("GET", `/api/users/${alice.id}`);
   check(noPrivate(pub.data), "public profile hides email and password");
 

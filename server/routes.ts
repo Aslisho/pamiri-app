@@ -1,6 +1,8 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
+import { clampPage, leaderboardPage, rankedCount, rankOf, LEADERBOARD_PAGE } from "./leaderboard";
+import { foldText } from "@shared/text";
 import { storage } from "./storage";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
@@ -381,15 +383,14 @@ export async function registerRoutes(
     const wordsLearned = progress.filter(p => p.masteryLevel >= 1).length;
     const allWords = await storage.getAllVerifiedWords();
     const communityWords = allWords.filter(w => w.addedByUserId === user.id);
-    const leaderboard = await storage.getLeaderboard();
-    const rank = leaderboard.findIndex(u => u.id === user.id) + 1;
+    const ranked = await rankOf(user.id);
 
     return res.json({
       ...publicUser(user),
       badges,
       wordsLearned,
       wordsContributed: communityWords.length,
-      globalRank: rank || leaderboard.length + 1,
+      globalRank: ranked?.rank ?? null,
     });
   });
 
@@ -408,23 +409,33 @@ export async function registerRoutes(
     return res.json(safeUser(user));
   });
 
-  app.get("/api/leaderboard", async (_req, res) => {
-    const users = await storage.getLeaderboard();
-    return res.json(users.map(publicUser));
+  // Pages through every learner: ?limit=50&offset=0 (limit at most 100)
+  app.get("/api/leaderboard", async (req, res) => {
+    const { limit, offset } = clampPage(req.query.limit, req.query.offset);
+    return res.json(await leaderboardPage(limit, offset));
+  });
+
+  // How many learners are ranked, and the signed-in learner's own place
+  app.get("/api/leaderboard/summary", async (req, res) => {
+    const total = await rankedCount();
+    const me = req.session?.userId ? await rankOf(req.session.userId) : null;
+    return res.json({ total, me, pageSize: LEADERBOARD_PAGE });
   });
 
   // ===== WORDS =====
 
   // Check if a word already exists (by latin spelling)
   app.get("/api/words/check-duplicate", async (req, res) => {
-    const latin = ((req.query.latin as string) || "").trim().toLowerCase();
-    if (!latin) return res.json({ exists: false, word: null });
-    const allWords = await storage.getAllVerifiedWords();
-    const unverified = await storage.getUnverifiedWords();
-    const match = [...allWords, ...unverified].find(
-      w => w.latinPamiri.toLowerCase() === latin
-    );
-    return res.json({ exists: !!match, word: match || null });
+    const raw = (req.query.latin as string) || "";
+    const latin = normalizeAnswer(raw);
+    if (!latin) return res.json({ exists: false, similar: false, word: null });
+    const words = [...(await storage.getAllVerifiedWords()), ...(await storage.getUnverifiedWords())];
+    const exact = words.find(w => normalizeAnswer(w.latinPamiri) === latin);
+    // Same letters without accents: "salomolek" vs "Salōmolek" — worth a look, not a block
+    const folded = foldText(raw);
+    const similar = exact ? undefined : words.find(w => foldText(w.latinPamiri) === folded);
+    const match = exact || similar;
+    return res.json({ exists: !!exact, similar: !exact && !!similar, word: match || null });
   });
 
   app.get("/api/words", async (req, res) => {
@@ -468,9 +479,13 @@ export async function registerRoutes(
       });
 
       // Reject duplicates on the server too (the client check can be skipped)
-      const latin = parsed.latinPamiri.trim().toLowerCase();
+      // Same spelling is fine for a different meaning (the add page says so);
+      // same spelling with the same Russian or English meaning is a duplicate.
+      const latin = normalizeAnswer(parsed.latinPamiri);
+      const sameMeaning = (w: { russian: string; english: string }) =>
+        foldText(w.russian) === foldText(parsed.russian) || foldText(w.english) === foldText(parsed.english);
       const existing = [...(await storage.getAllVerifiedWords()), ...(await storage.getUnverifiedWords())]
-        .find(w => w.latinPamiri.trim().toLowerCase() === latin);
+        .find(w => normalizeAnswer(w.latinPamiri) === latin && sameMeaning(w));
       if (existing) {
         return res.status(409).json({ error: "Такое слово уже есть в словаре или на проверке" });
       }

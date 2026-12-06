@@ -152,7 +152,7 @@ export default function ProfilePage() {
             { label: t("profile.maxStreak"), value: stats?.longestStreak || user.longestStreak, icon: Trophy },
             { label: t("profile.learned"), value: stats?.wordsLearned || 0, icon: BookOpen },
             { label: t("profile.contributed"), value: stats?.wordsContributed || 0, icon: Award },
-            { label: t("profile.rank"), value: `#${stats?.globalRank || "—"}`, icon: Medal },
+            { label: t("profile.rank"), value: stats?.globalRank ? `#${stats.globalRank}` : "—", icon: Medal },
           ].map((s, i) => {
             const Icon = s.icon;
             return (

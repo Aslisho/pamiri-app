@@ -132,7 +132,10 @@ export async function touchStreak(userId: string, now = new Date()) {
 }
 
 /** The streak as it stands now: 0 if it is already broken and freezes can't save it */
-function effectiveStreak(u: LearnerRow, now = new Date()): number {
+export function effectiveStreak(
+  u: Pick<LearnerRow, "last_active_date" | "timezone" | "current_streak" | "streak_freezes">,
+  now = new Date(),
+): number {
   if (!u.last_active_date) return 0;
   const gap = daysBetween(u.last_active_date, localDate(u.timezone, now));
   if (gap <= 1) return u.current_streak;

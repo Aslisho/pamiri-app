@@ -13,6 +13,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 import { CATEGORY_UNLOCKS, getCategoryName, type Word, type WordSuggestion } from "@shared/schema";
+import { foldedIncludes } from "@shared/text";
 
 export default function DictionaryPage() {
   const { user } = useUser();
@@ -60,13 +61,8 @@ export default function DictionaryPage() {
           const matchesCategory = !selectedCategory || w.category === selectedCategory;
           if (!matchesCategory) return false;
           if (!q) return true;
-          return (
-            w.latinPamiri.toLowerCase().includes(q) ||
-            w.english.toLowerCase().includes(q) ||
-            w.russian.toLowerCase().includes(q) ||
-            (w.cyrillicPamiri && w.cyrillicPamiri.toLowerCase().includes(q)) ||
-            (w.tajik && w.tajik.toLowerCase().includes(q))
-          );
+          // Accent-insensitive: "salomolek" finds "Salōmolek", "zord" finds "zorδ"
+          return foldedIncludes(q, w.latinPamiri, w.cyrillicPamiri, w.english, w.russian, w.tajik);
         })
       : words;
 

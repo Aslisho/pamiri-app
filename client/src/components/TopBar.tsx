@@ -29,14 +29,14 @@ export function TopBar() {
 
         <div className="flex items-center gap-1.5">
           <span
-            className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
+            className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold whitespace-nowrap ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
             title={studied ? "Серия: сегодня уже занимались" : "Серия: пройдите урок сегодня"}
             data-testid="text-streak"
           >
             <Flame size={17} fill={studied ? "currentColor" : "none"} />
             {streak}
           </span>
-          <span className="flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold text-accent" title="Высота подъёма: ваш опыт" data-testid="text-altitude">
+          <span className="flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold text-accent whitespace-nowrap" title="Высота подъёма: ваш опыт" data-testid="text-altitude">
             <Mountain size={16} />
             {formatMetres(altitudeFromXp(user.totalXp))}
           </span>

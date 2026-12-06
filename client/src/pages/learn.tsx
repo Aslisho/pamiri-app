@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen } from "lucide-react";
+import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -265,17 +265,22 @@ export default function LearnPage() {
 
   // ── Week of practice (for the streak strip) ─────────────────────
   const week = useMemo(() => {
+    // Every action that keeps the streak alive marks the day: lessons, adding
+    // and checking words. Before, only lessons counted, so a day kept by
+    // reviewing words showed as missed even though the streak went up.
+    const STUDY = new Set(["quiz_complete", "word_contribution", "word_review"]);
     const done = new Set(
-      (xpLog || []).filter((l) => l.actionType === "quiz_complete").map((l) => new Date(l.createdAt).toDateString()),
+      (xpLog || []).filter((l) => STUDY.has(l.actionType)).map((l) => new Date(l.createdAt).toDateString()),
     );
     const today = new Date();
+    if ((learning as { studiedToday?: boolean } | undefined)?.studiedToday) done.add(today.toDateString());
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
     return ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((label, i) => {
       const d = new Date(monday); d.setDate(monday.getDate() + i);
       return { label, done: done.has(d.toDateString()), today: d.toDateString() === today.toDateString(), future: d > today };
     });
-  }, [xpLog]);
+  }, [xpLog, learning]);
 
   if (!user) return null;
 
@@ -322,7 +327,7 @@ export default function LearnPage() {
           </div>
           {introRevealed ? (
             <dl className="mt-6 space-y-2 animate-bounce-in">
-              {([["RU", w.russian, "lang-ru"], ["TJ", w.tajik, "lang-tg"], ["EN", w.english, "lang-en"]] as const)
+              {([["RU", w.russian, "lang-ru"], ["TG", w.tajik, "lang-tg"], ["EN", w.english, "lang-en"]] as const)
                 .filter(([, v]) => v)
                 .map(([code, v, cls]) => (
                   <div key={code} className="flex items-baseline gap-3">
@@ -559,7 +564,12 @@ export default function LearnPage() {
       learning={learning}
       news={news}
       busy={busy}
-      startError={startQuizMutation.isError ? errorText(startQuizMutation.error) : null}
+      startError={
+        startQuizMutation.isError ? errorText(startQuizMutation.error)
+        : startMatchMutation.isError ? errorText(startMatchMutation.error)
+        : introMutation.isError ? errorText(introMutation.error)
+        : null
+      }
       onPathLesson={() => startQuizMutation.mutate(null)}
       sheetCamp={sheetCamp}
       setSheetCamp={setSheetCamp}
@@ -671,6 +681,9 @@ function Trail(props: {
   const { camps, isLoading, lang, week, learning, news, busy, startError, sheetCamp, setSheetCamp } = props;
   const currentRef = useRef<HTMLButtonElement | null>(null);
   const [newsOpen, setNewsOpen] = useState(false);
+  // Which sheet button is loading, so only that one shows a spinner
+  const [pressed, setPressed] = useState<"learn" | "quiz" | "match" | null>(null);
+  useEffect(() => { if (!busy) setPressed(null); }, [busy]);
 
   const list = (camps || []).filter((c) => c.wordCount > 0);
   const currentIndex = list.reduce((acc, c, i) => (c.unlocked ? i : acc), 0);
@@ -821,7 +834,7 @@ function Trail(props: {
 
       {/* Camp sheet */}
       {sheetCamp && (
-        <div className="fixed inset-0 z-[55] bg-foreground/40 flex items-end" onClick={() => setSheetCamp(null)}>
+        <div className="fixed inset-0 z-[55] bg-black/55 flex items-end" onClick={() => { if (!busy) setSheetCamp(null); }}>
           <div className="w-full bg-card dark:bg-[#15121d] border-t border-border rounded-t-3xl animate-sheet" onClick={(e) => e.stopPropagation()} data-testid="camp-sheet">
             <div className="max-w-lg mx-auto p-5 pb-8">
               <div className="w-10 h-1.5 rounded-full bg-border mx-auto mb-4" />
@@ -829,20 +842,23 @@ function Trail(props: {
                 <span className="w-16 h-16 rounded-2xl bg-primary/15 flex items-center justify-center text-4xl" aria-hidden="true">{CATEGORY_ICON[sheetCamp.category] ?? "⛺"}</span>
                 <div>
                   <h2 className="font-display font-black text-xl leading-tight">{getCategoryName(sheetCamp.category, lang)}</h2>
-                  <p className="text-sm text-muted-foreground font-semibold">{sheetCamp.wordCount} слов · {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}</p>
+                  <p className="text-sm text-muted-foreground font-semibold">{sheetCamp.wordCount} {wordsWord(sheetCamp.wordCount)} · {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}</p>
                 </div>
               </div>
+              {startError && !busy && (
+                <p className="text-sm font-bold text-destructive rounded-xl px-3 py-2 mb-3 border-2 border-destructive/30" role="alert">{startError}</p>
+              )}
               {sheetCamp.unlocked ? (
                 <div className="space-y-3">
-                  <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => props.onLearnTopic(sheetCamp.category)} data-testid="button-learn-topic">
-                    <BookOpen size={20} /> Учить слова
+                  <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => { setPressed("learn"); props.onLearnTopic(sheetCamp.category); }} data-testid="button-learn-topic">
+                    {pressed === "learn" ? <><Loader2 size={20} className="animate-spin" /> Загружаем слова…</> : <><BookOpen size={20} /> Учить слова</>}
                   </button>
                   <div className="grid grid-cols-2 gap-3">
-                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => props.onQuizTopic(sheetCamp.category)} data-testid="button-quiz-topic">
-                      <RotateCcw size={18} /> Тест
+                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
+                      {pressed === "quiz" ? <Loader2 size={18} className="animate-spin" /> : <RotateCcw size={18} />} Тест
                     </button>
-                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => props.onMatchTopic(sheetCamp.category)} data-testid="button-match-topic">
-                      <Shuffle size={18} /> Пары
+                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
+                      {pressed === "match" ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />} Пары
                     </button>
                   </div>
                 </div>
@@ -860,4 +876,12 @@ function Trail(props: {
       )}
     </div>
   );
+}
+
+/** 1 слово, 2 слова, 5 слов */
+function wordsWord(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "слово";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "слова";
+  return "слов";
 }

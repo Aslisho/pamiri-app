@@ -17,7 +17,7 @@ export function metresFromXp(xp: number): number {
 }
 
 export function formatMetres(m: number): string {
-  return `${m.toLocaleString("ru-RU")} м`;
+  return `${m.toLocaleString("ru-RU")}\u00A0м`;
 }
 
 /** One picture per topic, used on the trail */
