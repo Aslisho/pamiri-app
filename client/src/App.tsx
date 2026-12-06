@@ -87,6 +87,8 @@ function AppRouter() {
       <Switch>
         <Route path="/"><Redirect to="/learn" /></Route>
         <Route path="/home"><Redirect to="/learn" /></Route>
+        {/* Signed-in people who open a sign-up or login link go to the app, not "page not found" */}
+        <Route path="/login"><Redirect to="/learn" /></Route>
         <Route path="/learn" component={Learn} />
         <Route path="/add" component={Add} />
         <Route path="/dictionary" component={Dictionary} />

@@ -11,10 +11,25 @@ export default defineConfig({
       includeAssets: ["favicon.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"],
       manifest: false,
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // index.html is NOT precached: its precache revision did not change
+        // between builds, so installed apps kept an old page pointing at old
+        // code and never updated. Pages load from the network (cache only
+        // when offline), so every deploy reaches users on their next visit.
+        globPatterns: ["**/*.{js,css,ico,png,svg,woff2}"],
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
         // Daily reminders: the push handler lives in public/push-sw.js
         importScripts: ["push-sw.js"],
         runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === "navigate",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "pages",
+              networkTimeoutSeconds: 5,
+              expiration: { maxEntries: 5 },
+            },
+          },
           {
             urlPattern: /^\/api\//,
             handler: "NetworkFirst",
