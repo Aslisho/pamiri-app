@@ -1,0 +1,37 @@
+name: Deploy to Fly
+
+# Puts main live on pamiri-app.fly.dev, but only after CI has passed on it.
+# A change that fails the tests never reaches users.
+# Needs one GitHub secret, FLY_API_TOKEN (Settings > Secrets and variables >
+# Actions), made with: fly tokens create deploy -a pamiri-app
+# Can also be run by hand: Actions > Deploy to Fly > Run workflow.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Never two deploys at once; a newer one waits for the running one
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Deploy exactly the commit CI tested
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy
+        run: flyctl deploy --remote-only --app pamiri-app
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Check the live app
+        run: node script/live-check.mjs https://pamiri-app.fly.dev

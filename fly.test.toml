@@ -1,0 +1,32 @@
+# Pamiri test: a private test copy of Deve at https://pamiri-test.fly.dev
+# Every pull request is deployed here first, with its own test database,
+# so real users and real data are never touched while you try a change.
+# It sleeps when nobody uses it, so it costs almost nothing.
+
+app = 'pamiri-test'
+primary_region = 'fra'
+
+[build]
+[env]
+  DATABASE_PATH = '/data/deve.db'
+  MODERATOR_USERNAMES = 'kalkut2014'
+  NODE_ENV = 'production'
+  PORT = '5000'
+  APP_URL = 'https://pamiri-test.fly.dev'
+  # No streak reminders from the test copy
+  DISABLE_REMINDER_LOOP = '1'
+
+[[mounts]]
+  source = 'deve_test_data'
+  destination = '/data'
+
+[http_service]
+  internal_port = 5000
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'
