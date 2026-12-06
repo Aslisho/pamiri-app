@@ -1,0 +1,38 @@
+name: Deploy to Pamiri test
+
+# Every pull request goes to Pamiri test, the private test copy, first:
+# https://pamiri-test.fly.dev (own database, never real users' data).
+# Open it, try the change, and merge only when you are happy.
+# The newest pull request wins; re-run this to put another one back.
+# Needs the GitHub secret FLY_TEST_API_TOKEN, made with:
+#   fly tokens create deploy -a pamiri-test
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: fly-test
+  cancel-in-progress: true
+
+jobs:
+  test-site:
+    # Pull requests from forks get no secrets: skip them
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: pamiri-test
+      url: https://pamiri-test.fly.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy this pull request to Pamiri test
+        run: flyctl deploy --remote-only --config fly.test.toml --app pamiri-test
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_TEST_API_TOKEN }}
+      - name: Check Pamiri test
+        run: node script/live-check.mjs https://pamiri-test.fly.dev
+      - name: Summary
+        run: echo "Try it on Pamiri test → https://pamiri-test.fly.dev" >> "$GITHUB_STEP_SUMMARY"
