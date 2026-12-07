@@ -383,6 +383,14 @@ if (phase === "main") {
   check(fixedWord?.english === "community english", "word now shows the community correction");
   check((await users[19].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" })).status === 409, "no voting on a closed correction");
 
+  section("Correction to a starting word (from seed_words.json)");
+  // Releases used to put seed words back as they were, wiping approved corrections
+  const seedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.source === "zarubin");
+  const seedFix = { latinPamiri: `${seedWord.latinPamiri}-e2e`, english: `${seedWord.english} (e2e)`, russian: seedWord.russian };
+  const sug3 = await users[12].c.req("POST", `/api/words/${seedWord.id}/suggest`, seedFix);
+  const sApprove3 = await mod.c.req("POST", `/api/suggestions/${sug3.data?.suggestion?.id}/approve`);
+  check(sApprove3.status === 200 && sApprove3.data.latinPamiri === seedFix.latinPamiri, "moderator approves a correction to a starting word", sApprove3.data);
+
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
   check(Array.isArray(lb.data) && lb.data.length > 0, "leaderboard has users");
@@ -530,6 +538,8 @@ if (phase === "main") {
   writeFileSync(stateFile, JSON.stringify({
     users: users.slice(0, 5).map((u) => ({ username: u.username, password: u.password, id: u.id, cookie: u.c.cookie, ip: u.c.ip })),
     approvedWordId: wid,
+    seedCorrection: { id: seedWord.id, ...seedFix, oldEnglish: seedWord.english,
+      oldCount: (await anon.req("GET", "/api/words")).data.filter((w) => w.english === seedWord.english).length },
     vapidKey: (await anon.req("GET", "/api/push/key")).data.publicKey,
     totalXp: Object.fromEntries(await Promise.all(users.slice(0, 5).map(async (u) => [u.id, (await u.c.req("GET", "/api/auth/me")).data.totalXp]))),
   }));
@@ -547,6 +557,11 @@ if (phase === "restart") {
   }
   const words = await client().req("GET", "/api/words");
   check(words.data.some((w) => w.id === st.approvedWordId && w.verified), "approved community word kept after restart");
+  const sc = words.data.find((w) => w.id === st.seedCorrection.id);
+  check(sc?.latinPamiri === st.seedCorrection.latinPamiri && sc?.english === st.seedCorrection.english,
+    "approved correction to a starting word kept after a release", sc);
+  check(words.data.filter((w) => w.english === st.seedCorrection.oldEnglish).length === st.seedCorrection.oldCount,
+    "the old version of the corrected word did not come back as a copy");
   check((await client().req("GET", "/api/push/key")).data.publicKey === st.vapidKey, "push key kept after restart (devices stay subscribed)");
 }
 
