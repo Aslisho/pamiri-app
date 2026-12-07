@@ -127,6 +127,8 @@ function seedFieldsDiffer(row: any, entry: any): boolean {
 
 /** One-time job: re-apply approved corrections that earlier releases reverted. */
 const RESTORE_FLAG = "restored_approved_corrections_v1";
+/** Second pass: corrections whose word the first pass could not find (also matches by Shugni spelling). */
+const RESTORE_FLAG_V2 = "restored_orphaned_corrections_v2";
 
 // ─── PostgreSQL Storage ─────────────────────────────────────────────────────
 
@@ -151,7 +153,8 @@ export class PostgresStorage implements IStorage {
     await this.initTables();
     await this.loadSeedData();
     await this.markSeedOrigins();
-    await this.restoreApprovedCorrectionsOnce();
+    await this.restoreApprovedCorrectionsOnce(RESTORE_FLAG, false);
+    await this.restoreApprovedCorrectionsOnce(RESTORE_FLAG_V2, true);
     await this.updateSeedData();
   }
 
@@ -356,9 +359,9 @@ export class PostgresStorage implements IStorage {
     }
   }
 
-  private async restoreApprovedCorrectionsOnce() {
+  private async restoreApprovedCorrectionsOnce(flagKey: string, orphansOnly: boolean) {
     try {
-      const flag = await this.pool.query(`SELECT value FROM app_meta WHERE key = $1`, [RESTORE_FLAG]);
+      const flag = await this.pool.query(`SELECT value FROM app_meta WHERE key = $1`, [flagKey]);
       if (flag.rows.length) return;
       const { rows: approved } = await this.pool.query(
         `SELECT * FROM word_suggestions WHERE status = 'approved' ORDER BY id`
@@ -367,6 +370,7 @@ export class PostgresStorage implements IStorage {
       let restored = 0;
       for (const s of approved) {
         let { rows: [word] } = await this.pool.query(`SELECT * FROM words WHERE id = $1`, [s.word_id]);
+        if (word && orphansOnly) continue;
         if (!word) {
           // The word was deleted and re-added by a release: find the re-added copy
           let { rows: c } = await this.pool.query(
@@ -374,6 +378,10 @@ export class PostgresStorage implements IStorage {
           if (c.length !== 1) {
             ({ rows: c } = await this.pool.query(
               `SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(russian) = LOWER($1)`, [s.russian]));
+          }
+          if (c.length !== 1) {
+            ({ rows: c } = await this.pool.query(
+              `SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(latin_pamiri) = LOWER($1)`, [s.latin_pamiri]));
           }
           if (c.length !== 1) {
             console.log(`Restore: could not find the word for approved correction ${s.id} (${s.latin_pamiri} = ${s.english}); left as is`);
@@ -396,7 +404,7 @@ export class PostgresStorage implements IStorage {
           console.log(`Restore: word ${word.id} ${word.latin_pamiri} (${word.english}) -> ${s.latin_pamiri} (${s.english})`);
         }
       }
-      await this.pool.query(`INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [RESTORE_FLAG, now]);
+      await this.pool.query(`INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [flagKey, now]);
       console.log(`Restore: re-applied ${restored} of ${approved.length} approved corrections`);
     } catch (e) {
       console.error("Failed to restore approved corrections:", e);
@@ -1127,7 +1135,8 @@ if (process.env.DATABASE_URL) {
       this.dbPath = dbPath;
       this.loadSeedData();
       this.markSeedOrigins();
-      this.restoreApprovedCorrectionsOnce();
+      this.restoreApprovedCorrectionsOnce(RESTORE_FLAG, false);
+      this.restoreApprovedCorrectionsOnce(RESTORE_FLAG_V2, true);
       this.updateSeedData();
     }
     async sqlAll(sql: string, params: unknown[] = []): Promise<any[]> { return this.db.prepare(sql).all(...params); }
@@ -1177,14 +1186,15 @@ if (process.env.DATABASE_URL) {
         this.db.prepare(`UPDATE words SET edited_at = ? WHERE edited_at IS NULL AND id IN (SELECT word_id FROM word_suggestions WHERE status = 'approved')`).run(new Date().toISOString());
       } catch (e) { console.error("Failed to mark seed words:", e); }
     }
-    private restoreApprovedCorrectionsOnce() {
+    private restoreApprovedCorrectionsOnce(flagKey: string, orphansOnly: boolean) {
       try {
-        if (this.db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(RESTORE_FLAG)) return;
-        const approved = this.db.prepare(`SELECT * FROM word_suggestions WHERE status = 'approved' ORDER BY id`).all() as any[];
+        if (this.db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(flagKey)) return;
+        let approved = this.db.prepare(`SELECT * FROM word_suggestions WHERE status = 'approved' ORDER BY id`).all() as any[];
+        if (orphansOnly) approved = approved.filter((s) => !this.db.prepare(`SELECT 1 FROM words WHERE id = ?`).get(s.word_id));
         const now = new Date().toISOString();
         if (approved.length > 0) {
           // Keep a copy of the database as it was, next to it on the same disk
-          const file = join(dirname(this.dbPath), `deve-before-restore-${now.slice(0, 10)}.db`);
+          const file = join(dirname(this.dbPath), `deve-before-restore${orphansOnly ? "-v2" : ""}-${now.slice(0, 10)}.db`);
           if (!existsSync(file)) this.db.exec(`VACUUM INTO '${file.replace(/'/g, "")}'`);
           console.log(`Restore: copy of the database before the restore saved as ${file}`);
         }
@@ -1196,6 +1206,7 @@ if (process.env.DATABASE_URL) {
               // The word was deleted and re-added by a release: find the re-added copy
               let c = this.db.prepare(`SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(english) = LOWER(?)`).all(s.english) as any[];
               if (c.length !== 1) c = this.db.prepare(`SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(russian) = LOWER(?)`).all(s.russian) as any[];
+              if (c.length !== 1) c = this.db.prepare(`SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(latin_pamiri) = LOWER(?)`).all(s.latin_pamiri) as any[];
               if (c.length !== 1) { console.log(`Restore: could not find the word for approved correction ${s.id} (${s.latin_pamiri} = ${s.english}); left as is`); continue; }
               word = c[0];
               this.db.prepare(`UPDATE word_suggestions SET word_id = ? WHERE word_id = ?`).run(word.id, s.word_id);
@@ -1205,7 +1216,7 @@ if (process.env.DATABASE_URL) {
             this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, edited_at = COALESCE(edited_at, ?) WHERE id = ?`).run(s.latin_pamiri, s.cyrillic_pamiri, s.english, s.russian, now, word.id);
             if (changed) { restored++; console.log(`Restore: word ${word.id} ${word.latin_pamiri} (${word.english}) -> ${s.latin_pamiri} (${s.english})`); }
           }
-          this.db.prepare(`INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)`).run(RESTORE_FLAG, now);
+          this.db.prepare(`INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)`).run(flagKey, now);
         });
         run();
         console.log(`Restore: re-applied ${restored} of ${approved.length} approved corrections`);
