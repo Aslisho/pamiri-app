@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { User } from "@shared/schema";
 import { reportServerError } from "./monitor";
+import { createHash } from "crypto";
 
 /**
  * The signed-in user's own record: everything except the password hash.
@@ -102,4 +103,108 @@ export function signIn(req: Request, user: User): Promise<void> {
       req.session.save((err2) => (err2 ? reject(err2) : resolve()));
     });
   });
+}
+
+/**
+ * Counts only failures (wrong password, wrong reset code). `blocked` answers
+ * true once a key has failed `limit` times inside the window; successes are
+ * never counted, so a user who types the right password is never slowed down.
+ */
+export function makeFailureCounter(limit: number, windowMs: number) {
+  const fails = new Map<string, number[]>();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    fails.forEach((list, key) => {
+      const fresh = list.filter((t) => now - t < windowMs);
+      if (fresh.length === 0) fails.delete(key);
+      else fails.set(key, fresh);
+    });
+  }, Math.max(windowMs, 60_000));
+  timer.unref?.();
+  const recent = (key: string) => (fails.get(key) || []).filter((t) => Date.now() - t < windowMs);
+  return {
+    blocked: (key: string) => recent(key).length >= limit,
+    fail: (key: string) => {
+      const list = recent(key);
+      list.push(Date.now());
+      fails.set(key, list);
+    },
+    clear: (key: string) => {
+      fails.delete(key);
+    },
+  };
+}
+
+/** Escape text before putting it inside an HTML email. */
+export function escapeHtml(s: string): string {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** sha256 hashes ('sha256-…') of the inline <script> blocks in an HTML page, for the CSP. */
+export function inlineScriptHashes(html: string): string[] {
+  const out: string[] = [];
+  const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    if (!m[1].trim()) continue;
+    out.push(`'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
+  }
+  return out;
+}
+
+/**
+ * Content Security Policy: the page may only run its own scripts (plus the
+ * known inline theme script), load fonts from Google Fonts, and talk to its
+ * own server. This stops injected scripts from running or sending data away.
+ */
+export function buildCsp(scriptHashes: string[]): string {
+  return [
+    "default-src 'self'",
+    `script-src 'self' ${scriptHashes.join(" ")}`.trim(),
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+/**
+ * Refuse changes (POST, PUT, DELETE…) to /api that a browser sends from
+ * another website. Session cookies are SameSite=Lax already; this is a second
+ * lock on the same door (cross-site request forgery).
+ */
+export function sameOriginGuard(allowedOrigin?: string) {
+  return (req: Request, res: Response, next: () => void) => {
+    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+    if (!req.path.startsWith("/api/")) return next();
+    const site = req.headers["sec-fetch-site"];
+    const origin = req.headers.origin;
+    if (typeof origin === "string" && origin && origin !== "null") {
+      if (allowedOrigin && origin === allowedOrigin) return next();
+      let host = "";
+      try {
+        host = new URL(origin).host;
+      } catch {
+        /* bad origin: refused below */
+      }
+      const reqHost = req.headers["x-forwarded-host"] || req.headers.host;
+      if (host && host === reqHost) return next();
+      return res.status(403).json({ error: "Запрос с другого сайта отклонён" });
+    }
+    if (site === "cross-site" && !allowedOrigin) {
+      return res.status(403).json({ error: "Запрос с другого сайта отклонён" });
+    }
+    return next();
+  };
 }
