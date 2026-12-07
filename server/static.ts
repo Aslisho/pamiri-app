@@ -22,7 +22,21 @@ export function serveStatic(app: Express) {
     },
   }));
 
-  // fall through to index.html if the file doesn't exist
+  // A missing file (an old /assets/page-abc123.js after a new deploy, or any
+  // path with a file extension) must answer 404, not index.html: otherwise the
+  // browser gets HTML where it expected JavaScript and the page crashes with
+  // "'text/html' is not a valid JavaScript MIME type" instead of reloading.
+  app.use((req, res, next) => {
+    const p = req.path;
+    if (p.startsWith("/assets/") || /\.[a-z0-9]{1,8}$/i.test(p)) {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(404).type("text/plain").send("Not found");
+      return;
+    }
+    next();
+  });
+
+  // fall through to index.html for app pages
   app.use("/{*path}", (_req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     res.sendFile(path.resolve(distPath, "index.html"));

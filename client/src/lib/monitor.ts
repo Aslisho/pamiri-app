@@ -46,7 +46,7 @@ export function reportClientError(message: string, stack?: string): void {
 /** After a new deploy, an open tab asks for old page files that no longer exist */
 export function isStaleChunkError(err: unknown): boolean {
   const m = String((err as any)?.message || err || "");
-  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|Loading chunk .* failed/i.test(m);
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|Loading chunk .* failed|Unable to preload CSS|is not a valid JavaScript MIME type/i.test(m);
 }
 
 const RELOAD_KEY = "deve-stale-reload-at";
@@ -65,6 +65,10 @@ export function reloadForNewVersion(): boolean {
 }
 
 export function installGlobalErrorHandlers(): void {
+  // Vite's own signal that a page file of an older version could not be loaded
+  window.addEventListener("vite:preloadError", (e) => {
+    if (reloadForNewVersion()) e.preventDefault();
+  });
   window.addEventListener("error", (e) => {
     if (isStaleChunkError(e.error || e.message) && reloadForNewVersion()) return;
     reportClientError(e.message || String(e.error), e.error?.stack);
