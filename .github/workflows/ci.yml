@@ -84,6 +84,8 @@ jobs:
       - name: Restart server — data and logins must survive
         run: |
           kill $(cat server.pid); sleep 2
+          # Act like a release that changed seed_words.json, so the seed sync runs
+          echo >> seed_words.json
           node dist/index.cjs > server2.log 2>&1 &
           echo $! > server.pid
           for i in $(seq 1 40); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
