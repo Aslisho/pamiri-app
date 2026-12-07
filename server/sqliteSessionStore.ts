@@ -74,6 +74,14 @@ export class SqliteSessionStore extends session.Store {
     }
   }
 
+  /** Sign a user out everywhere, except the session `keepSid` (if given). */
+  destroyByUser(userId: string, keepSid?: string): number {
+    const r = this.db
+      .prepare("DELETE FROM sessions WHERE json_extract(sess, '$.userId') = ? AND sid != ?")
+      .run(userId, keepSid ?? "");
+    return r.changes;
+  }
+
   touch(sid: string, sess: session.SessionData, cb?: (err?: any) => void) {
     try {
       this.db.prepare("UPDATE sessions SET expires = ? WHERE sid = ?").run(this.expiryOf(sess), sid);
