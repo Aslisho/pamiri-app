@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users } from "lucide-react";
@@ -15,6 +15,7 @@ import { cap } from "@/lib/utils";
 import { getCategoryName } from "@shared/schema";
 import { useAbout } from "@/components/AboutYouDialog";
 import { HelpTip } from "@/components/HelpTip";
+import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
 
 // "Слова": the community words page. People scroll words like a social feed,
 // vote "верно / неверно", comment, and propose corrections. Pending words are
@@ -631,6 +632,7 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
     russian: word.russian, english: word.english, tajik: word.tajik, note: "",
   });
   const [moreFields, setMoreFields] = useState(false);
+  const latinRef = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const hasChanges = (["latinPamiri", "cyrillicPamiri", "russian", "english", "tajik"] as const)
     .some((k) => f[k].trim() !== (word[k] || "").trim());
@@ -656,7 +658,8 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
         <button onClick={onClose} aria-label="Закрыть"><X size={14} /></button>
       </div>
       <div className="space-y-2">
-        <Input value={f.latinPamiri} onChange={set("latinPamiri")} placeholder="Шугнанский" className="h-9 text-sm" data-testid="fix-latin" />
+        <Input ref={latinRef} value={f.latinPamiri} onChange={set("latinPamiri")} placeholder="Шугнанский" className="h-9 text-sm" data-testid="fix-latin" />
+        <PamiriKeyboard onKeyPress={(c) => insertAtCursor(latinRef.current, f.latinPamiri, c, (v) => setF((p) => ({ ...p, latinPamiri: v })))} />
         <Input value={f.russian} onChange={set("russian")} placeholder="Русский" className="h-9 text-sm" />
         {moreFields ? (
           <>

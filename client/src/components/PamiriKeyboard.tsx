@@ -1,10 +1,25 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { BookOpen, X } from "lucide-react";
 
-const LATIN_SPECIAL = [
-  ["ā", "č", "ê", "š", "ž", "ů", "ẋ"],
-  ["ɣ", "ɣ̌", "δ", "ϑ", "ʓ"],
+/*
+ * Special Shugni letters, always shown together with how each one sounds and an
+ * example word (owner request, 8 Dec 2026: "both the letters and the instruction
+ * for letters should be visible" when adding or fixing a word).
+ * The sounds and examples are the ones the app's letter guide already had; do not
+ * add new Shugni examples here unless a native speaker gives them.
+ */
+export const LATIN_LETTERS = [
+  { char: "ā", sound: "ā", example: "āga / agā", meaning: "если / пробужд." },
+  { char: "č", sound: "ch · ч", example: "čodar", meaning: "простыня" },
+  { char: "ê", sound: "э", example: "mênat", meaning: "труд" },
+  { char: "š", sound: "sh · ш", example: "šamol", meaning: "ветер" },
+  { char: "ž", sound: "zh · ж", example: "žow", meaning: "корова" },
+  { char: "ů", sound: "ū · ӯ", example: "ůn", meaning: "да" },
+  { char: "ẋ", sound: "х̌", example: "ẋac", meaning: "вода" },
+  { char: "ɣ", sound: "ғ", example: "ɣulla", meaning: "большой" },
+  { char: "ɣ̌", sound: "гь", example: "ɣ̌inik", meaning: "женщина" },
+  { char: "δ", sound: "дь", example: "δusten", meaning: "руки" },
+  { char: "ϑ", sound: "тh", example: "ϑir", meaning: "пепел" },
+  { char: "ʓ", sound: "зь", example: "ʓulik", meaning: "маленький" },
 ];
 
 const CYRILLIC_SPECIAL = [
@@ -12,93 +27,86 @@ const CYRILLIC_SPECIAL = [
   ["тъ", "ҳ", "хь", "ч̣"],
 ];
 
-const CHAR_GUIDE = [
-  { chars: "Žž", sound: "zh · ж", example: "žow", meaning: "cow · корова" },
-  { chars: "Šš", sound: "sh · ш", example: "šamol", meaning: "wind · ветер" },
-  { chars: "Čč", sound: "ch · ч", example: "čodar", meaning: "bedsheet · простыня" },
-  { chars: "Êê", sound: "э", example: "mênat", meaning: "effort · труд" },
-  { chars: "Ůů", sound: "ū · ӯ", example: "ůn", meaning: "yes · да" },
-  { chars: "Āā", sound: "ā", example: "āga / agā", meaning: "if · если / пробужд." },
-  { chars: "Ẋẋ", sound: "х̌", example: "ẋac", meaning: "water · вода" },
-  { chars: "Ɣɣ", sound: "ғ", example: "ɣulla", meaning: "big · большой" },
-  { chars: "Ɣ̌ɣ̌", sound: "гь", example: "ɣ̌inik", meaning: "woman · женщина" },
-  { chars: "Ӡʓ", sound: "зь", example: "ʓulik", meaning: "small · маленький" },
-  { chars: "Δδ", sound: "дь", example: "δusten", meaning: "arms · руки" },
-  { chars: "Ɵϑ", sound: "тh", example: "ϑir", meaning: "ash · пепел" },
-];
+/** Puts `char` where the cursor is in `el` (or at the end) and returns the new text. */
+export function insertAtCursor(
+  el: HTMLInputElement | null,
+  value: string,
+  char: string,
+  setValue: (v: string) => void,
+) {
+  const start = el?.selectionStart ?? value.length;
+  const end = el?.selectionEnd ?? value.length;
+  const next = value.slice(0, start) + char + value.slice(end);
+  setValue(next);
+  const caret = start + char.length;
+  requestAnimationFrame(() => {
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(caret, caret);
+  });
+}
 
 interface PamiriKeyboardProps {
-  script: "latin" | "cyrillic";
+  script?: "latin" | "cyrillic";
   onKeyPress: (char: string) => void;
 }
 
-export function PamiriKeyboard({ script, onKeyPress }: PamiriKeyboardProps) {
-  const [showGuide, setShowGuide] = useState(false);
-  const rows = script === "latin" ? LATIN_SPECIAL : CYRILLIC_SPECIAL;
+export function PamiriKeyboard({ script = "latin", onKeyPress }: PamiriKeyboardProps) {
+  // Keep focus (and the phone keyboard) in the text field when a letter is tapped.
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
-  return (
-    <div className="bg-muted/60 border border-border rounded-xl overflow-hidden" data-testid="pamiri-keyboard">
-      {showGuide ? (
-        <div className="p-3">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
-              Xuɣ̌nůnê arfen · Шугнанский алфавит
-            </p>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setShowGuide(false)}
-              className="text-muted-foreground hover:text-foreground p-0.5"
-            >
-              <X size={15} />
-            </button>
-          </div>
-          <div className="space-y-1.5">
-            {CHAR_GUIDE.map(({ chars, sound, example, meaning }) => (
-              <div key={chars} className="flex items-center gap-2 text-xs">
-                <span className="font-bold text-sm w-9 shrink-0">{chars}</span>
-                <span className="text-muted-foreground w-10 shrink-0">{sound}</span>
-                <span className="font-medium shrink-0">{example}</span>
-                <span className="text-muted-foreground truncate">— {meaning}</span>
-              </div>
+  if (script === "cyrillic") {
+    return (
+      <div className="bg-muted/60 border border-border rounded-xl p-2 space-y-1.5" data-testid="pamiri-keyboard">
+        {CYRILLIC_SPECIAL.map((row, i) => (
+          <div key={i} className="flex items-center justify-center gap-1">
+            {row.map((char) => (
+              <Button
+                key={char}
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-9 min-w-[38px] px-2 text-sm font-medium"
+                onMouseDown={keepFocus}
+                onClick={() => onKeyPress(char)}
+                data-testid={`key-${char}`}
+              >
+                {char}
+              </Button>
             ))}
           </div>
-        </div>
-      ) : (
-        <div className="p-2 space-y-1.5">
-          {rows.map((row, i) => (
-            <div key={i} className="flex items-center justify-center gap-1">
-              {row.map((char) => (
-                <Button
-                  key={char}
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-9 min-w-[38px] px-2 text-sm font-medium"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => onKeyPress(char)}
-                  data-testid={`key-${char}`}
-                >
-                  {char}
-                </Button>
-              ))}
-            </div>
-          ))}
-          {script === "latin" && (
-            <div className="flex justify-center pt-0.5">
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setShowGuide(true)}
-                className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors py-0.5"
-              >
-                <BookOpen size={12} />
-                Xuɣ̌nůnê arfen — как писать буквы
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-muted/60 border border-border rounded-xl p-2" data-testid="pamiri-keyboard">
+      <p className="text-[11px] text-muted-foreground px-0.5 pb-1.5">
+        Особые буквы · звук · пример. Нажмите букву, чтобы вставить её.
+      </p>
+      <div className="grid grid-cols-2 gap-1">
+        {LATIN_LETTERS.map(({ char, sound, example, meaning }) => (
+          <button
+            key={char}
+            type="button"
+            onMouseDown={keepFocus}
+            onClick={() => onKeyPress(char)}
+            className="flex items-center gap-2 rounded-lg bg-background border border-border px-2 py-1 text-left active:scale-[0.98] hover:border-primary/50 transition"
+            data-testid={`key-${char}`}
+            aria-label={`Вставить ${char}, звук ${sound}, например ${example}`}
+          >
+            <span className="text-lg font-bold w-6 text-center shrink-0 leading-none">{char}</span>
+            <span className="min-w-0 leading-tight">
+              <span className="block text-[11px] text-muted-foreground truncate">как {sound}</span>
+              <span className="block text-[11px] leading-snug">
+                <b className="font-semibold">{example}</b>
+                <span className="text-muted-foreground"> — {meaning}</span>
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
