@@ -31,6 +31,20 @@ export async function migrateLearning() {
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   )`);
+  // What happened to each person's votes, so being right can be rewarded once
+  // and shown back to them ("Сообщество согласилось с вами"). 8 Dec 2026.
+  await storage.sqlRun(`CREATE TABLE IF NOT EXISTS vote_outcomes (
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item_id INTEGER NOT NULL,
+    label TEXT NOT NULL,
+    matched INTEGER NOT NULL,
+    xp INTEGER NOT NULL DEFAULT 0,
+    settled_at TEXT NOT NULL,
+    seen INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, kind, item_id)
+  )`);
+  await tryRun("CREATE INDEX IF NOT EXISTS idx_vote_outcomes_unseen ON vote_outcomes(user_id, seen)");
   await tryRun("CREATE INDEX IF NOT EXISTS idx_progress_due ON user_progress(user_id, next_review_at)");
   await tryRun("CREATE INDEX IF NOT EXISTS idx_xp_logs_user_time ON xp_logs(user_id, created_at)");
   // Words reviewed before spaced repetition existed are due now
@@ -316,7 +330,8 @@ export const CONSENSUS = {
   /** Turn down when less than this share is "yes" */
   rejectShare: 0.4,
   activeDays: 30,
-  reviewerAgreementXp: 3,
+  /** XP for a vote that matches the final decision; the vote itself earns nothing (8 Dec 2026) */
+  reviewerAgreementXp: 8,
   /** A native speaker's vote counts this many times (owner decision, 8 Dec 2026) */
   nativeWeight: 2,
 };
@@ -350,10 +365,60 @@ export function decide(up: number, down: number, required: number): Decision {
   return "pending";
 }
 
-async function rewardAgreeingVoters(table: "word_votes" | "suggestion_votes", idCol: string, id: number, side: "up" | "down", label: string) {
-  const voters = await storage.sqlAll(`SELECT user_id FROM ${table} WHERE ${idCol} = ? AND vote_type = ?`, [id, side]);
+// ─── Checking rewards ───────────────────────────────────────────────────────
+// Votes earn XP only when they match the final decision, so voting at random
+// never pays and "Не знаю" is always the safe choice.
+
+/** Checker badges: votes that matched the decision, while staying accurate */
+export const CHECKER_BADGES = [
+  { type: "checker_10", matched: 10 },
+  { type: "checker_50", matched: 50 },
+  { type: "checker_150", matched: 150 },
+] as const;
+export const CHECKER_MIN_ACCURACY = 0.7;
+/** Accuracy is shown once this many votes are decided */
+export const CHECKER_MIN_DECIDED = 5;
+
+export async function checkerStats(userId: string) {
+  const rows = await storage.sqlAll(
+    "SELECT COUNT(*) AS decided, SUM(matched) AS matched FROM vote_outcomes WHERE user_id = ?", [userId]);
+  const decided = num(rows[0]?.decided), matched = num(rows[0]?.matched);
+  return { decided, matched, accuracy: decided ? matched / decided : 0 };
+}
+
+async function grantCheckerBadges(userId: string) {
+  const { matched, accuracy } = await checkerStats(userId);
+  if (accuracy < CHECKER_MIN_ACCURACY) return;
+  for (const b of CHECKER_BADGES) {
+    if (matched >= b.matched && !(await storage.hasBadge(userId, b.type))) {
+      await storage.createBadge({ userId, badgeType: b.type });
+    }
+  }
+}
+
+/**
+ * A word or correction was decided: remember for every voter whether they
+ * were right, and give XP to those who were. Safe to call twice.
+ */
+export async function settleVoters(
+  table: "word_votes" | "suggestion_votes", idCol: string, id: number,
+  side: "up" | "down", kind: "word" | "correction", label: string,
+) {
+  const voters = await storage.sqlAll(`SELECT user_id, vote_type FROM ${table} WHERE ${idCol} = ?`, [id]);
+  const now = new Date().toISOString();
   for (const v of voters) {
-    await awardXp(v.user_id, CONSENSUS.reviewerAgreementXp, "review_agreement", label);
+    const matched = v.vote_type === side;
+    const xp = matched ? CONSENSUS.reviewerAgreementXp : 0;
+    const added = await storage.sqlRun(
+      `INSERT INTO vote_outcomes (user_id, kind, item_id, label, matched, xp, settled_at, seen)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT (user_id, kind, item_id) DO NOTHING`,
+      [v.user_id, kind, id, label, matched ? 1 : 0, xp, now]);
+    if (added !== 1) continue;
+    if (matched) {
+      await awardXp(v.user_id, xp, "review_agreement",
+        side === "up" ? `Сообщество согласилось с вами: ${label}` : `Сообщество согласилось убрать: ${label}`);
+    }
+    await grantCheckerBadges(v.user_id);
   }
 }
 
@@ -375,13 +440,13 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
     const claimed = await storage.sqlRun("UPDATE words SET verified = 1 WHERE id = ? AND verified = 0", [wordId]);
     if (claimed === 1) {
       await onApproved({ ...word, verified: true });
-      await rewardAgreeingVoters("word_votes", "word_id", wordId, "up", `Community agreed: ${word.latinPamiri}`);
+      await settleVoters("word_votes", "word_id", wordId, "up", "word", word.latinPamiri);
     }
   } else if (decision === "rejected") {
     // Reward first, then remove the word and its votes
     const stillThere = await storage.sqlRun("UPDATE words SET source = 'rejected' WHERE id = ? AND verified = 0 AND source <> 'rejected'", [wordId]);
     if (stillThere === 1) {
-      await rewardAgreeingVoters("word_votes", "word_id", wordId, "down", `Community agreed to remove: ${word.latinPamiri}`);
+      await settleVoters("word_votes", "word_id", wordId, "down", "word", word.latinPamiri);
       await storage.deleteWord(wordId);
     }
   }
@@ -400,10 +465,10 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const decision = decide(up, down, required);
   if (decision === "approved") {
     await onApproved();
-    await rewardAgreeingVoters("suggestion_votes", "suggestion_id", suggestionId, "up", `Community agreed on a correction`);
+    await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "up", "correction", s.latinPamiri);
   } else if (decision === "rejected") {
     const claimed = await storage.sqlRun("UPDATE word_suggestions SET status = 'rejected' WHERE id = ? AND status = 'pending'", [suggestionId]);
-    if (claimed === 1) await rewardAgreeingVoters("suggestion_votes", "suggestion_id", suggestionId, "down", `Community agreed to drop a correction`);
+    if (claimed === 1) await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "down", "correction", s.latinPamiri);
   }
   return decision;
 }

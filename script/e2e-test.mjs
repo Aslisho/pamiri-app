@@ -311,13 +311,19 @@ if (phase === "main") {
   for (let i = 4; i < 4 + rules.requiredVotes + 1 && auto === null; i++) {
     const r = await users[i].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
     check(r.status === 200, `vote ${i - 3}`, r.data);
-    if (i === 4) check(r.data.xpEarned === 5, "first review earns 5 XP");
+    if (i === 4) check(r.data.xpEarned === 0, "a vote by itself earns no XP");
     if (i - 3 < rules.requiredVotes) check(r.data.decision === "pending", `still pending after ${i - 3} votes`);
     if (r.data?.autoApproved) auto = i - 3;
   }
   check(auto === rules.requiredVotes, `approved exactly when ${rules.requiredVotes} votes are in (got ${auto})`);
   const voterXp1 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
-  check(voterXp1 - voterXp0 === 5 + 3, `reviewer got 5 XP for reviewing + 3 for agreeing with the community (got ${voterXp1 - voterXp0})`);
+  check(voterXp1 - voterXp0 === 8, `reviewer got 8 XP only for agreeing with the community (got ${voterXp1 - voterXp0})`);
+  const chk = await users[4].c.req("GET", "/api/me/checking");
+  check(chk.status === 200 && chk.data.unseen.items.some((it) => it.id === wid && it.matched && it.xp === 8), "checking results show the word went your way", chk.data);
+  check(chk.data.decided >= 1 && chk.data.matched >= 1, "checking counts decided votes", chk.data);
+  check((await users[4].c.req("POST", "/api/me/checking/seen")).status === 200, "checking results marked as seen");
+  check((await users[4].c.req("GET", "/api/me/checking")).data.unseen.count === 0, "seen results are not shown again");
+  check((await anon.req("GET", "/api/me/checking")).status === 401, "checking results need sign-in");
   const again = await users[4].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
   check(again.data?.xpEarned === 0, "voting twice gives no extra XP");
   const xpAfter = (await author.c.req("GET", "/api/auth/me")).data.totalXp;
@@ -356,6 +362,20 @@ if (phase === "main") {
   }
   check(rejectedAt === req2, `rejected when ${req2} "wrong" votes are in (got ${rejectedAt})`);
   check(!(await mod.c.req("GET", "/api/admin/words")).data.some((w) => w.id === badW.data.id), "rejected word removed");
+  const badChk = await users[14].c.req("GET", "/api/me/checking");
+  check(badChk.data.unseen.items.some((it) => it.id === badW.data.id && it.matched), "voters who said wrong were right when the word was removed", badChk.data);
+
+  section("Moderator decision settles votes");
+  const modW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `md${rand(5)}` });
+  await users[15].c.req("POST", `/api/words/${modW.data.id}/vote`, { voteType: "up" });
+  await users[16].c.req("POST", `/api/words/${modW.data.id}/vote`, { voteType: "down" });
+  const mx15 = (await users[15].c.req("GET", "/api/auth/me")).data.totalXp;
+  const mx16 = (await users[16].c.req("GET", "/api/auth/me")).data.totalXp;
+  check((await mod.c.req("POST", `/api/words/${modW.data.id}/approve`)).status === 200, "moderator approves a voted word");
+  check((await users[15].c.req("GET", "/api/auth/me")).data.totalXp - mx15 === 8, "voter who matched the moderator gets 8 XP");
+  check((await users[16].c.req("GET", "/api/auth/me")).data.totalXp - mx16 === 0, "voter who did not match gets nothing");
+  const c16 = await users[16].c.req("GET", "/api/me/checking");
+  check(c16.data.unseen.items.some((it) => it.id === modW.data.id && !it.matched), "a missed vote is shown as not matched", c16.data);
 
   section("Mixed votes stay open");
   const mixed = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `mix${rand(5)}` });

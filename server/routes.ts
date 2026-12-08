@@ -14,7 +14,7 @@ import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
   REVIEW_INTERVAL_DAYS, getVapid, isAllowedPushEndpoint, pushToUser, reminderMessage, runReminders,
-  startReminderLoop, awardXp,
+  startReminderLoop, awardXp, settleVoters, checkerStats, CHECKER_BADGES, CHECKER_MIN_ACCURACY, CHECKER_MIN_DECIDED,
 } from "./learning";
 import {
   safeUser, publicUser, makeRateLimiter, makeFailureCounter, clientIp, sendError, signIn, moderatorUsernames,
@@ -594,11 +594,17 @@ export async function registerRoutes(
     if (!before) return res.status(404).json({ error: "Word not found" });
     if (before.verified) return res.json(before);
     const word = await storage.approveWord(before.id);
-    if (word) await rewardApprovedWord(word);
+    if (word) {
+      await rewardApprovedWord(word);
+      await settleVoters("word_votes", "word_id", word.id, "up", "word", word.latinPamiri);
+    }
     return res.json(word);
   });
 
   app.post("/api/words/:id/reject", requireModerator, async (req, res) => {
+    const doomed = await storage.getWordById(Number(req.params.id));
+    // Before the word and its votes go: those who voted "неверно" were right
+    if (doomed && !doomed.verified) await settleVoters("word_votes", "word_id", doomed.id, "down", "word", doomed.latinPamiri);
     const deleted = await storage.rejectWord(Number(req.params.id));
     if (!deleted) return res.status(404).json({ error: "Word not found" });
     return res.json({ success: true });
@@ -635,20 +641,17 @@ export async function registerRoutes(
 
       const vote = await storage.createVote(parsed);
 
+      // The vote itself earns nothing: XP comes when the community decides the
+      // way you voted (settleVoters), so random votes never pay. It still
+      // counts for the daily streak.
       let xpEarned = 0;
-      if (isUnverifiedReview && isFirstVote) {
-        xpEarned = 5;
-        await storage.updateUserXp(userId, xpEarned);
-        await touchStreak(userId);
-        await storage.createXpLog({
-          userId,
-          actionType: "word_review",
-          xpEarned,
-          details: `Reviewed community word: ${wordBefore!.latinPamiri}`,
-        });
-      }
+      if (isUnverifiedReview && isFirstVote) await touchStreak(userId);
 
       const decision = isUnverifiedReview ? await settleWord(parsed.wordId, rewardApprovedWord) : "approved";
+      // Your vote decided it: show the reward for being right straight away
+      if (isUnverifiedReview && decision !== "pending" && (decision === "approved") === (parsed.voteType === "up")) {
+        xpEarned = CONSENSUS.reviewerAgreementXp;
+      }
       const word = await storage.getWordById(parsed.wordId);
       const { required } = await requiredVotes();
       return res.json({
@@ -743,7 +746,9 @@ export async function registerRoutes(
       const vote = await storage.createSuggestionVote(parsed);
       const decision = await settleSuggestion(parsed.suggestionId, () => applySuggestion(parsed.suggestionId));
       const updated = await storage.getSuggestionById(parsed.suggestionId);
-      return res.json({ vote, suggestion: updated, decision });
+      const xpEarned = decision !== "pending" && (decision === "approved") === (parsed.voteType === "up")
+        ? CONSENSUS.reviewerAgreementXp : 0;
+      return res.json({ vote, suggestion: updated, decision, xpEarned });
     } catch (e: any) {
       return sendError(res, e, 400);
     }
@@ -754,14 +759,17 @@ export async function registerRoutes(
     const suggestion = await storage.getSuggestionById(Number(req.params.id));
     if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
     await applySuggestion(suggestion.id, { byModerator: true });
+    await settleVoters("suggestion_votes", "suggestion_id", suggestion.id, "up", "correction", suggestion.latinPamiri);
     const word = await storage.getWordById(suggestion.wordId);
     if (!word) return res.status(404).json({ error: "Word not found" });
     return res.json(word);
   });
 
   app.post("/api/suggestions/:id/reject", requireModerator, async (req, res) => {
+    const before = await storage.getSuggestionById(Number(req.params.id));
     const rejected = await storage.rejectSuggestion(Number(req.params.id));
     if (!rejected) return res.status(404).json({ error: "Suggestion not found" });
+    if (before?.status === "pending") await settleVoters("suggestion_votes", "suggestion_id", before.id, "down", "correction", before.latinPamiri);
     return res.json({ success: true });
   });
 
@@ -1053,6 +1061,36 @@ export async function registerRoutes(
       newUnlocks,
       user: updatedUser ? safeUser(updatedUser) : null,
     });
+  });
+
+  // Checking results: how your votes on new words and corrections turned out
+  app.get("/api/me/checking", requireAuth, async (req, res) => {
+    const userId = req.session.userId!;
+    const stats = await checkerStats(userId);
+    const unseen = await storage.sqlAll(
+      "SELECT kind, item_id, label, matched, xp FROM vote_outcomes WHERE user_id = ? AND seen = 0 ORDER BY settled_at DESC", [userId]);
+    const next = CHECKER_BADGES.find(b => stats.matched < b.matched) ?? null;
+    return res.json({
+      decided: stats.decided,
+      matched: stats.matched,
+      accuracy: stats.decided >= CHECKER_MIN_DECIDED ? Math.round(stats.accuracy * 100) : null,
+      minDecided: CHECKER_MIN_DECIDED,
+      minAccuracy: Math.round(CHECKER_MIN_ACCURACY * 100),
+      nextBadge: next ? { type: next.type, matched: next.matched } : null,
+      unseen: {
+        count: unseen.length,
+        matched: unseen.filter((u: any) => Number(u.matched) === 1).length,
+        xp: unseen.reduce((a: number, u: any) => a + (Number(u.xp) || 0), 0),
+        items: unseen.slice(0, 10).map((u: any) => ({
+          kind: u.kind, id: Number(u.item_id), label: u.label, matched: Number(u.matched) === 1, xp: Number(u.xp) || 0,
+        })),
+      },
+    });
+  });
+
+  app.post("/api/me/checking/seen", requireAuth, async (req, res) => {
+    await storage.sqlRun("UPDATE vote_outcomes SET seen = 1 WHERE user_id = ? AND seen = 0", [req.session.userId!]);
+    return res.json({ ok: true });
   });
 
   // Badges
