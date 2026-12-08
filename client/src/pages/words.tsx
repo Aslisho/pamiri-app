@@ -83,6 +83,7 @@ export default function WordsPage() {
   const { user } = useUser();
   const [tab, setTab] = useState<Tab>("new");
   const [search, setSearch] = useState("");
+  const [showSearch, setShowSearch] = useState(false);
   const q = useDeferredValue(search.trim());
   const { data: about } = useAbout(!!user);
   const { data: rules } = useQuery<{ requiredVotes: number; approvePercent: number }>({
@@ -99,37 +100,42 @@ export default function WordsPage() {
     getNextPageParam: (last) => last.nextOffset ?? undefined,
   });
   const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
-  const total = feed.data?.pages[0]?.total ?? 0;
   const tabInfo = TABS.find((t) => t.id === tab)!;
 
   return (
-    <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-3">
-      <div className="pt-2 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold" data-testid="text-words-title">Слова сообщества</h2>
-          <p className="text-xs text-muted-foreground">Голосуйте, обсуждайте и исправляйте слова вместе</p>
-        </div>
-        <Link href="/add">
-          <Button size="sm" className="h-9 gap-1 shrink-0" data-testid="button-add-word">
-            <Plus size={16} /> Добавить
+    <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-4">
+      <div className="pt-2 flex items-center justify-between gap-3">
+        <h2 className="text-xl font-bold" data-testid="text-words-title">Слова</h2>
+        <div className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="Найти слово" onClick={() => setShowSearch((v) => !v)}>
+            <Search size={18} />
           </Button>
-        </Link>
+          <Link href="/add">
+            <Button size="icon" className="h-9 w-9 rounded-full" aria-label="Добавить слово" data-testid="button-add-word">
+              <Plus size={18} />
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {about?.speakerLevel === "native" && tab === "new" && (
-        <div className="rounded-xl bg-success/10 border border-success/30 px-3 py-2 text-xs">
-          Вы носитель языка — ваш голос особенно важен. Если слово неверное, нажмите «Исправить» и напишите, как правильно.
-        </div>
+      {showSearch && (
+        <Input
+          autoFocus
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Найти слово"
+          className="h-9 text-sm"
+        />
       )}
 
-      <div className="grid grid-cols-4 gap-1 bg-muted/60 rounded-xl p-1">
+      <div className="flex gap-4 border-b border-border text-sm">
         {TABS.map((t) => (
           <button
             key={t.id}
             data-testid={`feed-tab-${t.id}`}
             onClick={() => setTab(t.id)}
-            className={`text-xs font-semibold rounded-lg py-2 transition-colors ${
-              tab === t.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground"
+            className={`pb-2 -mb-px border-b-2 transition-colors ${
+              tab === t.id ? "border-primary text-foreground font-semibold" : "border-transparent text-muted-foreground"
             }`}
           >
             {t.label}
@@ -137,39 +143,32 @@ export default function WordsPage() {
         ))}
       </div>
 
-      <div className="relative">
-        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Найти слово"
-          className="h-9 pl-8 text-sm"
-        />
-      </div>
+      {about?.speakerLevel === "native" && tab === "new" && (
+        <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
+      )}
 
       {feed.isLoading ? (
         <div className="space-y-3">
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40 rounded-xl" />)}
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
         </div>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center py-10">{q ? "Ничего не нашлось." : tabInfo.empty}</p>
       ) : (
-        <>
-          <p className="text-[11px] text-muted-foreground">{total} слов</p>
+        <div className="space-y-3">
           {items.map((w) => (
             <WordPost key={w.id} word={w} required={rules?.requiredVotes ?? 3} approvePercent={rules?.approvePercent ?? 75} />
           ))}
           {feed.hasNextPage && (
             <Button
-              variant="outline"
-              className="w-full"
+              variant="ghost"
+              className="w-full text-muted-foreground"
               disabled={feed.isFetchingNextPage}
               onClick={() => feed.fetchNextPage()}
             >
               Показать ещё
             </Button>
           )}
-        </>
+        </div>
       )}
     </div>
   );
@@ -180,6 +179,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   const { lang } = useLanguage();
   const { toast } = useToast();
   const [open, setOpen] = useState<"comments" | "fix" | "history" | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const [myVote, setMyVote] = useState(word.myVote);
   const [counts, setCounts] = useState({ up: word.up, down: word.down });
   const [status, setStatus] = useState<"pending" | "approved" | "removed">(word.verified ? "approved" : "pending");
@@ -223,121 +223,95 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
 
   if (status === "removed") {
     return (
-      <Card className="opacity-60">
-        <CardContent className="py-4 text-center text-xs text-muted-foreground">
-          «{cap(word.latinPamiri)}» — сообщество решило убрать это слово.
-        </CardContent>
-      </Card>
+      <p className="text-center text-xs text-muted-foreground py-3">
+        «{cap(word.latinPamiri)}» — сообщество решило убрать это слово.
+      </p>
     );
   }
 
   return (
-    <Card data-testid={`word-post-${word.id}`}>
-      <CardContent className="pt-4 pb-3 space-y-3">
-        {/* Who and when */}
-        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-semibold text-foreground truncate">{word.author?.name ?? "Словарь Deve"}</span>
-            {word.author?.native && <NativeBadge />}
-            <span>· {timeAgo(word.editedAt ?? word.createdAt)}{word.editedAt ? " · исправлено" : ""}</span>
-          </div>
-          {status === "approved" ? (
-            <span className="shrink-0 text-[10px] font-bold text-success bg-success/10 rounded-full px-2 py-0.5 flex items-center gap-1">
-              <Check size={10} /> В словаре
-            </span>
-          ) : (
-            <span className="shrink-0 text-[10px] font-bold text-primary bg-primary/10 rounded-full px-2 py-0.5">На проверке</span>
-          )}
+    <div className="rounded-2xl border border-border bg-card/60 px-4 pt-3.5 pb-2 space-y-2" data-testid={`word-post-${word.id}`}>
+      {/* The word and its meaning */}
+      <button className="w-full text-left" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-xl font-bold word-text truncate">{cap(primary)}</p>
+          <span
+            className={`shrink-0 text-[10px] ${status === "approved" ? "text-success" : "text-primary"}`}
+            title={status === "approved" ? "В словаре" : "На проверке"}
+          >
+            {status === "approved" ? "● в словаре" : "● на проверке"}
+          </span>
         </div>
-
-        {/* The word */}
-        <div>
-          <p className="text-2xl font-bold tracking-wide word-text">{cap(primary)}</p>
-          {secondary && <p className="text-sm text-muted-foreground">{cap(secondary)}</p>}
-        </div>
+        <p className="text-sm">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span></p>
         {(word.dictionaryForm || word.alsoForms.length > 0 || word.awaitingModerator) && (
-          <div className="rounded-lg bg-muted/50 px-3 py-2 space-y-1 text-xs" data-testid="word-forms">
-            {word.dictionaryForm && (
-              <p className="flex items-center gap-1.5">
-                <Users size={12} className="text-success shrink-0" />
-                <span>Показано, как говорят носители. <span className="text-muted-foreground">В словаре:</span> <b>{cap(word.dictionaryForm)}</b></span>
-              </p>
-            )}
-            {word.alsoForms.length > 0 && (
-              <p className="flex items-center gap-1.5">
-                <BookOpen size={12} className="text-primary shrink-0" />
-                <span><span className="text-muted-foreground">Также говорят:</span> <b>{word.alsoForms.map(cap).join(", ")}</b></span>
-              </p>
-            )}
-            {word.awaitingModerator && (
-              <p className="text-primary font-medium">Сообщество предложило другой вариант — ждёт решения модератора</p>
-            )}
-          </div>
+          <p className="text-xs text-muted-foreground mt-0.5" data-testid="word-forms">
+            {word.dictionaryForm && <>В словаре: <b className="text-foreground">{cap(word.dictionaryForm)}</b> </>}
+            {word.alsoForms.length > 0 && <>Также говорят: <b className="text-foreground">{word.alsoForms.map(cap).join(", ")}</b> </>}
+            {word.awaitingModerator && <span className="text-primary">· ждёт решения модератора</span>}
+          </p>
         )}
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-          <Meaning label="Русский" value={word.russian} />
-          <Meaning label="English" value={word.english} />
-          {word.tajik && <Meaning label="Тоҷикӣ" value={word.tajik} />}
-          <div className="space-y-0.5">
-            <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Тема</p>
-            <p className="text-xs">{getCategoryName(word.category, lang)}</p>
-          </div>
+      </button>
+
+      {showDetails && (
+        <div className="text-xs text-muted-foreground space-y-0.5">
+          {secondary && <p>{cap(secondary)}</p>}
+          {word.tajik && <p>Тоҷикӣ: <span className="text-foreground">{cap(word.tajik)}</span></p>}
+          <p>{getCategoryName(word.category, lang)}</p>
+          <p className="flex items-center gap-1.5">
+            {word.author?.name ?? "Словарь Deve"} {word.author?.native && <NativeBadge />}
+            · {timeAgo(word.editedAt ?? word.createdAt)}{word.editedAt ? " · исправлено" : ""}
+          </p>
+          {status === "pending" && <p>{totalVotes} из {required} голосов · нужно {approvePercent}% «верно»</p>}
         </div>
+      )}
 
-        {/* Progress to a decision for words still waiting */}
-        {status === "pending" && (
-          <div className="space-y-1">
-            <div className="h-1.5 rounded-full bg-muted overflow-hidden flex">
-              <div className="h-full bg-success" style={{ width: `${Math.min(100, (counts.up / required) * 100)}%` }} />
-              <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (counts.up / required) * 100), (counts.down / required) * 100)}%` }} />
-            </div>
-            <p className="text-[10px] text-muted-foreground">
-              {totalVotes}/{required} голосов · нужно {approvePercent}% «верно»
-            </p>
-          </div>
-        )}
-
-        {/* Actions */}
-        <div className="grid grid-cols-4 gap-1 pt-1 border-t border-border/60">
-          <ActionButton
-            testId="vote-up"
-            active={myVote === "up"}
-            activeClass="text-success bg-success/10"
-            disabled={isAuthor || vote.isPending}
-            onClick={() => vote.mutate("up")}
-            title={status === "pending" ? "Верно" : "Нравится"}
-          >
-            <ThumbsUp size={16} /> {counts.up}
-          </ActionButton>
-          <ActionButton
-            testId="vote-down"
-            active={myVote === "down"}
-            activeClass="text-destructive bg-destructive/10"
-            disabled={isAuthor || vote.isPending}
-            onClick={() => vote.mutate("down")}
-            title={status === "pending" ? "Неверно" : "Есть ошибка"}
-          >
-            <ThumbsDown size={16} /> {counts.down}
-          </ActionButton>
-          <ActionButton testId="open-comments" active={open === "comments"} activeClass="text-primary bg-primary/10" onClick={() => setOpen(open === "comments" ? null : "comments")} title="Комментарии">
-            <MessageCircle size={16} /> {word.comments || ""}
-          </ActionButton>
-          <ActionButton testId="open-fix" active={open === "fix"} activeClass="text-primary bg-primary/10" onClick={() => setOpen(open === "fix" ? null : "fix")} title="Исправить">
-            <Edit3 size={16} /> {word.corrections || ""}
-          </ActionButton>
+      {status === "pending" && (
+        <div className="h-1 rounded-full bg-muted overflow-hidden flex">
+          <div className="h-full bg-success" style={{ width: `${Math.min(100, (counts.up / required) * 100)}%` }} />
+          <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (counts.up / required) * 100), (counts.down / required) * 100)}%` }} />
         </div>
-        {isAuthor && <p className="text-[10px] text-muted-foreground text-center">Это ваше слово: за него голосуют другие</p>}
-        {word.hasHistory && open !== "history" && (
-          <button className="w-full text-[11px] text-muted-foreground flex items-center justify-center gap-1" onClick={() => setOpen("history")} data-testid="open-history">
-            <History size={12} /> История слова: словарь и сообщество
-          </button>
-        )}
-        {open === "history" && <Versions wordId={word.id} />}
+      )}
 
-        {open === "comments" && <Comments wordId={word.id} />}
-        {open === "fix" && <Corrections word={word} />}
-      </CardContent>
-    </Card>
+      {/* Actions: icons only */}
+      <div className="flex items-center -mx-2">
+        <ActionButton
+          testId="vote-up"
+          active={myVote === "up"}
+          activeClass="text-success"
+          disabled={isAuthor || vote.isPending}
+          onClick={() => vote.mutate("up")}
+          title={status === "pending" ? "Верно" : "Нравится"}
+        >
+          <ThumbsUp size={17} /> {counts.up || ""}
+        </ActionButton>
+        <ActionButton
+          testId="vote-down"
+          active={myVote === "down"}
+          activeClass="text-destructive"
+          disabled={isAuthor || vote.isPending}
+          onClick={() => vote.mutate("down")}
+          title={status === "pending" ? "Неверно" : "Есть ошибка"}
+        >
+          <ThumbsDown size={17} /> {counts.down || ""}
+        </ActionButton>
+        <ActionButton testId="open-comments" active={open === "comments"} activeClass="text-primary" onClick={() => setOpen(open === "comments" ? null : "comments")} title="Комментарии">
+          <MessageCircle size={17} /> {word.comments || ""}
+        </ActionButton>
+        <ActionButton testId="open-fix" active={open === "fix"} activeClass="text-primary" onClick={() => setOpen(open === "fix" ? null : "fix")} title="Исправить">
+          <Edit3 size={17} /> {word.corrections || ""}
+        </ActionButton>
+        {word.hasHistory && (
+          <ActionButton testId="open-history" active={open === "history"} activeClass="text-primary" onClick={() => setOpen(open === "history" ? null : "history")} title="История слова">
+            <History size={17} />
+          </ActionButton>
+        )}
+        {isAuthor && <span className="ml-auto text-[10px] text-muted-foreground pr-2">ваше слово</span>}
+      </div>
+
+      {open === "comments" && <Comments wordId={word.id} />}
+      {open === "fix" && <Corrections word={word} />}
+      {open === "history" && <Versions wordId={word.id} />}
+    </div>
   );
 }
 
@@ -359,12 +333,12 @@ function ActionButton({ children, active, activeClass, onClick, disabled, title,
       onClick={onClick}
       disabled={disabled}
       aria-label={title}
-      className={`h-10 rounded-lg flex flex-col items-center justify-center text-[10px] font-semibold transition-colors disabled:opacity-40 ${
-        active ? activeClass : "text-muted-foreground hover:bg-muted"
+      title={title}
+      className={`h-9 px-2.5 rounded-lg flex items-center gap-1 text-xs font-medium transition-colors disabled:opacity-40 ${
+        active ? activeClass : "text-muted-foreground hover:text-foreground"
       }`}
     >
-      <span className="flex items-center gap-1 text-xs">{children}</span>
-      <span>{title}</span>
+      {children}
     </button>
   );
 }
@@ -447,7 +421,7 @@ function Comments({ wordId }: { wordId: number }) {
   });
 
   return (
-    <div className="space-y-2 bg-muted/40 rounded-lg p-2.5" data-testid="comments">
+    <div className="space-y-2.5 pt-1" data-testid="comments">
       {isLoading ? (
         <Skeleton className="h-8" />
       ) : comments && comments.length > 0 ? (
@@ -468,7 +442,7 @@ function Comments({ wordId }: { wordId: number }) {
           </div>
         ))
       ) : (
-        <p className="text-[11px] text-muted-foreground">Комментариев пока нет. Что значит это слово для вас? Как говорят у вас в кишлаке?</p>
+        <p className="text-[11px] text-muted-foreground">Пока нет комментариев. Как говорят у вас?</p>
       )}
       <div className="flex gap-1.5">
         <Input
@@ -517,7 +491,7 @@ function Corrections({ word }: { word: FeedItem }) {
       {list && list.length > 0 && (
         <div className="space-y-1.5">
           <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Предложенные исправления</p>
-          <p className="text-[10px] text-muted-foreground">Голос носителя считается за два. Исправление словарного слова не заменяет его: модератор покажет оба варианта.</p>
+          <p className="text-[10px] text-muted-foreground">Словарный вариант не заменяется: модератор покажет оба.</p>
           {list.map((s) => (
             <div key={s.id} className="bg-muted/40 rounded-lg p-2.5 space-y-1.5 text-xs">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -584,6 +558,7 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
     latinPamiri: word.latinPamiri, cyrillicPamiri: word.cyrillicPamiri,
     russian: word.russian, english: word.english, tajik: word.tajik, note: "",
   });
+  const [moreFields, setMoreFields] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const hasChanges = (["latinPamiri", "cyrillicPamiri", "russian", "english", "tajik"] as const)
     .some((k) => f[k].trim() !== (word[k] || "").trim());
@@ -603,18 +578,24 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
   });
 
   return (
-    <div className="space-y-2 bg-muted/50 rounded-lg p-3" data-testid="correction-form">
+    <div className="space-y-2 pt-1" data-testid="correction-form">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold">Как правильно? Измените то, что неверно</span>
+        <span className="text-xs font-semibold">Как правильно?</span>
         <button onClick={onClose} aria-label="Закрыть"><X size={14} /></button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Input value={f.latinPamiri} onChange={set("latinPamiri")} placeholder="Шугнанский (латиница)" className="h-8 text-xs" data-testid="fix-latin" />
-        <Input value={f.cyrillicPamiri} onChange={set("cyrillicPamiri")} placeholder="Шугнанский (кириллица)" className="h-8 text-xs" />
-        <Input value={f.russian} onChange={set("russian")} placeholder="Русский" className="h-8 text-xs" />
-        <Input value={f.english} onChange={set("english")} placeholder="English" className="h-8 text-xs" />
-        <Input value={f.tajik} onChange={set("tajik")} placeholder="Тоҷикӣ" className="h-8 text-xs col-span-2" />
-        <Input value={f.note} onChange={set("note")} maxLength={300} placeholder="Почему? Источник (словарь, кишлак, бабушка…)" className="h-8 text-xs col-span-2" />
+      <div className="space-y-2">
+        <Input value={f.latinPamiri} onChange={set("latinPamiri")} placeholder="Шугнанский" className="h-9 text-sm" data-testid="fix-latin" />
+        <Input value={f.russian} onChange={set("russian")} placeholder="Русский" className="h-9 text-sm" />
+        {moreFields ? (
+          <>
+            <Input value={f.cyrillicPamiri} onChange={set("cyrillicPamiri")} placeholder="Шугнанский (кириллица)" className="h-9 text-sm" />
+            <Input value={f.english} onChange={set("english")} placeholder="English" className="h-9 text-sm" />
+            <Input value={f.tajik} onChange={set("tajik")} placeholder="Тоҷикӣ" className="h-9 text-sm" />
+          </>
+        ) : (
+          <button className="text-[11px] text-muted-foreground" onClick={() => setMoreFields(true)}>+ кириллица, English, тоҷикӣ</button>
+        )}
+        <Input value={f.note} onChange={set("note")} maxLength={300} placeholder="Почему? Источник (словарь, кишлак…)" className="h-9 text-sm" />
       </div>
       <Button
         size="sm"

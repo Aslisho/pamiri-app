@@ -4,14 +4,13 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Barsik } from "@/components/Barsik";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
 export type SpeakerLevel = "native" | "understand" | "learner";
 export interface About { hometown: string; speakerLevel: SpeakerLevel | null; answered: boolean }
 
 export const SPEAKER_OPTIONS: { value: SpeakerLevel; title: string; hint: string }[] = [
-  { value: "native", title: "Шугнанский — мой родной язык", hint: "Вы поможете проверять слова" },
+  { value: "native", title: "Родной язык", hint: "Вы поможете проверять слова" },
   { value: "understand", title: "Понимаю, но говорю плохо", hint: "Уроки и проверка слов" },
   { value: "learner", title: "Учу с нуля", hint: "Начнём с уроков" },
 ];
@@ -64,34 +63,30 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
         transition={{ duration: 0.3 }}
         className="w-full max-w-sm bg-card rounded-3xl overflow-hidden border-2 border-border max-h-[92vh] overflow-y-auto"
       >
-        <div className="pt-6 px-6 text-center">
-          <Barsik mood="happy" size={88} className="mx-auto" />
-          <h2 className="font-display font-bold text-xl mt-1">Расскажите о себе</h2>
-          <p className="text-xs text-muted-foreground mt-1">
-            Так мы подскажем, с чего начать. Откуда вы — видит только модератор.
-          </p>
+        <div className="pt-6 px-6">
+          <h2 className="font-display font-bold text-xl">Расскажите о себе</h2>
+          <p className="text-xs text-muted-foreground mt-1">Два вопроса — и мы подскажем, с чего начать.</p>
         </div>
 
         <div className="p-5 space-y-5">
           <div className="space-y-2">
-            <p className="text-sm font-bold">Как вы знаете шугнанский?</p>
+            <p className="text-sm font-semibold">Шугнанский для вас</p>
             {SPEAKER_OPTIONS.map((o) => (
               <button
                 key={o.value}
                 data-testid={`about-level-${o.value}`}
                 onClick={() => setLevel(o.value)}
-                className={`w-full text-left rounded-xl border-2 px-3 py-2.5 transition-all ${
-                  level === o.value ? "border-primary bg-primary/10" : "border-border"
+                className={`w-full text-left rounded-xl border px-3 py-2.5 text-sm transition-all ${
+                  level === o.value ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border"
                 }`}
               >
-                <div className={`text-sm font-semibold ${level === o.value ? "text-primary" : ""}`}>{o.title}</div>
-                <div className="text-[11px] text-muted-foreground">{o.hint}</div>
+                {o.title}
               </button>
             ))}
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm font-bold">Откуда вы или ваша семья?</p>
+            <p className="text-sm font-semibold">Откуда вы или ваша семья? <span className="text-[11px] font-normal text-muted-foreground">видит только модератор</span></p>
             <div className="flex flex-wrap gap-1.5">
               {[...PLACES, "other"].map((p) => (
                 <button
