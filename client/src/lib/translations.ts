@@ -138,6 +138,7 @@ const translations = {
 
   // ── Feedback / support (sgh empty: shown in Russian until a native speaker adds it) ──
   "feedback.button": { ru: "Сообщить о проблеме или идее", sgh: "", tj: "Дар бораи мушкил ё ғоя нависед" },
+  "feedback.loginHelp": { ru: "Не получается войти? Напишите нам", sgh: "", tj: "Ворид шуда наметавонед? Ба мо нависед" },
   "feedback.title": { ru: "Напишите нам", sgh: "", tj: "Ба мо нависед" },
   "feedback.subtitle": { ru: "Нашли ошибку, неверное слово или есть идея? Мы читаем каждое сообщение.", sgh: "", tj: "Хато, калимаи нодуруст ё ғоя доред? Мо ҳар паёмро мехонем." },
   "feedback.typeProblem": { ru: "Ошибка", sgh: "", tj: "Хато" },

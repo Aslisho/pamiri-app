@@ -8,6 +8,7 @@ import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
 import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
+import { startTelegramBot } from "./telegramBot";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -153,6 +154,8 @@ export async function registerRoutes(
   await migrateCommunity();
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   await initMonitor(storage);
+  // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
+  startTelegramBot();
   if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
   startBackupLoop(storage);
 
