@@ -125,6 +125,13 @@ function seedFieldsDiffer(row: any, entry: any): boolean {
     || (row.tajik || "") !== (entry.tajik || "");
 }
 
+/**
+ * Words people have worked on: a correction was suggested, or the word has
+ * versions in its history. The seed sync never deletes these (8 Dec 2026).
+ */
+const WORKED_ON_SQL = "SELECT word_id FROM word_suggestions UNION SELECT word_id FROM word_versions";
+const WORKED_ON_FALLBACK_SQL = "SELECT word_id FROM word_suggestions"; // before word_versions exists
+
 /** One-time job: re-apply approved corrections that earlier releases reverted. */
 const RESTORE_FLAG = "restored_approved_corrections_v1";
 /** Second pass: corrections whose word the first pass could not find (also matches by Shugni spelling). */
@@ -425,6 +432,9 @@ export class PostgresStorage implements IStorage {
       const seedKeys = new Set(data.map(seedKeyOf));
       const now = new Date().toISOString();
       let updated = 0, inserted = 0, deleted = 0, kept = 0;
+      let workedOn: Set<number>;
+      try { workedOn = new Set((await this.pool.query(WORKED_ON_SQL)).rows.map((r: any) => Number(r.word_id))); }
+      catch { workedOn = new Set((await this.pool.query(WORKED_ON_FALLBACK_SQL)).rows.map((r: any) => Number(r.word_id))); }
 
       for (const entry of data) {
         const key = seedKeyOf(entry);
@@ -442,12 +452,20 @@ export class PostgresStorage implements IStorage {
             `UPDATE words SET latin_pamiri = $1, cyrillic_pamiri = $2, russian = $3, tajik = $4 WHERE id = $5`,
             [entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", row.id]
           );
+          // Keep the word's history in step: its shown dictionary version gets the same fix
+          if (workedOn.has(Number(row.id))) {
+            await this.pool.query(
+              `UPDATE word_versions SET latin_pamiri = $1, cyrillic_pamiri = $2, russian = $3, tajik = $4 WHERE word_id = $5 AND status = 'main' AND origin = 'dictionary'`,
+              [entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", row.id]
+            ).catch(() => {});
+          }
           updated++;
         }
       }
-      // Remove seed words taken out of the seed file, unless a person corrected them
+      // Remove seed words taken out of the seed file, unless people corrected or discussed them
       for (const r of rows) {
-        if (!r.edited_at && (!r.seed_key || !seedKeys.has(r.seed_key))) {
+        if (!r.seed_key || !seedKeys.has(r.seed_key)) {
+          if (r.edited_at || workedOn.has(Number(r.id))) { kept++; continue; }
           await this.pool.query(`DELETE FROM words WHERE id = $1`, [r.id]);
           deleted++;
         }
@@ -1237,6 +1255,11 @@ if (process.env.DATABASE_URL) {
         const del = this.db.prepare(`DELETE FROM words WHERE id = ?`);
         const now = new Date().toISOString();
         let updated = 0, inserted = 0, deleted = 0, kept = 0;
+        let workedOn: Set<number>;
+        try { workedOn = new Set((this.db.prepare(WORKED_ON_SQL).all() as any[]).map((r) => Number(r.word_id))); }
+        catch { workedOn = new Set((this.db.prepare(WORKED_ON_FALLBACK_SQL).all() as any[]).map((r) => Number(r.word_id))); }
+        let updateVersion: any = null;
+        try { updateVersion = this.db.prepare(`UPDATE word_versions SET latin_pamiri = ?, cyrillic_pamiri = ?, russian = ?, tajik = ? WHERE word_id = ? AND status = 'main' AND origin = 'dictionary'`); } catch { /* no history table yet */ }
         this.db.transaction(() => {
           for (const entry of data) {
             const key = seedKeyOf(entry);
@@ -1245,10 +1268,16 @@ if (process.env.DATABASE_URL) {
             else if (seedFieldsDiffer(row, entry)) {
               if (row.edited_at) { kept++; continue; } // a person corrected it: theirs wins
               update.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", row.id); updated++;
+              // Keep the word's history in step: its shown dictionary version gets the same fix
+              if (updateVersion && workedOn.has(Number(row.id))) updateVersion.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", row.id);
             }
           }
-          // Remove seed words taken out of the seed file, unless a person corrected them
-          for (const r of rows) { if (!r.edited_at && (!r.seed_key || !seedKeys.has(r.seed_key))) { del.run(r.id); deleted++; } }
+          // Remove seed words taken out of the seed file, unless people corrected or discussed them
+          for (const r of rows) {
+            if (r.seed_key && seedKeys.has(r.seed_key)) continue;
+            if (r.edited_at || workedOn.has(Number(r.id))) { kept++; continue; } // people corrected or discussed it
+            del.run(r.id); deleted++;
+          }
           this.db.prepare(`INSERT INTO app_meta (key, value) VALUES ('seed_hash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(hash);
         })();
         console.log(`Seed sync: ${updated} updated, ${inserted} added, ${deleted} removed, ${kept} corrected words kept`);

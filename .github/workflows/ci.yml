@@ -81,11 +81,13 @@ jobs:
           echo $! > server.pid
           for i in $(seq 1 40); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
           node script/e2e-test.mjs http://localhost:5055 main ./e2e-state.json
-      - name: Restart server — data and logins must survive
+      - name: Crash, then a release — data, logins and accepted word changes must survive
         run: |
-          kill $(cat server.pid); sleep 2
-          # Act like a release that changed seed_words.json, so the seed sync runs
-          echo >> seed_words.json
+          # Hard stop (like a crash or power cut), not a polite shutdown
+          kill -9 $(cat server.pid); sleep 2
+          # Leave a correction half applied, and act like a release that changed
+          # seed_words.json (a fix, a fix to a word people corrected, a dropped word)
+          node script/e2e-release-sim.mjs ./e2e-state.json
           node dist/index.cjs > server2.log 2>&1 &
           echo $! > server.pid
           for i in $(seq 1 40); do curl -sf http://localhost:5055/api/health && break; sleep 1; done
