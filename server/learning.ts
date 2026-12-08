@@ -183,6 +183,9 @@ const CATEGORY_ORDER = Object.keys(CATEGORY_UNLOCKS);
  * (Greetings → Numbers → …), then practice of the weakest words.
  * The path moves on as soon as a topic's words have been introduced.
  */
+/** How long a newly accepted community word gets priority in lessons */
+export const FRESH_COMMUNITY_DAYS = 30;
+
 export async function pickLessonWords(userId: string, pool: Word[], size = 10, now = new Date()): Promise<LessonPick[]> {
   const progress = await storage.sqlAll(
     "SELECT word_id, mastery_level, next_review_at FROM user_progress WHERE user_id = ?", [userId]);
@@ -198,7 +201,14 @@ export async function pickLessonWords(userId: string, pool: Word[], size = 10, n
   // Unseen words in path order: topic by topic, shuffled inside a topic
   const unseen = pool.filter((w) => !seen.has(w.id));
   const pathNew: Word[] = [];
-  for (const cat of CATEGORY_ORDER) pathNew.push(...shuffle(unseen.filter((w) => w.category === cat)));
+  // Words the community accepted recently come first in their topic, so every
+  // learner meets them in the next lesson that reaches that topic (owner, 8 Dec 2026)
+  const recentSince = new Date(now.getTime() - FRESH_COMMUNITY_DAYS * 86400000).toISOString();
+  const fresh = (w: Word) => w.source === "community" && (w.createdAt || "") >= recentSince;
+  for (const cat of CATEGORY_ORDER) {
+    const inTopic = unseen.filter((w) => w.category === cat);
+    pathNew.push(...shuffle(inTopic.filter(fresh)), ...shuffle(inTopic.filter((w) => !fresh(w))));
+  }
   pathNew.push(...shuffle(unseen.filter((w) => !CATEGORY_ORDER.includes(w.category))));
 
   // Many reviews waiting → fewer new words

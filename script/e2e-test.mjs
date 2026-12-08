@@ -316,6 +316,12 @@ if (phase === "main") {
   check(xpAfter - xpBefore === 50, `author got +50 XP on approval (got ${xpAfter - xpBefore})`);
   const dict2 = await anon.req("GET", "/api/words");
   check(dict2.data.some((w) => w.id === wid && w.verified), "approved word is in the public dictionary");
+  // An accepted word goes straight into lessons: a new learner meets it in the first lesson
+  const learnerN = await newUser("newlearner");
+  const firstLesson = await learnerN.c.req("GET", `/api/quiz/${learnerN.id}`);
+  check(firstLesson.status === 200 && firstLesson.data.some((q) => q.wordId === wid && q.isNew), "accepted community word is in the next lesson", firstLesson.data?.map?.((q) => q.wordId));
+  const topicLesson = await learnerN.c.req("GET", `/api/quiz/${learnerN.id}?category=${encodeURIComponent(newWord.category)}`);
+  check(topicLesson.status === 200, "topic lesson still works with the new word");
 
   section("Moderator approve / reject");
   const w2 = await users[9].c.req("POST", "/api/words", { ...newWord, latinPamiri: `mod${rand(5)}` });
