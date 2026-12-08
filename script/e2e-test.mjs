@@ -428,6 +428,47 @@ if (phase === "main") {
   const mine = await users[13].c.req("GET", "/api/feed?tab=mine");
   check(mine.data.items.some((w) => w.id === cWord.id), "corrected word shows in Мои");
 
+  section("Dictionary word: a community vote waits for the moderator, nothing is lost");
+  const dWord = (await anon.req("GET", "/api/words")).data.find((w) => w.source === "zarubin" && w.id !== seedWord.id && w.id !== cWord.id);
+  const dFix = { latinPamiri: `${dWord.latinPamiri}e2e`, english: dWord.english, russian: dWord.russian, note: "так говорят у нас" };
+  const sugD = await users[14].c.req("POST", `/api/words/${dWord.id}/suggest`, dFix);
+  const sidD = sugD.data?.suggestion?.id;
+  let dDecided = null;
+  for (let i = 0; i < 5 && dDecided === null; i++) {
+    const r = await users[15 + i].c.req("POST", `/api/suggestions/${sidD}/vote`, { voteType: "up" });
+    if (r.data?.decision === "approved") dDecided = i + 1;
+  }
+  check(dDecided !== null, `community agreed on the dictionary correction (after ${dDecided} votes)`);
+  const dAfter = (await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id);
+  check(dAfter?.latinPamiri === dWord.latinPamiri, "dictionary form NOT replaced by the vote", dAfter?.latinPamiri);
+  const disputed = await mod.c.req("GET", "/api/admin/disputed");
+  const dRow = disputed.data?.find?.((d) => d.suggestionId === sidD);
+  check(dRow && dRow.proposed.latinPamiri === dFix.latinPamiri && dRow.current.latinPamiri === dWord.latinPamiri && dRow.note === dFix.note, "moderator sees both forms in Спорные", dRow);
+  check((await users[14].c.req("GET", "/api/admin/disputed")).status === 403, "Спорные is moderator-only");
+  check((await mod.c.req("POST", `/api/admin/disputed/${sidD}/resolve`, { how: "maybe" })).status === 400, "unknown decision rejected");
+  const dxp0 = (await users[14].c.req("GET", "/api/auth/me")).data.totalXp;
+  check((await mod.c.req("POST", `/api/admin/disputed/${sidD}/resolve`, { how: "both" })).status === 200, "moderator: both are right");
+  await mod.c.req("POST", `/api/admin/disputed/${sidD}/resolve`, { how: "community" });
+  const dxp1 = (await users[14].c.req("GET", "/api/auth/me")).data.totalXp;
+  check(dxp1 - dxp0 === 10, `author rewarded once when the form is accepted (got ${dxp1 - dxp0})`);
+  const dKeep = (await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id);
+  check(dKeep?.latinPamiri === dWord.latinPamiri, "after 'both', lessons still show the dictionary form");
+  const dFeed = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
+  const dItem = dFeed.data.items.find((w) => w.id === dWord.id);
+  check(dItem?.alsoForms?.includes(dFix.latinPamiri) && dItem.hasHistory, "word card shows 'также говорят'", dItem);
+  const vers = (await users[13].c.req("GET", `/api/words/${dWord.id}/versions`)).data;
+  check(vers.length === 2 && vers.some((v) => v.origin === "dictionary" && v.status === "main") && vers.some((v) => v.origin === "community" && v.status === "also"), "history keeps dictionary and community versions", vers);
+  check(vers.every((v) => !v.createdBy), "history hides user ids");
+  const alsoV = vers.find((v) => v.status === "also");
+  check((await users[13].c.req("POST", `/api/admin/versions/${alsoV.id}/main`)).status === 403, "only the moderator switches the shown form");
+  await mod.c.req("POST", `/api/admin/versions/${alsoV.id}/main`);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id)?.latinPamiri === dFix.latinPamiri, "moderator shows the speakers' form");
+  const dictV = vers.find((v) => v.origin === "dictionary");
+  await mod.c.req("POST", `/api/admin/versions/${dictV.id}/main`);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id)?.latinPamiri === dWord.latinPamiri, "undo: dictionary form back");
+  const dFeed2 = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
+  check(dFeed2.data.items.some((w) => w.id === dWord.id), "word still findable after undo");
+
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
   check(Array.isArray(lb.data) && lb.data.length > 0, "leaderboard has users");

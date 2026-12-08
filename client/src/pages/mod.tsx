@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw } from "lucide-react";
+import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw, Scale } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { cap } from "@/lib/utils";
 import { ReviewQueue } from "@/pages/add";
 import type { Word, User, WordSuggestion } from "@shared/schema";
 
-type Tab = "review" | "suggestions" | "users" | "reports";
+type Tab = "review" | "suggestions" | "disputed" | "users" | "reports";
 
 export default function ModPage() {
   const { user } = useUser();
@@ -27,7 +27,8 @@ export default function ModPage() {
 
   const tabs: { id: Tab; label: string; icon: typeof Shield }[] = [
     { id: "review", label: "Слова", icon: BookOpen },
-    { id: "suggestions", label: "Исправления", icon: Edit3 },
+    { id: "suggestions", label: "Исправл.", icon: Edit3 },
+    { id: "disputed", label: "Спорные", icon: Scale },
     { id: "users", label: "Юзеры", icon: Users },
     { id: "reports", label: "Отчёты", icon: Inbox },
   ];
@@ -60,6 +61,7 @@ export default function ModPage() {
 
       {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
       {activeTab === "suggestions" && <SuggestionsTab />}
+      {activeTab === "disputed" && <DisputedTab />}
       {activeTab === "users" && <><CommunitySummary /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
@@ -90,6 +92,87 @@ function CommunitySummary() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/* ===== DISPUTED: community vs dictionary ===== */
+interface Disputed {
+  suggestionId: number; wordId: number; note: string; author: string; authorNative: boolean; createdAt: string;
+  current: { latinPamiri: string; cyrillicPamiri: string; english: string; russian: string; tajik: string; source: string };
+  proposed: { latinPamiri: string; cyrillicPamiri: string; english: string; russian: string; tajik: string };
+  votes: { nativeUp: number; nativeDown: number; otherUp: number; otherDown: number };
+}
+
+function FormBox({ title, f, tone }: { title: string; f: Disputed["proposed"] & { source?: string }; tone: string }) {
+  return (
+    <div className={`rounded-lg p-2.5 text-xs space-y-0.5 ${tone}`}>
+      <p className="text-[10px] font-bold uppercase">{title}</p>
+      <p className="text-base font-bold">{cap(f.latinPamiri)}</p>
+      {f.cyrillicPamiri && <p className="text-muted-foreground">{f.cyrillicPamiri}</p>}
+      <p>{f.russian} / {f.english}</p>
+      {f.tajik && <p className="text-muted-foreground">{f.tajik}</p>}
+      {f.source && <p className="text-[10px] text-muted-foreground pt-1">{f.source}</p>}
+    </div>
+  );
+}
+
+function DisputedTab() {
+  const { data, isLoading } = useQuery<Disputed[]>({
+    queryKey: ["/api/admin/disputed"],
+    queryFn: async () => (await apiRequest("GET", "/api/admin/disputed")).json(),
+  });
+  const resolve = useMutation({
+    mutationFn: async ({ id, how }: { id: number; how: "community" | "dictionary" | "both" }) =>
+      (await apiRequest("POST", `/api/admin/disputed/${id}/resolve`, { how })).json(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/disputed"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+    },
+  });
+
+  if (isLoading) return <Skeleton className="h-40 rounded-xl" />;
+  if (!data || data.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground text-center py-10">
+        Спорных слов нет. Сюда попадают исправления словарных слов, за которые проголосовало сообщество.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        Сообщество проголосовало за другой вариант словарного слова. Выберите, что показывать. Оба варианта сохраняются, решение можно изменить в «Истории слова».
+      </p>
+      {data.map((d) => {
+        const v = d.votes;
+        return (
+          <Card key={d.suggestionId} data-testid={`disputed-${d.suggestionId}`}>
+            <CardContent className="pt-4 pb-4 space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <FormBox title="Сейчас (словарь)" f={d.current} tone="bg-muted/60" />
+                <FormBox title="Предлагают носители" f={{ ...d.proposed, source: `${d.author}${d.authorNative ? " · носитель" : ""}` }} tone="bg-success/10" />
+              </div>
+              {d.note && <p className="text-xs italic text-muted-foreground">«{d.note}»</p>}
+              <p className="text-xs">
+                За: <b>{v.nativeUp}</b> носит. + <b>{v.otherUp}</b> др. · Против: <b>{v.nativeDown}</b> носит. + <b>{v.otherDown}</b> др.
+              </p>
+              <div className="grid grid-cols-1 gap-1.5">
+                <Button size="sm" className="h-9" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: d.suggestionId, how: "community" })}>
+                  Показывать вариант носителей
+                </Button>
+                <Button size="sm" variant="outline" className="h-9" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: d.suggestionId, how: "both" })}>
+                  Оба верны («также говорят»)
+                </Button>
+                <Button size="sm" variant="ghost" className="h-9" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: d.suggestionId, how: "dictionary" })}>
+                  Оставить словарный
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
   );
 }
 

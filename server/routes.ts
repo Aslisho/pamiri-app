@@ -9,6 +9,7 @@ import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
 import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
 import { startTelegramBot } from "./telegramBot";
+import { migrateVersions, registerVersionRoutes, mainIsDictionary, proposeCorrection, recordAppliedCorrection } from "./versions";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -113,12 +114,19 @@ const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
 // XP for a contributed word is given when the word is approved, not when it is
 // sent, so sending many unchecked words no longer earns anything.
 /** Apply a correction to its word once, and reward its author */
-async function applySuggestion(id: number) {
+async function applySuggestion(id: number, { byModerator = false } = {}) {
   if (!(await claimSuggestion(id))) return;
   const suggestion = await storage.getSuggestionById(id);
+  // A community vote never replaces a dictionary form by itself: it waits in
+  // the moderator's "Спорные" list, and the dictionary form is kept either way
+  if (!byModerator && suggestion && (await mainIsDictionary(suggestion.wordId))) {
+    await proposeCorrection(id);
+    return;
+  }
   let word = await storage.approveSuggestion(id);
   if (suggestion && word) {
     await applySuggestionTajik(id, suggestion.wordId);
+    await recordAppliedCorrection(id, byModerator ? "moderator" : "community");
     word = (await storage.getWordById(suggestion.wordId)) ?? word;
     await awardXp(suggestion.userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${word.latinPamiri}`);
   }
@@ -152,6 +160,11 @@ export async function registerRoutes(
 
   await migrateLearning();
   await migrateCommunity();
+  await migrateVersions();
+  registerVersionRoutes(app, {
+    requireAuth, requireModerator,
+    onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
+  });
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
@@ -731,7 +744,7 @@ export async function registerRoutes(
   app.post("/api/suggestions/:id/approve", requireModerator, async (req, res) => {
     const suggestion = await storage.getSuggestionById(Number(req.params.id));
     if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
-    await applySuggestion(suggestion.id);
+    await applySuggestion(suggestion.id, { byModerator: true });
     const word = await storage.getWordById(suggestion.wordId);
     if (!word) return res.status(404).json({ error: "Word not found" });
     return res.json(word);

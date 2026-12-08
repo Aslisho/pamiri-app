@@ -9,6 +9,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
 import { makeRateLimiter, sendError } from "./security";
+import { versionHints } from "./versions";
 
 type Mw = (req: Request, res: Response, next: NextFunction) => unknown;
 
@@ -74,6 +75,13 @@ export interface FeedItem {
   author: { name: string; native: boolean } | null;
   mine: boolean;
   ownWord: boolean;
+  /** The dictionary form, when the shown form is the speakers' one */
+  dictionaryForm: string | null;
+  /** Also correct ("также говорят") */
+  alsoForms: string[];
+  /** A correction the community agreed on waits for the moderator */
+  awaitingModerator: boolean;
+  hasHistory: boolean;
   activityAt: string;
 }
 
@@ -106,6 +114,7 @@ async function loadFeed(userId: string, tab: FeedTab, offset: number, q: string)
   for (const c of corrections) { correctionCount.set(num(c.word_id), num(c.c)); bump(num(c.word_id), c.last); }
   const mine = new Map<number, "up" | "down">(myVotes.map((v: any) => [num(v.word_id), v.vote_type]));
   const correctedByMe = new Set<number>(myCorrections.map((r: any) => num(r.word_id)));
+  const hints = await versionHints();
   const authorById = new Map<string, { name: string; native: boolean }>(
     authors.map((a: any) => [a.id, { name: a.display_name, native: a.speaker_level === "native" }]));
 
@@ -133,6 +142,10 @@ async function loadFeed(userId: string, tab: FeedTab, offset: number, q: string)
       author: w.added_by_user_id ? authorById.get(w.added_by_user_id) ?? null : null,
       mine: w.added_by_user_id === userId || correctedByMe.has(id),
       ownWord: w.added_by_user_id === userId,
+      dictionaryForm: hints.get(id)?.dictionary ?? null,
+      alsoForms: hints.get(id)?.also ?? [],
+      awaitingModerator: (hints.get(id)?.proposed ?? 0) > 0,
+      hasHistory: (hints.get(id)?.versions ?? 0) > 1,
       activityAt: last.get(id) || w.created_at,
     };
   });
@@ -151,7 +164,7 @@ async function loadFeed(userId: string, tab: FeedTab, offset: number, q: string)
     // Words people doubt: open corrections, comments, or many "wrong" votes
     const heat = (w: FeedItem) => w.corrections * 3 + w.comments * 2 + w.down * 2;
     items = items
-      .filter((w) => w.corrections > 0 || w.comments > 0 || (w.down >= 2 && w.down >= w.up / 2))
+      .filter((w) => w.corrections > 0 || w.comments > 0 || w.awaitingModerator || !!w.dictionaryForm || (w.down >= 2 && w.down >= w.up / 2))
       .sort((a, b) => heat(b) - heat(a) || byActivity(a, b));
   } else if (tab === "mine") {
     items = items.filter((w) => w.mine).sort(byActivity);

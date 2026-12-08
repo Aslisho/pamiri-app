@@ -307,6 +307,8 @@ export const CONSENSUS = {
   rejectShare: 0.4,
   activeDays: 30,
   reviewerAgreementXp: 3,
+  /** A native speaker's vote counts this many times (owner decision, 8 Dec 2026) */
+  nativeWeight: 2,
 };
 
 /** Votes needed for a decision, growing with the number of active learners */
@@ -353,7 +355,8 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
   const votes = await storage.sqlAll(
-    "SELECT vote_type, COUNT(*) AS c FROM word_votes WHERE word_id = ? GROUP BY vote_type", [wordId]);
+    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
+     FROM word_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.word_id = ? GROUP BY v.vote_type`, [wordId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const { required } = await requiredVotes();
@@ -379,7 +382,8 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const s = await storage.getSuggestionById(suggestionId);
   if (!s || s.status !== "pending") return "pending";
   const votes = await storage.sqlAll(
-    "SELECT vote_type, COUNT(*) AS c FROM suggestion_votes WHERE suggestion_id = ? GROUP BY vote_type", [suggestionId]);
+    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
+     FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.suggestion_id = ? GROUP BY v.vote_type`, [suggestionId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const { required } = await requiredVotes();
