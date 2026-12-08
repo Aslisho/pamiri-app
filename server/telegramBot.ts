@@ -11,6 +11,7 @@
  */
 import { storage } from "./storage";
 import { listEvents } from "./monitor";
+import { wordStatsReport } from "./wordStats";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const startedAt = Date.now();
@@ -20,6 +21,7 @@ const COMMANDS: { command: string; description: string }[] = [
   { command: "today", description: "Last 24 hours: sign-ups, lessons, XP, words" },
   { command: "errors", description: "Newest unsolved errors" },
   { command: "feedback", description: "Newest messages from users" },
+  { command: "count", description: "Word totals and change since last /count" },
   { command: "words", description: "Words waiting for review" },
   { command: "top", description: "Top 10 learners" },
   { command: "help", description: "List of commands" },
@@ -141,6 +143,7 @@ export async function answerCommand(text: string): Promise<string> {
     case "today": case "stats": return todayText();
     case "errors": return eventsText("errors");
     case "feedback": return eventsText("feedback");
+    case "count": return (await wordStatsReport("count")).text;
     case "words": return wordsText();
     case "top": return topText();
     case "start": case "help": case "": return helpText();
