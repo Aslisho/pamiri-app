@@ -20,6 +20,7 @@ import {
   safeUser, publicUser, makeRateLimiter, makeFailureCounter, clientIp, sendError, signIn, moderatorUsernames,
 } from "./security";
 import { endUserSessions } from "./sessions";
+import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -89,6 +90,13 @@ const SUGGESTION_APPROVED_XP = 10;
 
 const normalizeAnswer = (s: string) =>
   (s || "").trim().normalize("NFC").toLowerCase();
+
+type Meaning = { russian: string; tajik: string; english: string };
+type LessonQuestionOut = QuizQuestion & {
+  isNew?: boolean; isReview?: boolean; category?: string; direction?: string;
+  emoji?: string; shugni?: string; meaning?: Meaning;
+  warmup?: { options: Meaning[]; answerIndex: number };
+};
 
 // ─── Games tracked on the server ─────────────────────────────────────────────
 // The server remembers each user's current quiz or match game and grades the
@@ -166,6 +174,7 @@ export async function registerRoutes(
     onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
   });
   registerCommunityRoutes(app, { requireAuth, requireModerator });
+  registerEmojiRoutes(app, { requireModerator });
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
   startTelegramBot();
@@ -509,10 +518,10 @@ export async function registerRoutes(
     const category = req.query.category as string | undefined;
     if (category) {
       const words = await storage.getWordsByCategory(category);
-      return res.json(words);
+      return res.json(await withEmoji(words));
     }
     const words = await storage.getAllVerifiedWords();
-    return res.json(words);
+    return res.json(await withEmoji(words));
   });
 
   app.get("/api/words/unlocked/:userId", async (req, res) => {
@@ -522,7 +531,7 @@ export async function registerRoutes(
     const extra = reached.size
       ? (await storage.getAllVerifiedWords()).filter((w) => reached.has(w.category) && !ids.has(w.id))
       : [];
-    return res.json([...words, ...extra]);
+    return res.json(await withEmoji([...words, ...extra]));
   });
 
   app.get("/api/words/categories/:userId", async (req, res) => {
@@ -847,66 +856,83 @@ export async function registerRoutes(
     const flags = new Map(picks.map((p) => [p.word.id, p]));
     const quizWords = picks.map((p) => p.word);
 
-    const questions: (QuizQuestion & { isNew?: boolean; isReview?: boolean; hint?: string; category?: string; direction?: string })[] = quizWords.map((word) => {
-      // New words are asked Shugni → meaning first, which is easier
-      const direction = flags.get(word.id)?.isNew || Math.random() > 0.5 ? "pamiri_to_meaning" : "meaning_to_pamiri";
+    const emojiOf = await emojiResolver();
+    const shugniOf = (w: Word) => (script === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri);
+    const meaningOf = (w: Word) => ({ russian: w.russian, tajik: w.tajik, english: w.english });
+    const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
+    const withPicture = pool.filter((w) => emojiOf(w));
 
+    const questions: LessonQuestionOut[] = quizWords.map((word) => {
+      const isNew = flags.get(word.id)?.isNew ?? false;
+      const emoji = emojiOf(word);
       const wordKey = normalizeAnswer(word.latinPamiri) + "|" + normalizeAnswer(word.english);
-      const otherWords = pool
-        .filter(w => {
-          const k = normalizeAnswer(w.latinPamiri) + "|" + normalizeAnswer(w.english);
-          return k !== wordKey;
-        })
-        .sort(() => Math.random() - 0.5)
-        .slice(0, 3);
+      const others = shuffle(pool.filter((w) => normalizeAnswer(w.latinPamiri) + "|" + normalizeAnswer(w.english) !== wordKey));
+      // Other words' pictures, each different from this word's
+      const otherEmojis = Array.from(new Set(shuffle(withPicture).map((w) => emojiOf(w)).filter((e) => e && e !== emoji))).slice(0, 3);
+      const canEmoji = !!emoji && otherEmojis.length >= 3;
 
-      if (direction === "pamiri_to_meaning") {
-        const pamiriText = script === "cyrillic" && word.cyrillicPamiri ? word.cyrillicPamiri : word.latinPamiri;
-        const correctAnswer = `${word.russian} / ${word.english}`;
-        const wrongOptions = otherWords
-          .map(w => `${w.russian} / ${w.english}`)
-          .filter(o => normalizeAnswer(o) !== normalizeAnswer(correctAnswer));
-        const seen = new Set<string>([normalizeAnswer(correctAnswer)]);
-        const uniqueWrong = wrongOptions.filter(o => {
-          const k = normalizeAnswer(o); if (seen.has(k)) return false; seen.add(k); return true;
-        });
-        const options = [correctAnswer, ...uniqueWrong].sort(() => Math.random() - 0.5);
-
-        return {
-          wordId: word.id,
-          isNew: flags.get(word.id)?.isNew ?? false,
-          isReview: flags.get(word.id)?.isReview ?? false,
-          category: word.category,
-          questionType: "multiple_choice" as const,
-          direction,
-          prompt: pamiriText,
-          correctAnswer,
-          options,
-        };
-      } else {
-        const meaningText = `${word.russian} / ${word.english}`;
-        const correctAnswer = script === "cyrillic" && word.cyrillicPamiri ? word.cyrillicPamiri : word.latinPamiri;
-        const wrongOptions = otherWords
-          .map(w => script === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri)
-          .filter(o => normalizeAnswer(o) !== normalizeAnswer(correctAnswer));
-        const seen2 = new Set<string>([normalizeAnswer(correctAnswer)]);
-        const uniqueWrong2 = wrongOptions.filter(o => {
-          const k = normalizeAnswer(o); if (seen2.has(k)) return false; seen2.add(k); return true;
-        });
-        const options = [correctAnswer, ...uniqueWrong2].sort(() => Math.random() - 0.5);
-
-        return {
-          wordId: word.id,
-          isNew: flags.get(word.id)?.isNew ?? false,
-          isReview: flags.get(word.id)?.isReview ?? false,
-          category: word.category,
-          questionType: "multiple_choice" as const,
-          direction,
-          prompt: meaningText,
-          correctAnswer,
-          options,
-        };
+      // A new word is first met on a card in the lesson, then asked as
+      // "which picture is this word?". Words already met get any kind.
+      let direction: string;
+      if (isNew) direction = canEmoji ? "pamiri_to_emoji" : "pamiri_to_meaning";
+      else {
+        const kinds = canEmoji
+          ? ["pamiri_to_meaning", "meaning_to_pamiri", "emoji_to_pamiri", "pamiri_to_emoji"]
+          : ["pamiri_to_meaning", "meaning_to_pamiri"];
+        direction = kinds[Math.floor(Math.random() * kinds.length)];
       }
+
+      const uniq = (correct: string, wrong: string[]) => {
+        const seen = new Set<string>([normalizeAnswer(correct)]);
+        return wrong.filter((o) => { const k = normalizeAnswer(o); if (!o || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
+      };
+
+      let prompt: string, correctAnswer: string, wrong: string[];
+      if (direction === "pamiri_to_meaning") {
+        prompt = shugniOf(word);
+        correctAnswer = `${word.russian} / ${word.english}`;
+        wrong = uniq(correctAnswer, others.map((w) => `${w.russian} / ${w.english}`));
+      } else if (direction === "meaning_to_pamiri") {
+        prompt = `${word.russian} / ${word.english}`;
+        correctAnswer = shugniOf(word);
+        wrong = uniq(correctAnswer, others.map(shugniOf));
+      } else if (direction === "emoji_to_pamiri") {
+        prompt = emoji;
+        correctAnswer = shugniOf(word);
+        wrong = uniq(correctAnswer, others.filter((w) => emojiOf(w) !== emoji).map(shugniOf));
+      } else {
+        prompt = shugniOf(word);
+        correctAnswer = emoji;
+        wrong = otherEmojis;
+      }
+
+      const q: LessonQuestionOut = {
+        wordId: word.id,
+        isNew,
+        isReview: flags.get(word.id)?.isReview ?? false,
+        category: word.category,
+        questionType: "multiple_choice" as const,
+        direction,
+        prompt,
+        correctAnswer,
+        options: shuffle([correctAnswer, ...wrong]),
+        emoji,
+        shugni: shugniOf(word),
+        meaning: meaningOf(word),
+      };
+      // Warm-up for a new word with a picture: the picture with meanings in
+      // the learner's own language (practice only, not graded)
+      if (isNew && emoji) {
+        const pics = shuffle(withPicture.filter((w) => w.id !== word.id && emojiOf(w) !== emoji && normalizeAnswer(w.russian) !== normalizeAnswer(word.russian)));
+        const seenRu = new Set<string>([normalizeAnswer(word.russian)]);
+        const wrongMeanings = pics.filter((w) => { const k = normalizeAnswer(w.russian); if (seenRu.has(k)) return false; seenRu.add(k); return true; })
+          .slice(0, 3).map(meaningOf);
+        if (wrongMeanings.length >= 2) {
+          const options = shuffle([meaningOf(word), ...wrongMeanings]);
+          q.warmup = { options, answerIndex: options.findIndex((m) => m.russian === word.russian) };
+        }
+      }
+      return q;
     });
 
     // Remember the correct answers so the server can grade this quiz

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw, Scale } from "lucide-react";
+import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw, Scale, Smile } from "lucide-react";
+import { defaultEmojiFor, isEmojiOnly } from "@shared/emoji";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,13 @@ import { cap } from "@/lib/utils";
 import { ReviewQueue } from "@/pages/add";
 import type { Word, User, WordSuggestion } from "@shared/schema";
 
-type Tab = "review" | "suggestions" | "disputed" | "users" | "reports";
+type Tab = "review" | "suggestions" | "disputed" | "emoji" | "users" | "reports";
 
 const TAB_HELP: Record<Tab, string> = {
   review: "Новые слова от участников. «Добавить в словарь» принимает слово сразу, без голосования.",
   suggestions: "Исправления, за которые ещё голосуют. Вы можете принять или отклонить их сразу.",
   disputed: "Сообщество хочет изменить словарное слово. Сравните варианты и решите, что показывать.",
+  emoji: "Картинки к словам для уроков. Картинка подбирается по значению слова; здесь её можно заменить или убрать.",
   users: "Кто в сообществе: носители, откуда люди, и список всех участников.",
   reports: "Ошибки в приложении и сообщения от участников. Отметьте решённые.",
 };
@@ -37,6 +39,7 @@ export default function ModPage() {
     { id: "review", label: "Слова", icon: BookOpen },
     { id: "suggestions", label: "Исправл.", icon: Edit3 },
     { id: "disputed", label: "Спорные", icon: Scale },
+    { id: "emoji", label: "Эмодзи", icon: Smile },
     { id: "users", label: "Юзеры", icon: Users },
     { id: "reports", label: "Отчёты", icon: Inbox },
   ];
@@ -49,7 +52,7 @@ export default function ModPage() {
       </div>
 
       {/* Tab switcher */}
-      <div className="grid grid-cols-5 gap-1 bg-muted rounded-lg p-1">
+      <div className="grid grid-cols-6 gap-1 bg-muted rounded-lg p-1">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -72,6 +75,7 @@ export default function ModPage() {
       {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
       {activeTab === "suggestions" && <SuggestionsTab />}
       {activeTab === "disputed" && <DisputedTab />}
+      {activeTab === "emoji" && <EmojiTab />}
       {activeTab === "users" && <><CommunitySummary /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
@@ -122,6 +126,85 @@ function FormBox({ title, f, tone }: { title: string; f: Disputed["proposed"] & 
       <p>{f.russian} / {f.english}</p>
       {f.tajik && <p className="text-muted-foreground">{f.tajik}</p>}
       {f.source && <p className="text-[10px] text-muted-foreground pt-1">{f.source}</p>}
+    </div>
+  );
+}
+
+/** Change, remove or reset the picture each word gets in lessons */
+function EmojiTab() {
+  const [filter, setFilter] = useState("");
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const { data: words, isLoading } = useQuery<Word[]>({
+    queryKey: ["/api/words"],
+    queryFn: async () => (await apiRequest("GET", "/api/words")).json(),
+  });
+  const save = useMutation({
+    mutationFn: async ({ id, emoji }: { id: number; emoji: string | null }) =>
+      (await apiRequest("PUT", `/api/words/${id}/emoji`, { emoji })).json(),
+    onSuccess: (_d, v) => {
+      setError(null);
+      setDrafts((d) => { const n = { ...d }; delete n[v.id]; return n; });
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+    },
+    onError: () => setError("Не сохранилось. Только эмодзи, например 🍞"),
+  });
+  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  const f = filter.trim().toLowerCase();
+  const list = (words || [])
+    .filter((w) => !onlyMissing || !w.emoji)
+    .filter((w) => !f || [w.latinPamiri, w.cyrillicPamiri, w.russian, w.english].some((x) => (x || "").toLowerCase().includes(f)));
+  const withPic = (words || []).filter((w) => w.emoji).length;
+  return (
+    <div className="space-y-3" data-testid="emoji-tab">
+      <p className="text-sm text-muted-foreground">С картинкой: {withPic} из {(words || []).length}. Слова без картинки учатся только текстом.</p>
+      <div className="flex gap-2 items-center">
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Поиск слова" className="flex-1 h-10 rounded-lg border-2 border-border bg-card px-3 text-sm" data-testid="input-emoji-filter" />
+        <label className="text-xs flex items-center gap-1 whitespace-nowrap">
+          <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> без картинки
+        </label>
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="space-y-2">
+        {list.map((w) => {
+          const def = defaultEmojiFor(w.english);
+          const current = w.emoji || "";
+          const draft = drafts[w.id] ?? current;
+          const changed = draft.trim() !== current;
+          const valid = draft.trim() === "" || isEmojiOnly(draft);
+          return (
+            <Card key={w.id}>
+              <CardContent className="p-3 flex items-center gap-3">
+                <input
+                  value={draft}
+                  onChange={(e) => setDrafts((d) => ({ ...d, [w.id]: e.target.value }))}
+                  className={`w-16 h-12 text-center text-2xl rounded-lg border-2 bg-card ${valid ? "border-border" : "border-destructive"}`}
+                  aria-label={`Эмодзи для ${w.russian}`}
+                  data-testid={`input-emoji-${w.id}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold break-words">{w.latinPamiri}</p>
+                  <p className="text-xs text-muted-foreground break-words">{w.russian} · {w.english}</p>
+                  {current !== def && <p className="text-[11px] text-muted-foreground">Изменено модератором{def ? ` (было ${def})` : ""}</p>}
+                </div>
+                <div className="flex flex-col gap-1">
+                  {changed && (
+                    <Button size="sm" disabled={!valid || save.isPending} onClick={() => save.mutate({ id: w.id, emoji: draft.trim() })} data-testid={`button-save-emoji-${w.id}`}>
+                      Сохранить
+                    </Button>
+                  )}
+                  {!changed && current !== def && (
+                    <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ id: w.id, emoji: null })}>
+                      Вернуть
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
     </div>
   );
 }

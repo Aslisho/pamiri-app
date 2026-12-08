@@ -12,7 +12,32 @@ import { Chorkhona } from "@/components/Chorkhona";
 import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
-type LessonQuestion = QuizQuestion & { isNew?: boolean; isReview?: boolean; category?: string; direction?: string };
+type Meaning = { russian: string; tajik: string; english: string };
+type LessonQuestion = QuizQuestion & {
+  isNew?: boolean; isReview?: boolean; category?: string; direction?: string;
+  emoji?: string; shugni?: string; meaning?: Meaning;
+  warmup?: { options: Meaning[]; answerIndex: number };
+};
+/** A lesson is a list of steps: picture warm-ups in your own language,
+ *  meeting each new word on a card, then the graded questions */
+type Step = { kind: "warmup"; qi: number } | { kind: "meet"; qi: number } | { kind: "ask"; qi: number };
+
+function buildSteps(qs: LessonQuestion[]): Step[] {
+  const steps: Step[] = [];
+  qs.forEach((q, qi) => { if (q.isNew && q.warmup) steps.push({ kind: "warmup", qi }); });
+  qs.forEach((q, qi) => {
+    if (q.isNew && q.meaning) steps.push({ kind: "meet", qi });
+    steps.push({ kind: "ask", qi });
+  });
+  return steps;
+}
+
+/** The meaning in the learner's own language (Tajik when chosen and known) */
+function ownMeaning(m: Meaning | undefined, lang: string): [string, string] {
+  if (!m) return ["", ""];
+  if (lang === "tj" && m.tajik) return [m.tajik, m.russian];
+  return [m.russian, m.english];
+}
 interface Camp { category: string; wordCount: number; unlocked: boolean; level: number; xpRequired: number }
 
 const BADGE_NAMES: Record<string, string> = {
@@ -21,6 +46,14 @@ const BADGE_NAMES: Record<string, string> = {
   streak_master: "Мастер серии",
   scholar: "Знаток",
   word_warrior: "Хранитель слов",
+};
+
+// A small celebration for answers in a row
+const COMBO_CHEERS: Record<number, string> = {
+  3: "🔥 3 подряд!",
+  5: "🔥🔥 5 подряд!",
+  10: "🏆 10 подряд!",
+  15: "🚀 15 подряд!",
 };
 
 const PRAISE = ["Верно!", "Отлично!", "Так держать!", "Точно!", "Молодец!"];
@@ -45,6 +78,9 @@ export default function LearnPage() {
   // Quiz
   const [questions, setQuestions] = useState<LessonQuestion[]>([]);
   const [currentQ, setCurrentQ] = useState(0);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [stepIdx, setStepIdx] = useState(0);
+  const [warmChoice, setWarmChoice] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
@@ -100,7 +136,11 @@ export default function LearnPage() {
     onSuccess: (data, category) => {
       setSelectedCategory(category);
       setQuestions(data);
-      setCurrentQ(0);
+      const built = buildSteps(data);
+      setSteps(built);
+      setStepIdx(0);
+      setWarmChoice(null);
+      setCurrentQ(built[0]?.qi ?? 0);
       setScore(0);
       setCombo(0);
       setSelectedAnswer(null);
@@ -205,16 +245,28 @@ export default function LearnPage() {
     recordAnswer.mutate({ wordId: q.wordId, correct: isCorrect, answer });
   };
 
+  const lastStep = stepIdx >= steps.length - 1;
   const handleNext = () => {
-    if (currentQ >= questions.length - 1) {
+    if (lastStep) {
       setResultScore(score);
       setResultTotal(questions.length);
       completeGameMutation.mutate({ finalScore: score, total: questions.length });
     } else {
-      setCurrentQ((c) => c + 1);
+      const next = stepIdx + 1;
+      setStepIdx(next);
+      setCurrentQ(steps[next].qi);
+      setWarmChoice(null);
       setSelectedAnswer(null);
       setShowFeedback(false);
     }
+  };
+
+  // Warm-up: the picture and meanings in your own language, not graded
+  const handleWarmup = (i: number) => {
+    if (warmChoice !== null) return;
+    const q = questions[currentQ];
+    setWarmChoice(i);
+    if (i === q.warmup?.answerIndex) setCombo((c) => c + 1); else setCombo(0);
   };
 
   // ── Match ────────────────────────────────────────────────────────
@@ -323,6 +375,7 @@ export default function LearnPage() {
         >
           <div>
             <span className="mono-label">Шугнанский · {introIndex + 1} из {introWords.length}</span>
+            {w.emoji && <p className="text-[64px] leading-none mt-3 select-none" aria-hidden="true">{w.emoji}</p>}
             <p className="word-text text-[44px] leading-[1.05] mt-2 lang-sh break-words">{shugni(w)}</p>
             {user.preferredScript !== "cyrillic" && w.cyrillicPamiri && (
               <p className="text-muted-foreground font-semibold mt-1">{w.cyrillicPamiri}</p>
@@ -347,16 +400,88 @@ export default function LearnPage() {
     );
   }
 
-  // ── Quiz ─────────────────────────────────────────────────────────
-  if (view === "quiz" && questions.length > 0) {
+  // ── Quiz: warm-up, meet and question steps ───────────────────────
+  if (view === "quiz" && questions.length > 0 && steps.length > 0) {
+    const step = steps[Math.min(stepIdx, steps.length - 1)];
     const q = questions[currentQ];
-    const fromShugni = q.direction !== "meaning_to_pamiri" && !q.prompt.includes(" / ");
+    const progress = (stepIdx + (showFeedback || warmChoice !== null ? 1 : step.kind === "meet" ? 1 : 0)) / steps.length;
+    const [ownA, ownB] = ownMeaning(q.meaning, lang);
+    const nextBtn = (label: string, cls: string, testId: string) => (
+      <div className="border-t-2 border-border bg-card">
+        <div className="max-w-lg mx-auto p-4 pb-6">
+          <button className={`btn-3d ${cls} w-full h-14 text-base`} onClick={handleNext} disabled={completeGameMutation.isPending} data-testid={testId} autoFocus>
+            {lastStep ? "Закончить урок" : label}
+          </button>
+        </div>
+      </div>
+    );
+
+    // Warm-up: picture → meaning in your own language
+    if (step.kind === "warmup" && q.warmup) {
+      const w = q.warmup;
+      const done = warmChoice !== null;
+      const right = warmChoice === w.answerIndex;
+      return (
+        <Shell onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo} progress={progress} showCombo
+          footer={done ? nextBtn(right ? "Дальше" : "Понятно", right ? "btn-juniper" : "btn-felt", "button-warmup-next") : null}>
+          <Bubble mood={done ? (right ? "happy" : "think") : "idle"}>
+            <span className="inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 text-primary"><Sparkles size={12} /> Разминка.</span>
+            Что на картинке? Запомните её: скоро она поможет со словом на шугнанском.
+          </Bubble>
+          <p className="text-[88px] leading-none text-center mb-6 animate-bounce-in select-none" key={stepIdx} data-testid="text-warmup-emoji" aria-label={ownA}>{q.emoji}</p>
+          <div className="grid grid-cols-2 gap-3" role="group" aria-label="Варианты ответа">
+            {w.options.map((m, i) => {
+              const [a, b] = ownMeaning(m, lang);
+              let state = "btn-snow";
+              if (done && i === w.answerIndex) state = "btn-snow !border-success !bg-success/15 animate-correct";
+              else if (done && i === warmChoice) state = "btn-snow !border-destructive !bg-destructive/10 animate-shake";
+              else if (done) state = "btn-snow opacity-50";
+              return (
+                <button key={i} onClick={() => handleWarmup(i)} disabled={done} className={`btn-3d btn-static ${state} min-h-[72px] px-3 py-2 flex flex-col items-center justify-center text-center`} data-testid={`warmup-option-${i}`}>
+                  <span className="text-[17px] font-bold break-words">{a}</span>
+                  {b && <span className="text-xs font-medium text-muted-foreground break-words">{b}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </Shell>
+      );
+    }
+
+    // Meet a new word before it is asked
+    if (step.kind === "meet") {
+      return (
+        <Shell onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo} progress={progress}
+          footer={nextBtn("Запомнил(а), дальше", "btn-apricot", "button-meet-next")}>
+          <Bubble mood="think">
+            <span className="inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 text-primary"><Sparkles size={12} /> Новое слово.</span>
+            {q.emoji ? "Вот как эта картинка звучит по-шугнански." : "Запомните это слово, сейчас проверим."}
+          </Bubble>
+          <div className="tile w-full p-6 text-center animate-bounce-in" key={stepIdx} data-testid="meet-card">
+            {q.emoji && <p className="text-[80px] leading-none select-none" aria-hidden="true">{q.emoji}</p>}
+            <p className="word-text text-[44px] leading-[1.05] mt-3 lang-sh break-words" data-testid="text-meet-shugni">{q.shugni}</p>
+            <div className="mt-4 border-t-2 border-border pt-4">
+              <p className="text-xl font-bold">{ownA}</p>
+              {ownB && <p className="text-muted-foreground font-semibold">{ownB}</p>}
+            </div>
+          </div>
+        </Shell>
+      );
+    }
+
+    // A graded question
+    const dir = q.direction || "";
+    const toEmoji = dir === "pamiri_to_emoji";
+    const fromEmoji = dir === "emoji_to_pamiri";
+    const fromShugni = dir === "pamiri_to_meaning" || toEmoji || (!dir && !q.prompt.includes(" / "));
+    const optionsAreShugni = dir === "meaning_to_pamiri" || fromEmoji;
     const correct = selectedAnswer !== null && norm(selectedAnswer) === norm(q.correctAnswer);
     const [promptRu, promptEn] = splitMeaning(q.prompt);
+    const ask = toEmoji ? "Какая картинка подходит к слову?" : fromEmoji ? "Как это будет по-шугнански?" : fromShugni ? "Что значит это слово?" : "Как это будет по-шугнански?";
     return (
       <Shell
         onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo}
-        progress={(currentQ + (showFeedback ? 1 : 0)) / questions.length}
+        progress={progress}
         showCombo
         footer={
           showFeedback ? (
@@ -368,9 +493,12 @@ export default function LearnPage() {
                     <p className={`font-display font-bold ${correct ? "text-xl text-success" : "text-base text-destructive"}`}>
                       {correct ? PRAISE[currentQ % PRAISE.length] : "Правильный ответ:"}
                     </p>
-                    {!correct && (
-                      <p className="font-extrabold text-lg text-destructive break-words">{splitMeaning(q.correctAnswer)[0]}{splitMeaning(q.correctAnswer)[1] ? ` · ${splitMeaning(q.correctAnswer)[1]}` : ""}</p>
-                    )}
+                    {/* The whole word every time: picture, Shugni and meaning */}
+                    <p className={`font-extrabold text-lg break-words ${correct ? "" : "text-destructive"}`} data-testid="text-feedback-word">
+                      {q.emoji && <span className="mr-1.5" aria-hidden="true">{q.emoji}</span>}
+                      <span className="lang-sh">{q.shugni ?? q.correctAnswer}</span>
+                      {ownA && <span className="font-semibold"> = {ownA}</span>}
+                    </p>
                   </div>
                 </div>
                 <button
@@ -380,7 +508,7 @@ export default function LearnPage() {
                   data-testid="button-next-question"
                   autoFocus
                 >
-                  {currentQ >= questions.length - 1 ? "Закончить урок" : correct ? "Продолжить" : "Понятно"}
+                  {lastStep ? "Закончить урок" : correct ? "Продолжить" : "Понятно"}
                 </button>
               </div>
             </div>
@@ -393,21 +521,26 @@ export default function LearnPage() {
               {q.isNew ? <><Sparkles size={12} /> Новое слово.</> : <><RotateCcw size={12} /> Повтор.</>}
             </span>
           )}
-          {fromShugni ? "Что значит это слово?" : "Как это будет по-шугнански?"}
+          {ask}
         </Bubble>
 
-        <div className="mb-6" key={currentQ}>
-          {fromShugni ? (
+        <div className="mb-6" key={stepIdx}>
+          {fromEmoji ? (
+            <p className="text-[88px] leading-none text-center select-none animate-bounce-in" data-testid="text-quiz-prompt">{q.prompt}</p>
+          ) : fromShugni ? (
             <p className="word-text text-[42px] leading-[1.05] lang-sh break-words" data-testid="text-quiz-prompt">{q.prompt}</p>
           ) : (
-            <div data-testid="text-quiz-prompt">
-              <p className="font-display font-bold text-[30px] leading-tight break-words">{promptRu}</p>
-              {promptEn && <p className="text-muted-foreground font-semibold text-lg">{promptEn}</p>}
+            <div data-testid="text-quiz-prompt" className="flex items-center gap-4">
+              {q.emoji && <span className="text-[56px] leading-none select-none" aria-hidden="true">{q.emoji}</span>}
+              <div className="min-w-0">
+                <p className="font-display font-bold text-[30px] leading-tight break-words">{promptRu}</p>
+                {promptEn && <p className="text-muted-foreground font-semibold text-lg">{promptEn}</p>}
+              </div>
             </div>
           )}
         </div>
 
-        <div className="space-y-3" role="group" aria-label="Варианты ответа">
+        <div className={toEmoji ? "grid grid-cols-2 gap-3" : "space-y-3"} role="group" aria-label="Варианты ответа">
           {q.options.map((opt, i) => {
             const isRight = norm(opt) === norm(q.correctAnswer);
             const isChosen = selectedAnswer === opt;
@@ -416,6 +549,15 @@ export default function LearnPage() {
             if (showFeedback && isRight) state = "btn-snow !border-success !bg-success/15 animate-correct";
             else if (showFeedback && isChosen) state = "btn-snow !border-destructive !bg-destructive/10 animate-shake";
             else if (showFeedback) state = "btn-snow opacity-50";
+            if (toEmoji) {
+              return (
+                <button key={opt} onClick={() => handleAnswer(opt)} disabled={showFeedback}
+                  className={`btn-3d btn-static ${state} h-[96px] flex items-center justify-center text-[52px] leading-none select-none`}
+                  data-testid={`option-${i}`}>
+                  {opt}
+                </button>
+              );
+            }
             return (
               <button
                 key={opt}
@@ -426,7 +568,7 @@ export default function LearnPage() {
               >
                 <span className="w-7 h-7 shrink-0 rounded-lg border-2 border-border text-xs font-extrabold flex items-center justify-center text-muted-foreground">{i + 1}</span>
                 <span className="min-w-0">
-                  <span className={`block text-[17px] font-bold break-words ${fromShugni ? "" : "word-text lang-sh"}`}>{a}</span>
+                  <span className={`block text-[17px] font-bold break-words ${optionsAreShugni ? "word-text lang-sh" : ""}`}>{a}</span>
                   {b && <span className="block text-sm font-medium text-muted-foreground">{b}</span>}
                 </span>
                 {showFeedback && isRight && <Check className="ml-auto text-success shrink-0" size={22} strokeWidth={3} />}
@@ -465,6 +607,7 @@ export default function LearnPage() {
           <div className="space-y-3">
             {right.map((w) => (
               <button key={w.id} onClick={() => pickRight(w.id)} disabled={matchedIds.has(w.id)} className={`btn-3d btn-static ${tile(w.id, "r")} w-full min-h-[64px] px-3 text-[15px] font-bold break-words`} data-testid={`match-right-${w.id}`}>
+                {w.emoji && <span className="block text-[26px] leading-none mb-1" aria-hidden="true">{w.emoji}</span>}
                 {w.russian}
               </button>
             ))}
@@ -603,6 +746,11 @@ function Shell({ progress, children, footer, showCombo, combo, confirmExit, setC
           </span>
         )}
       </div>
+      {showCombo && COMBO_CHEERS[combo] && (
+        <div key={combo} className="fixed left-1/2 top-20 z-[65] animate-combo tile px-4 py-2 font-display font-bold text-lg whitespace-nowrap" role="status" data-testid="combo-burst">
+          {COMBO_CHEERS[combo]}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-lg mx-auto px-4 pt-5 pb-6">{children}</div>
       </div>
