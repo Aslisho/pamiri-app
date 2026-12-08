@@ -355,7 +355,25 @@ export function ReviewQueue({ user, isModerator = false }: {
 }) {
   const { setUser } = useUser();
   const { t } = useLanguage();
-  const [index, setIndex] = useState(0);
+  // Words this person already handled here (voted, approved or skipped). The
+  // list refetches after each vote and the voted word drops out of it, so the
+  // screen shows the first word not handled yet instead of counting positions
+  // (counting skipped the word after each vote, 7 Dec 2026 feedback).
+  const [handled, setHandled] = useState<number[]>([]);
+  const skippedKey = `deve-review-skipped-${user.id}`;
+  const [skipped, setSkipped] = useState<number[]>(() => {
+    try { return JSON.parse(localStorage.getItem(skippedKey) || "[]"); } catch { return []; }
+  });
+  const lastShown = useRef<PendingWordReview | null>(null);
+  const markHandled = (id: number) => setHandled(prev => (prev.includes(id) ? prev : [...prev, id]));
+  const skipWord = (id: number) => {
+    markHandled(id);
+    setSkipped(prev => {
+      const next = prev.includes(id) ? prev : [...prev, id].slice(-500);
+      try { localStorage.setItem(skippedKey, JSON.stringify(next)); } catch { /* storage full or blocked */ }
+      return next;
+    });
+  };
   const [sessionXp, setSessionXp] = useState(0);
   const [xpFlash, setXpFlash] = useState(false);
   const [voteFeedback, setVoteFeedback] = useState<{ netVotes: number; autoApproved?: boolean; autoRejected?: boolean; xpEarned?: number } | null>(null);
@@ -407,7 +425,7 @@ export function ReviewQueue({ user, isModerator = false }: {
       // Delay card advance so feedback is visible
       setTimeout(() => {
         setVoteFeedback(null);
-        setIndex(prev => prev + 1);
+        markHandled(vars.wordId);
       }, 1200);
     },
   });
@@ -417,11 +435,11 @@ export function ReviewQueue({ user, isModerator = false }: {
       const res = await apiRequest("POST", `/api/words/${wordId}/approve`);
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (_data, wordId) => {
+      markHandled(wordId);
       queryClient.invalidateQueries({ queryKey: ["/api/words/pending-review"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/pending"] });
-      setIndex(prev => prev + 1);
     },
   });
 
@@ -437,8 +455,18 @@ export function ReviewQueue({ user, isModerator = false }: {
     );
   }
 
-  const totalWords = words?.length ?? 0;
-  const done = !words || totalWords === 0 || index >= totalWords;
+  // While a vote's feedback is showing, keep that word on screen even if the
+  // refetched list no longer has it
+  const remaining = (words ?? []).filter(w => !handled.includes(w.id) && !skipped.includes(w.id));
+  const shownVoted = voteFeedback && voteMutation.variables
+    ? (words ?? []).find(w => w.id === voteMutation.variables!.wordId) ?? lastShown.current
+    : null;
+  const current = shownVoted ?? remaining[0] ?? null;
+  if (current) lastShown.current = current;
+  const reviewed = handled.length;
+  const inFlight = shownVoted && !remaining.some(w => w.id === shownVoted.id) ? 1 : 0;
+  const totalWords = reviewed + inFlight + remaining.length;
+  const done = !current;
 
   if (done) {
     const closeToApproval = sessionVotedWords.filter(
@@ -456,7 +484,7 @@ export function ReviewQueue({ user, isModerator = false }: {
             <CheckCircle size={32} className="text-primary" />
           </div>
         </div>
-        {totalWords === 0 ? (
+        {reviewed === 0 ? (
           <>
             <p className="text-base font-semibold">{t("add.noWordsToReview")}</p>
             <p className="text-sm text-muted-foreground">
@@ -468,7 +496,7 @@ export function ReviewQueue({ user, isModerator = false }: {
             <p className="text-base font-semibold">{t("add.allReviewed")}</p>
             <p className="text-sm text-muted-foreground">
               {t("add.sessionSummary")
-                .replace("{x}", String(index))
+                .replace("{x}", String(sessionVotedWords.length))
                 .replace("{y}", String(closeToApproval))}
             </p>
             {closeToApproval > 0 && (
@@ -484,11 +512,25 @@ export function ReviewQueue({ user, isModerator = false }: {
             )}
           </>
         )}
+        {(words ?? []).some(w => skipped.includes(w.id)) && (
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="button-show-skipped"
+            onClick={() => {
+              setHandled(prev => prev.filter(id => !skipped.includes(id)));
+              setSkipped([]);
+              try { localStorage.removeItem(skippedKey); } catch { /* ignore */ }
+            }}
+          >
+            Показать пропущенные слова ({(words ?? []).filter(w => skipped.includes(w.id)).length})
+          </Button>
+        )}
       </motion.div>
     );
   }
 
-  const word = words[index];
+  const word = current!;
   const isVoting = voteMutation.isPending || voteFeedback !== null;
   const alreadyVoted = isModerator && word.userVote;
 
@@ -496,8 +538,8 @@ export function ReviewQueue({ user, isModerator = false }: {
     <div className="space-y-4">
       {/* Progress header */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>{totalWords - index} {t("add.wordsWaiting")}</span>
-        <span className="font-medium">{index + 1} / {totalWords}</span>
+        <span>{remaining.length} {t("add.wordsWaiting")}</span>
+        <span className="font-medium">{Math.min(reviewed + 1, totalWords)} / {totalWords}</span>
       </div>
 
       {/* Vote feedback flash */}
@@ -643,17 +685,16 @@ export function ReviewQueue({ user, isModerator = false }: {
         </Button>
       )}
 
-      {/* Mod: skip button for already-voted words */}
-      {alreadyVoted && !isModerator && null}
-      {alreadyVoted && (
-        <Button
-          variant="ghost"
-          className="w-full h-8 text-xs text-muted-foreground"
-          onClick={() => setIndex(prev => prev + 1)}
-        >
-          Пропустить
-        </Button>
-      )}
+      {/* Not sure: move on without voting (asked for on 6 Dec 2026), or skip a word a moderator already voted on */}
+      <Button
+        variant="ghost"
+        data-testid="button-skip-word"
+        className="w-full h-10 text-sm text-muted-foreground"
+        disabled={isVoting}
+        onClick={() => skipWord(word.id)}
+      >
+        {alreadyVoted ? "Пропустить" : t("add.skip")}
+      </Button>
 
       {/* Error / rate limit */}
       {voteMutation.isError && (

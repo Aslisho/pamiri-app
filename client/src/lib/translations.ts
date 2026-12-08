@@ -102,6 +102,7 @@ const translations = {
   "add.xpEarned": { ru: "XP заработано", sgh: "XP jam čud", tj: "XP гирифта шуд" },
   "add.voteRecorded": { ru: "Голос записан! У слова теперь {n} голосов", sgh: "Tama awoz qabul sut! Me kalimāyand šič {n} awoz!", tj: "Овоз сабт шуд! Ҳоло калима {n} овоз дорад" },
   "add.sessionSummary": { ru: "Вы проверили {x} слов. {y} из них близки к одобрению!", sgh: "Tamet {x} kalimā cuẋt. {y} qarib sic qabul chidard!", tj: "Шумо {x} калима баррасӣ кардед. {y} аз онҳо ба тасдиқ наздиканд!" },
+  "add.skip": { ru: "Не знаю — пропустить", sgh: "", tj: "Намедонам — гузаштан" },
   "add.markReady": { ru: "Добавить в словарь", sgh: "Ar luɣat patewdo", tj: "Ба луғат илова кунед" },
 
   // ── Profile page ────────────────────────────────────────────────
