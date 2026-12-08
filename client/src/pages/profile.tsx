@@ -13,6 +13,7 @@ import { useLocation } from "wouter";
 import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
 import { FeedbackButton } from "@/components/FeedbackDialog";
+import { AboutYouDialog, useAbout, SPEAKER_OPTIONS } from "@/components/AboutYouDialog";
 
 const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string }> = {
   "1":  { ru: "Начинающий",           sgh: "Shurukkon",           tj: "Шурӯъкунанда" },
@@ -220,6 +221,8 @@ export default function ProfilePage() {
 
       <StudySettings />
 
+      <AboutYouEntry />
+
       {/* Change Password */}
       <div>
         <button
@@ -286,5 +289,29 @@ export default function ProfilePage() {
       </Button>
 
     </div>
+  );
+}
+
+/** "О себе": how well you know Shugni and where you are from (only moderators see the place) */
+function AboutYouEntry() {
+  const { data: about } = useAbout();
+  const [open, setOpen] = useState(false);
+  if (!about) return null;
+  const level = SPEAKER_OPTIONS.find((o) => o.value === about.speakerLevel)?.title;
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="button-about-you"
+        onClick={() => setOpen(true)}
+        className="w-full text-left rounded-xl border border-border px-4 py-3 hover:bg-muted/50 transition-colors"
+      >
+        <p className="text-sm font-semibold">О себе</p>
+        <p className="text-xs text-muted-foreground">
+          {level ? `${level}${about.hometown ? ` · ${about.hometown}` : ""}` : "Расскажите, как вы знаете шугнанский"}
+        </p>
+      </button>
+      {open && <AboutYouDialog initial={about} onDone={() => setOpen(false)} />}
+    </>
   );
 }

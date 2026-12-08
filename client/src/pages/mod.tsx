@@ -60,9 +60,36 @@ export default function ModPage() {
 
       {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
       {activeTab === "suggestions" && <SuggestionsTab />}
-      {activeTab === "users" && <UsersTab />}
+      {activeTab === "users" && <><CommunitySummary /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
+  );
+}
+
+/* ===== WHO THE COMMUNITY IS ("Расскажите о себе" answers) ===== */
+function CommunitySummary() {
+  const { data } = useQuery<{ levels: Record<string, number>; places: { place: string; count: number }[] }>({
+    queryKey: ["/api/admin/about-summary"],
+    queryFn: async () => (await apiRequest("GET", "/api/admin/about-summary")).json(),
+  });
+  if (!data) return null;
+  const l = data.levels;
+  return (
+    <Card>
+      <CardContent className="pt-4 pb-4 space-y-2 text-sm">
+        <p className="font-semibold">Кто в сообществе</p>
+        <p className="text-xs text-muted-foreground">
+          Носители: <b className="text-foreground">{l.native ?? 0}</b> · Понимают: <b className="text-foreground">{l.understand ?? 0}</b> · Учат с нуля: <b className="text-foreground">{l.learner ?? 0}</b> · Не ответили: <b className="text-foreground">{l.none ?? 0}</b>
+        </p>
+        {data.places.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {data.places.map((p) => (
+              <span key={p.place} className="text-[11px] bg-muted rounded-full px-2 py-0.5">{p.place} · {p.count}</span>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

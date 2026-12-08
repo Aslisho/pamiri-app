@@ -391,6 +391,43 @@ if (phase === "main") {
   const sApprove3 = await mod.c.req("POST", `/api/suggestions/${sug3.data?.suggestion?.id}/approve`);
   check(sApprove3.status === 200 && sApprove3.data.latinPamiri === seedFix.latinPamiri, "moderator approves a correction to a starting word", sApprove3.data);
 
+  section("Community words page: feed, comments, about you");
+  const aboutBlank = await users[12].c.req("GET", "/api/me/about");
+  check(aboutBlank.status === 200 && aboutBlank.data.answered === false, "about-you not answered at first", aboutBlank.data);
+  const aboutSaved = await users[12].c.req("PUT", "/api/me/about", { hometown: "Хорог", speakerLevel: "native" });
+  check(aboutSaved.data?.answered === true && aboutSaved.data?.speakerLevel === "native", "about-you saved", aboutSaved.data);
+  check((await users[13].c.req("PUT", "/api/me/about", { speakerLevel: "wizard" })).data?.speakerLevel === null, "unknown speaker level ignored");
+  check((await anon.req("GET", "/api/me/about")).status === 401, "about-you needs sign-in");
+  const aboutSum = await mod.c.req("GET", "/api/admin/about-summary");
+  check(aboutSum.status === 200 && aboutSum.data.levels.native >= 1, "moderator sees community summary", aboutSum.data);
+  check((await users[12].c.req("GET", "/api/admin/about-summary")).status === 403, "community summary is moderator-only");
+  const feedAll = await users[12].c.req("GET", "/api/feed?tab=all");
+  check(feedAll.status === 200 && feedAll.data.items.length > 0 && feedAll.data.total >= feedAll.data.items.length, "feed lists words", feedAll.data?.total);
+  check(feedAll.data.items.every((w) => !("addedByUserId" in w) && !("email" in w)), "feed hides user ids");
+  const cWord = feedAll.data.items[0];
+  check((await users[12].c.req("POST", `/api/words/${cWord.id}/comments`, { body: "   " })).status === 400, "empty comment rejected");
+  check((await users[12].c.req("POST", `/api/words/${cWord.id}/comments`, { body: "x".repeat(501) })).status === 400, "too long comment rejected");
+  const com = await users[12].c.req("POST", `/api/words/${cWord.id}/comments`, { body: "У нас в Хороге говорят так же" });
+  check(com.status === 200 && com.data.id, "comment saved");
+  const comList = await users[13].c.req("GET", `/api/words/${cWord.id}/comments`);
+  check(comList.data.length === 1 && comList.data[0].native === true && comList.data[0].mine === false, "comment shows native mark", comList.data);
+  check(comList.data.every((c) => !("hometown" in c) && !("userId" in c)), "comment list does not leak where people are from");
+  check((await users[13].c.req("DELETE", `/api/comments/${com.data.id}`)).status === 403, "cannot delete someone else's comment");
+  const discuss = await users[13].c.req("GET", "/api/feed?tab=discuss");
+  check(discuss.data.items.some((w) => w.id === cWord.id && w.comments === 1), "commented word shows in Обсуждают");
+  check((await users[12].c.req("DELETE", `/api/comments/${com.data.id}`)).status === 200, "author deletes own comment");
+  const tjFix = await users[13].c.req("POST", `/api/words/${cWord.id}/suggest`, {
+    latinPamiri: cWord.latinPamiri, english: cWord.english, russian: cWord.russian, tajik: "e2e тоҷикӣ", note: "e2e source",
+  });
+  const tjList = await users[12].c.req("GET", `/api/words/${cWord.id}/suggestions`);
+  const tjS = tjList.data.find((s) => s.id === tjFix.data?.suggestion?.id);
+  check(tjS && tjS.tajik === "e2e тоҷикӣ" && tjS.note === "e2e source", "correction keeps Tajik meaning and note", tjS);
+  await mod.c.req("POST", `/api/suggestions/${tjS?.id}/approve`);
+  const afterTj = (await anon.req("GET", "/api/words")).data.find((w) => w.id === cWord.id);
+  check(afterTj?.tajik === "e2e тоҷикӣ", "approved correction changes the Tajik meaning", afterTj?.tajik);
+  const mine = await users[13].c.req("GET", "/api/feed?tab=mine");
+  check(mine.data.items.some((w) => w.id === cWord.id), "corrected word shows in Мои");
+
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
   check(Array.isArray(lb.data) && lb.data.length > 0, "leaderboard has users");

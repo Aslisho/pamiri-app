@@ -36,6 +36,19 @@ async function signUp(page, prefix) {
       body: JSON.stringify({ username: n, displayName: "Асли", password: "demo12345" }),
     });
   }, name);
+  if (prefix === "day") {
+    // First sign-in asks "Расскажите о себе"
+    await page.reload();
+    await page.waitForTimeout(1500);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${out}/dark-09-about-you.jpg`, type: "jpeg", quality: 72 }).catch(() => {});
+  }
+  await page.evaluate(async () => {
+    await fetch("/api/me/about", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hometown: "Хорог", speakerLevel: "learner" }),
+    });
+  });
   await page.reload();
   await page.waitForTimeout(1500);
 }
@@ -84,6 +97,7 @@ await attempt("night-full", async () => {
   await go("/learn", 1500);
   await playLesson(page, snap, "light-flow");
   await go("/dictionary"); await snap("20-dictionary");
+  await go("/words", 1800); await snap("20-words");
   await go("/add"); await snap("21-add");
   await go("/ranks"); await snap("22-ranks");
   await go("/profile"); await snap("23-profile");
