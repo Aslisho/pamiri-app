@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Search, Lock, ChevronDown, ChevronUp, Edit3, ThumbsUp, ThumbsDown, Send, X, Star } from "lucide-react";
 import { Link } from "wouter";
@@ -12,6 +12,7 @@ import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
+import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
 import { CATEGORY_UNLOCKS, getCategoryName, type Word, type WordSuggestion } from "@shared/schema";
 import { foldedIncludes } from "@shared/text";
 
@@ -282,6 +283,7 @@ export default function DictionaryPage() {
 function SuggestionForm({ word, userId, onClose }: { word: Word; userId: string; onClose: () => void }) {
   const { t } = useLanguage();
   const [latin, setLatin] = useState(word.latinPamiri);
+  const latinRef = useRef<HTMLInputElement>(null);
   const [cyrillic, setCyrillic] = useState(word.cyrillicPamiri);
   const [english, setEnglish] = useState(word.english);
   const [russian, setRussian] = useState(word.russian);
@@ -332,6 +334,7 @@ function SuggestionForm({ word, userId, onClose }: { word: Word; userId: string;
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Input
+          ref={latinRef}
           placeholder={t("dict.latin")}
           value={latin}
           onChange={e => setLatin(e.target.value)}
@@ -362,6 +365,7 @@ function SuggestionForm({ word, userId, onClose }: { word: Word; userId: string;
           className="h-8 text-xs col-span-2"
         />
       </div>
+      <PamiriKeyboard onKeyPress={(c) => insertAtCursor(latinRef.current, latin, c, setLatin)} />
       <Button
         size="sm"
         className="w-full h-8 text-xs gap-1"

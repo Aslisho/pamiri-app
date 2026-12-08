@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PamiriKeyboard } from "@/components/PamiriKeyboard";
+import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -140,15 +140,8 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
     },
   });
 
-  const handleKeyPress = (char: string) => {
-    if (focusedField === "latin") {
-      setLatinPamiri(prev => prev + char);
-      latinRef.current?.focus();
-    } else if (focusedField === "cyrillic") {
-      setCyrillicPamiri(prev => prev + char);
-      cyrillicRef.current?.focus();
-    }
-  };
+  const typeLatin = (char: string) => insertAtCursor(latinRef.current, latinPamiri, char, setLatinPamiri);
+  const typeCyrillic = (char: string) => insertAtCursor(cyrillicRef.current, cyrillicPamiri, char, setCyrillicPamiri);
 
   const allCategories = Object.keys(CATEGORY_UNLOCKS);
   const canSubmit = latinPamiri.trim() && english.trim() && russian.trim() && category;
@@ -190,7 +183,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                     {t("add.pamiriLatin")}
-                    <HelpTip title="Особые буквы">Под полем появится клавиатура с шугнанскими буквами (ɣ, δ, θ, ẋ, ā…). Нажмите на букву, чтобы вставить её.</HelpTip>
+                    <HelpTip title="Особые буквы">Под полем — шугнанские буквы (ɣ, δ, ϑ, ẋ, ā…), как они звучат и пример слова. Нажмите на букву, чтобы вставить её.</HelpTip>
                   </label>
                   <Input
                     ref={latinRef}
@@ -214,11 +207,11 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     </div>
                   )}
                 </div>
-                {/* Inline special-character keyboard — shown right inside the card so it is never hidden behind the system keyboard */}
-                {focusedField && !submitted && (
+                {/* Special letters with how they sound, always visible right under the word (owner request, 8 Dec 2026) */}
+                {!submitted && (
                   <PamiriKeyboard
-                    script={focusedField === "latin" ? "latin" : "cyrillic"}
-                    onKeyPress={handleKeyPress}
+                    script="latin"
+                    onKeyPress={typeLatin}
                   />
                 )}
                 <div className="space-y-1">
@@ -256,6 +249,9 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     onFocus={() => setFocusedField("cyrillic")}
                     className="h-10"
                   />
+                  {focusedField === "cyrillic" && (
+                    <PamiriKeyboard script="cyrillic" onKeyPress={typeCyrillic} />
+                  )}
                 </div>
 
                 <div className="space-y-1">
