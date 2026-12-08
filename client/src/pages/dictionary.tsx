@@ -186,7 +186,7 @@ export default function DictionaryPage() {
           {t("dict.noWords")}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {sortedWords.map(word => {
             const unlocked = isUnlocked(word);
             const isExpanded = expandedWord === word.id;
@@ -219,24 +219,15 @@ export default function DictionaryPage() {
                 }}
                 data-testid={`word-${word.id}`}
               >
-                <CardContent className="pt-3 pb-3">
+                <CardContent className="py-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex-1 min-w-0">
-                      <p className="mono-label text-muted-foreground mb-1">
-                        {getCategoryName(word.category, lang)}
-                      </p>
-                      <p className="text-xl lang-sh leading-tight word-text">
+                      <p className="text-lg lang-sh leading-tight word-text">
                         {cap(script === "cyrillic" && word.cyrillicPamiri
                           ? word.cyrillicPamiri
                           : word.latinPamiri)}
                       </p>
-                      <div className="mt-1.5 space-y-0.5 text-sm">
-                        <p><span className="mono-label lang-ru inline-block w-7">RU</span>{cap(word.russian)}</p>
-                        {word.tajik && (
-                          <p><span className="mono-label lang-tg inline-block w-7">TG</span>{cap(word.tajik)}</p>
-                        )}
-                        <p><span className="mono-label lang-en inline-block w-7">EN</span>{cap(word.english)}</p>
-                      </div>
+                      <p className="text-sm truncate">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span></p>
                     </div>
                     <div className="flex items-center gap-2 self-start pt-1 text-muted-foreground">
                       {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -245,34 +236,13 @@ export default function DictionaryPage() {
 
                   {isExpanded && (
                     <div className="mt-3 pt-3 border-t border-border space-y-3" onClick={e => e.stopPropagation()}>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                          <span className="text-muted-foreground">{t("dict.latin")}: </span>
-                          <span className="font-medium">{cap(word.latinPamiri)}</span>
-                        </div>
-                        {word.cyrillicPamiri && (
-                          <div>
-                            <span className="text-muted-foreground">{t("dict.cyrillic")}: </span>
-                            <span className="font-medium">{cap(word.cyrillicPamiri)}</span>
-                          </div>
-                        )}
-                        <div>
-                          <span className="text-muted-foreground">EN: </span>
-                          <span>{cap(word.english)}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">RU: </span>
-                          <span>{cap(word.russian)}</span>
-                        </div>
-                        {word.tajik && (
-                          <div>
-                            <span className="text-muted-foreground">TG: </span>
-                            <span>{cap(word.tajik)}</span>
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span>{t("dict.source")}: {word.source === "community" ? t("dict.sourceCommunity") : word.source === "zarubin" ? t("dict.sourceZarubin") : t("dict.sourceDictionary")}</span>
+                      <div className="space-y-0.5 text-xs">
+                        <p><span className="text-muted-foreground">{t("dict.latin")}: </span>{cap(word.latinPamiri)}</p>
+                        {word.cyrillicPamiri && <p><span className="text-muted-foreground">{t("dict.cyrillic")}: </span>{cap(word.cyrillicPamiri)}</p>}
+                        {word.tajik && <p><span className="text-muted-foreground">Тоҷикӣ: </span>{cap(word.tajik)}</p>}
+                        <p className="text-muted-foreground">
+                          {getCategoryName(word.category, lang)} · {t("dict.source")}: {word.source === "community" ? t("dict.sourceCommunity") : word.source === "zarubin" ? t("dict.sourceZarubin") : t("dict.sourceDictionary")}
+                        </p>
                       </div>
 
                       {/* Suggest correction button — only for logged-in users */}

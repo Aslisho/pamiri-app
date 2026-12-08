@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Barsik } from "@/components/Barsik";
 import { useUser } from "@/contexts/UserContext";
 import { apiRequest } from "@/lib/queryClient";
+import { FeedbackButton } from "@/components/FeedbackDialog";
 
 export default function LoginPage() {
   const [, navigate] = useHashLocation();
@@ -184,7 +185,7 @@ export default function LoginPage() {
             {mode === "register" && (
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Памирское письмо
+                  Шугнанское письмо
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <Button
@@ -256,6 +257,9 @@ export default function LoginPage() {
             </p>
           </CardContent>
         </Card>
+
+        {/* Trouble signing in? Message the owner without an account */}
+        <FeedbackButton variant="link" className="mt-3" />
       </div>
     </div>
   );

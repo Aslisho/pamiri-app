@@ -109,11 +109,11 @@ function toPgPlaceholders(sql: string): string {
 
 const SEED_SOURCES_SQL = "('zarubin', 'manual')";
 
-function seedKeyOf(e: { english: string; category: string; source?: string }): string {
+export function seedKeyOf(e: { english: string; category: string; source?: string }): string {
   return `${e.english}|${e.category}|${e.source || "zarubin"}`;
 }
 
-function readSeedFile(): { data: any[]; hash: string } {
+export function readSeedFile(): { data: any[]; hash: string } {
   const raw = readFileSync(join(process.cwd(), "seed_words.json"), "utf-8");
   return { data: JSON.parse(raw), hash: createHash("sha256").update(raw).digest("hex") };
 }

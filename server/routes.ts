@@ -8,6 +8,8 @@ import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
 import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
+import { startTelegramBot } from "./telegramBot";
+import { migrateVersions, registerVersionRoutes, mainIsDictionary, proposeCorrection, recordAppliedCorrection } from "./versions";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -18,6 +20,7 @@ import {
   safeUser, publicUser, makeRateLimiter, makeFailureCounter, clientIp, sendError, signIn, moderatorUsernames,
 } from "./security";
 import { endUserSessions } from "./sessions";
+import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
   insertSuggestionSchema, insertSuggestionVoteSchema,
@@ -111,11 +114,20 @@ const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
 // XP for a contributed word is given when the word is approved, not when it is
 // sent, so sending many unchecked words no longer earns anything.
 /** Apply a correction to its word once, and reward its author */
-async function applySuggestion(id: number) {
+async function applySuggestion(id: number, { byModerator = false } = {}) {
   if (!(await claimSuggestion(id))) return;
   const suggestion = await storage.getSuggestionById(id);
-  const word = await storage.approveSuggestion(id);
+  // A community vote never replaces a dictionary form by itself: it waits in
+  // the moderator's "Спорные" list, and the dictionary form is kept either way
+  if (!byModerator && suggestion && (await mainIsDictionary(suggestion.wordId))) {
+    await proposeCorrection(id);
+    return;
+  }
+  let word = await storage.approveSuggestion(id);
   if (suggestion && word) {
+    await applySuggestionTajik(id, suggestion.wordId);
+    await recordAppliedCorrection(id, byModerator ? "moderator" : "community");
+    word = (await storage.getWordById(suggestion.wordId)) ?? word;
     await awardXp(suggestion.userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${word.latinPamiri}`);
   }
 }
@@ -147,7 +159,16 @@ export async function registerRoutes(
   if (typeof maybeReady === "function") await maybeReady.call(storage);
 
   await migrateLearning();
+  await migrateCommunity();
+  await migrateVersions();
+  registerVersionRoutes(app, {
+    requireAuth, requireModerator,
+    onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
+  });
+  registerCommunityRoutes(app, { requireAuth, requireModerator });
   await initMonitor(storage);
+  // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
+  startTelegramBot();
   if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
   startBackupLoop(storage);
 
@@ -636,13 +657,20 @@ export async function registerRoutes(
   app.get("/api/words/:id/suggestions", async (req, res) => {
     // Your own votes only: other people's votes stay private
     const userId = req.session?.userId;
-    const suggestions = await storage.getSuggestionsForWord(Number(req.params.id));
+    const raw = await storage.getSuggestionsForWord(Number(req.params.id));
+    // Tajik meaning, note/source and who proposed it (name and native-speaker mark only)
+    const extras = await suggestionExtras(raw.map(s => s.id));
+    const suggestions = raw.map(s => {
+      const x = extras.get(s.id);
+      return { ...s, tajik: x?.tajik ?? undefined, note: x?.note ?? "", author: x?.author ?? "", native: !!x?.native };
+    });
     if (!userId) return res.json(suggestions);
 
     const enriched = await Promise.all(suggestions.map(async (s) => {
       const votes = await storage.getSuggestionVotesForSuggestion(s.id);
       const userVote = votes.find(v => v.userId === userId);
-      return { ...s, userVoteType: userVote?.voteType || null };
+      const up = votes.filter(v => v.voteType === "up").length;
+      return { ...s, upVotes: up, downVotes: votes.length - up, mine: s.userId === userId, userVoteType: userVote?.voteType || null };
     }));
     return res.json(enriched);
   });
@@ -668,6 +696,9 @@ export async function registerRoutes(
       if (!word) return res.status(404).json({ error: "Word not found" });
 
       const suggestion = await storage.createSuggestion(parsed);
+      const tajik = typeof req.body.tajik === "string" ? req.body.tajik.trim().slice(0, 200) : undefined;
+      const note = typeof req.body.note === "string" ? req.body.note.trim().slice(0, 300) : "";
+      await saveSuggestionExtras(suggestion.id, tajik !== undefined && tajik !== (word.tajik || "") ? tajik : undefined, note);
       await touchStreak(userId);
 
       // XP is awarded when a moderator approves the correction
@@ -713,7 +744,7 @@ export async function registerRoutes(
   app.post("/api/suggestions/:id/approve", requireModerator, async (req, res) => {
     const suggestion = await storage.getSuggestionById(Number(req.params.id));
     if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
-    await applySuggestion(suggestion.id);
+    await applySuggestion(suggestion.id, { byModerator: true });
     const word = await storage.getWordById(suggestion.wordId);
     if (!word) return res.status(404).json({ error: "Word not found" });
     return res.json(word);

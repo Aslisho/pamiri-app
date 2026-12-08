@@ -7,7 +7,7 @@ import type { TranslationKey } from "@/lib/translations";
 const tabs: { path: string; icon: typeof Mountain; labelKey: TranslationKey; center?: boolean }[] = [
   { path: "/learn", icon: Mountain, labelKey: "nav.learn" },
   { path: "/dictionary", icon: BookOpenText, labelKey: "nav.dictionary" },
-  { path: "/add", icon: Plus, labelKey: "nav.add", center: true },
+  { path: "/words", icon: Plus, labelKey: "nav.words", center: true },
   { path: "/ranks", icon: Trophy, labelKey: "nav.ranks" },
   { path: "/profile", icon: UserRound, labelKey: "nav.profile" },
 ];

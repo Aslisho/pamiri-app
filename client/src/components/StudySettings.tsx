@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpTip } from "@/components/HelpTip";
 import { Bell, BellOff, Target } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,10 @@ export function StudySettings() {
       <Card>
         <CardContent className="pt-4 pb-4 space-y-4">
           <div>
-            <p className="text-xs text-muted-foreground mb-2">Дневная цель</p>
+            <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+              Дневная цель
+              <HelpTip title="Дневная цель">Сколько опыта (XP) вы хотите набирать в день. Урок даёт 2 XP за каждый верный ответ и +10 XP, если без ошибок. Кольцо на кнопке «Урок по пути» показывает, сколько уже набрано сегодня.</HelpTip>
+            </p>
             <div className="grid grid-cols-4 gap-2">
               {learning.dailyGoalOptions.map((g) => (
                 <button
@@ -77,7 +81,7 @@ export function StudySettings() {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium">Ежедневное напоминание</p>
+                <p className="text-sm font-medium flex items-center gap-1">Ежедневное напоминание <HelpTip title="Напоминание">Телефон пришлёт уведомление в выбранное время, если вы ещё не выполнили цель дня. Браузер спросит разрешение на уведомления.</HelpTip></p>
                 <p className="text-xs text-muted-foreground">
                   Только если вы ещё не выполнили цель дня
                 </p>

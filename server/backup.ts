@@ -18,6 +18,7 @@
  * a crash.
  */
 import { gzipSync } from "zlib";
+import { wordStatsReport } from "./wordStats";
 import { readFileSync, unlinkSync, existsSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
@@ -130,6 +131,7 @@ export async function runDailyBackup(db: Db, force = false): Promise<"sent" | "s
         "🗄 Daily backup — Deve",
         `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
         `${b.users} users, ${b.words} words, ${(b.gz.length / 1024).toFixed(0)} KB`,
+        await wordStatsReport("backup").then((r) => `Since the last backup: ${r.short}`).catch(() => ""),
         "Keep this file private: it has users' emails.",
       ].join("\n");
       await sendToTelegram(b.gz, caption);

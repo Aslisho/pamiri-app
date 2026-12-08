@@ -12,6 +12,7 @@ import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
 import { NightSky } from "@/components/NightSky";
+import { AboutYouDialog, useAbout } from "@/components/AboutYouDialog";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
@@ -23,6 +24,7 @@ const DictionaryPage = lazy(() => import("@/pages/dictionary"));
 const RanksPage = lazy(() => import("@/pages/ranks"));
 const ProfilePage = lazy(() => import("@/pages/profile"));
 const ModPage = lazy(() => import("@/pages/mod"));
+const WordsPage = lazy(() => import("@/pages/words"));
 
 function PageFallback() {
   return (
@@ -50,10 +52,13 @@ const Dictionary = lazyWrap(DictionaryPage);
 const Ranks = lazyWrap(RanksPage);
 const Profile = lazyWrap(ProfilePage);
 const Mod = lazyWrap(ModPage);
+const Words = lazyWrap(WordsPage);
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [aboutClosed, setAboutClosed] = useState(false);
+  const { data: about } = useAbout(isLoggedIn);
 
   useEffect(() => {
     if (isLoggedIn && !hasCompletedOnboarding()) {
@@ -89,6 +94,7 @@ function AppRouter() {
         <Route path="/home"><Redirect to="/learn" /></Route>
         <Route path="/learn" component={Learn} />
         <Route path="/add" component={Add} />
+        <Route path="/words" component={Words} />
         <Route path="/dictionary" component={Dictionary} />
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />
@@ -97,6 +103,9 @@ function AppRouter() {
       </Switch>
       <BottomNav />
       {showOnboarding && <Onboarding onDone={() => setShowOnboarding(false)} />}
+      {!showOnboarding && about && !about.answered && !aboutClosed && (
+        <AboutYouDialog initial={about} onDone={() => setAboutClosed(true)} />
+      )}
     </>
   );
 }
