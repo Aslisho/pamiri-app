@@ -78,6 +78,8 @@ export interface Word {
   verified: boolean;
   upvotesCount: number;
   createdAt: string;
+  /** Picture for the meaning, when the API adds it ("" = none) */
+  emoji?: string;
 }
 
 // UserProgress schema

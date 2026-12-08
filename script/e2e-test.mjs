@@ -204,6 +204,14 @@ if (phase === "main") {
   const PATH = ["Greetings and Basics", "Numbers and Quantities", "Pronouns and Particles", "Family and Kinship"];
   check(pl.data.length === 8, `first lesson introduces 8 words (got ${pl.data.length})`);
   check(pl.data.every((q) => q.isNew), "first lesson: every word is new");
+  // Emoji steps: a new word with a picture is asked "which picture?", with a warm-up in the learner's language
+  const withPic = pl.data.filter((q) => q.emoji);
+  check(withPic.length > 0, `first lesson has words with pictures (${withPic.length})`);
+  check(withPic.every((q) => q.direction === "pamiri_to_emoji" && q.correctAnswer === q.emoji && q.options.length === 4 && new Set(q.options).size === 4),
+    "new picture words ask for the picture", withPic);
+  check(withPic.every((q) => q.warmup && q.warmup.options[q.warmup.answerIndex]?.russian === q.meaning?.russian), "warm-up has the right meaning", withPic.map((q) => q.warmup));
+  check(pl.data.filter((q) => !q.emoji).every((q) => q.direction === "pamiri_to_meaning" && !q.warmup), "new words without a picture use text");
+  check(pl.data.every((q) => q.shugni && q.meaning?.russian), "every question carries the word and its meaning for the meet card");
   check(pl.data[0].category === "Greetings and Basics" || pl.data.some((q) => q.category === "Greetings and Basics"), "path starts with Greetings");
   const greetCount = words.data.filter((w) => w.category === "Greetings and Basics").length;
   check(pl.data.filter((q) => q.category === "Greetings and Basics").length === Math.min(8, greetCount),
@@ -407,6 +415,22 @@ if (phase === "main") {
   const aboutSum = await mod.c.req("GET", "/api/admin/about-summary");
   check(aboutSum.status === 200 && aboutSum.data.levels.native >= 1, "moderator sees community summary", aboutSum.data);
   check((await users[12].c.req("GET", "/api/admin/about-summary")).status === 403, "community summary is moderator-only");
+
+  section("Word pictures (emoji)");
+  const allW = (await anon.req("GET", "/api/words")).data;
+  const bread = allW.find((w) => w.english === "bread; food");
+  const justice = allW.find((w) => w.english === "justice; fairness");
+  check(bread?.emoji === "🍞", "bread gets its picture", bread);
+  check(justice && justice.emoji === "", "abstract word has no picture", justice);
+  check((await users[12].c.req("PUT", `/api/words/${bread.id}/emoji`, { emoji: "🥖" })).status === 403, "only moderators change pictures");
+  check((await mod.c.req("PUT", `/api/words/${bread.id}/emoji`, { emoji: "hello" })).status === 400, "picture must be emoji");
+  const setPic = await mod.c.req("PUT", `/api/words/${bread.id}/emoji`, { emoji: "🥖" });
+  check(setPic.status === 200 && setPic.data.emoji === "🥖", "moderator changes a picture", setPic.data);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === bread.id)?.emoji === "🥖", "changed picture is served");
+  check((await mod.c.req("PUT", `/api/words/${justice.id}/emoji`, { emoji: "⚖️" })).data?.emoji === "⚖️", "moderator adds a picture");
+  check((await mod.c.req("PUT", `/api/words/${justice.id}/emoji`, { emoji: "" })).data?.emoji === "", "moderator removes a picture");
+  const reset = await mod.c.req("PUT", `/api/words/${bread.id}/emoji`, { emoji: null });
+  check(reset.status === 200 && reset.data.emoji === "🍞", "picture goes back to the default", reset.data);
   const feedAll = await users[12].c.req("GET", "/api/feed?tab=all");
   check(feedAll.status === 200 && feedAll.data.items.length > 0 && feedAll.data.total >= feedAll.data.items.length, "feed lists words", feedAll.data?.total);
   check(feedAll.data.items.every((w) => !("addedByUserId" in w) && !("email" in w)), "feed hides user ids");
