@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { HelpTip } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle } from "lucide-react";
+import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle, ShieldCheck, Eye, Landmark } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,9 @@ const BADGE_INFO: Record<string, { label: string; icon: typeof Star; description
   top_contributor: { label: "Лучший автор", icon: Award, description: "50 одобренных слов" },
   scholar: { label: "Учёный", icon: BookOpen, description: "Освойте 100 слов" },
   perfectionist: { label: "Перфекционист", icon: Medal, description: "5 идеальных тестов" },
+  checker_10: { label: "Проверяющий", icon: ShieldCheck, description: "10 голосов совпали с решением сообщества (точность от 70%)" },
+  checker_50: { label: "Зоркий глаз", icon: Eye, description: "50 голосов совпали с решением сообщества (точность от 70%)" },
+  checker_150: { label: "Опора словаря", icon: Landmark, description: "150 голосов совпали с решением сообщества (точность от 70%)" },
 };
 
 export default function ProfilePage() {
@@ -110,6 +113,11 @@ export default function ProfilePage() {
     navigate("/");
   };
 
+  const { data: checking } = useQuery<{ decided: number; matched: number; accuracy: number | null; minDecided: number; nextBadge: { type: string; matched: number } | null }>({
+    queryKey: ["/api/me/checking"],
+    queryFn: async () => (await apiRequest("GET", "/api/me/checking")).json(),
+    enabled: !!user,
+  });
   if (!user) return null;
 
   const levelTitleEntry = LEVEL_TITLES[String(user.level)] || LEVEL_TITLES["17"];
@@ -164,6 +172,20 @@ export default function ProfilePage() {
             {" · "}{t("profile.contributed")}: <b className="text-foreground">{stats?.wordsContributed || 0}</b>
             {" · "}{t("profile.rank")}: <b className="text-foreground">{stats?.globalRank ? `#${stats.globalRank}` : "—"}</b>
           </p>
+          {checking && checking.decided > 0 && (
+            <p className="text-xs text-muted-foreground text-center flex items-center justify-center gap-1" data-testid="profile-checking">
+              <ShieldCheck size={12} className="text-primary" />
+              Проверка слов:{" "}
+              {checking.accuracy !== null
+                ? <>точность <b className="text-foreground">{checking.accuracy}%</b> ({checking.matched} из {checking.decided})</>
+                : <>совпало <b className="text-foreground">{checking.matched} из {checking.decided}</b></>}
+              {checking.nextBadge && <> · до значка {checking.nextBadge.matched - checking.matched}</>}
+              <HelpTip title="Проверка слов">
+                Когда сообщество решает, верно ли новое слово или исправление, мы смотрим, совпал ли ваш голос с решением.
+                За каждый совпавший голос +8 XP. Точность видна после {checking.minDecided} решений. Не уверены — жмите «Не знаю»: это не снижает точность.
+              </HelpTip>
+            </p>
+          )}
         </div>
       )}
 
