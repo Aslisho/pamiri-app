@@ -185,7 +185,7 @@ export default function LoginPage() {
             {mode === "register" && (
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Памирское письмо
+                  Шугнанское письмо
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <Button

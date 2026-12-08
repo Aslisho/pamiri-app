@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { Link } from "wouter";
+import { HelpTip } from "@/components/HelpTip";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,49 +48,28 @@ const CATEGORY_EXAMPLES: Record<string, string> = {
 export default function AddPage() {
   const { user } = useUser();
   const { t } = useLanguage();
-  const [tab, setTab] = useState<"add" | "review">("add");
-
   if (!user) return null;
 
   return (
-    <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-5">
-      <div className="pt-4">
-        <h2 className="text-lg font-bold">
-          {tab === "add" ? t("add.addWord") : t("add.reviewWords")}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {tab === "add"
-            ? t("add.addSubtitle")
-            : t("add.reviewSubtitle")}
-        </p>
+    <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-4">
+      <div className="pt-2 flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-xl font-bold flex items-center gap-1">
+            {t("add.addWord")}
+            <HelpTip title="Что будет со словом?">
+              Слово увидят другие участники на странице «Слова» и проголосуют: верно или нет. Когда сообщество согласится, слово попадёт в словарь и уроки, а вы получите опыт.
+            </HelpTip>
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("add.addSubtitle")}</p>
+        </div>
+        <Link href="/words">
+          <Button variant="ghost" size="sm" className="h-8 text-xs shrink-0" data-testid="link-review-words">
+            <ClipboardList size={14} className="mr-1" /> Проверить слова
+          </Button>
+        </Link>
       </div>
 
-      {/* Tab switcher */}
-      <div className="grid grid-cols-2 rounded-xl overflow-hidden border border-border">
-        <button
-          onClick={() => setTab("add")}
-          className={`py-2.5 text-sm font-medium transition-colors ${
-            tab === "add"
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {t("add.tabAdd")}
-        </button>
-        <button
-          onClick={() => setTab("review")}
-          className={`py-2.5 text-sm font-medium transition-colors flex items-center justify-center gap-1.5 ${
-            tab === "review"
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <ClipboardList size={14} />
-          {t("add.tabReview")}
-        </button>
-      </div>
-
-      {tab === "add" ? <AddForm user={user} /> : <ReviewQueue user={user} />}
+      <AddForm user={user} />
     </div>
   );
 }
@@ -104,6 +85,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
   const [russian, setRussian] = useState("");
   const [tajik, setTajik] = useState("");
   const [category, setCategory] = useState("");
+  const [showMore, setShowMore] = useState(false);
   const [focusedField, setFocusedField] = useState<"latin" | "cyrillic" | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [debouncedLatin, setDebouncedLatin] = useState("");
@@ -206,7 +188,10 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <Card>
               <CardContent className="pt-4 pb-4 space-y-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.pamiriLatin")}</label>
+                  <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                    {t("add.pamiriLatin")}
+                    <HelpTip title="Особые буквы">Под полем появится клавиатура с шугнанскими буквами (ɣ, δ, θ, ẋ, ā…). Нажмите на букву, чтобы вставить её.</HelpTip>
+                  </label>
                   <Input
                     ref={latinRef}
                     data-testid="input-latin"
@@ -229,6 +214,37 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     </div>
                   )}
                 </div>
+                {/* Inline special-character keyboard — shown right inside the card so it is never hidden behind the system keyboard */}
+                {focusedField && !submitted && (
+                  <PamiriKeyboard
+                    script={focusedField === "latin" ? "latin" : "cyrillic"}
+                    onKeyPress={handleKeyPress}
+                  />
+                )}
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">{t("add.russian")}</label>
+                  <Input
+                    data-testid="input-russian"
+                    placeholder="Перевод на русский"
+                    value={russian}
+                    onChange={e => setRussian(e.target.value)}
+                    onFocus={() => setFocusedField(null)}
+                    className="h-10"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">{t("add.english")}</label>
+                  <Input
+                    data-testid="input-english"
+                    placeholder="Перевод на английский"
+                    value={english}
+                    onChange={e => setEnglish(e.target.value)}
+                    onFocus={() => setFocusedField(null)}
+                    className="h-10"
+                  />
+                </div>
+                {showMore ? (
+                  <>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">{t("add.pamiriCyrillic")}</label>
                   <Input
@@ -242,35 +258,6 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   />
                 </div>
 
-                {/* Inline special-character keyboard — shown right inside the card so it is never hidden behind the system keyboard */}
-                {focusedField && !submitted && (
-                  <PamiriKeyboard
-                    script={focusedField === "latin" ? "latin" : "cyrillic"}
-                    onKeyPress={handleKeyPress}
-                  />
-                )}
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.english")}</label>
-                  <Input
-                    data-testid="input-english"
-                    placeholder="Перевод на английский"
-                    value={english}
-                    onChange={e => setEnglish(e.target.value)}
-                    onFocus={() => setFocusedField(null)}
-                    className="h-10"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.russian")}</label>
-                  <Input
-                    data-testid="input-russian"
-                    placeholder="Перевод на русский"
-                    value={russian}
-                    onChange={e => setRussian(e.target.value)}
-                    onFocus={() => setFocusedField(null)}
-                    className="h-10"
-                  />
-                </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">Tajik / Тоҷикӣ</label>
                   <Input
@@ -282,6 +269,12 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     className="h-10"
                   />
                 </div>
+                  </>
+                ) : (
+                  <button type="button" className="text-xs text-muted-foreground" onClick={() => setShowMore(true)} data-testid="button-more-fields">
+                    + кириллица и тоҷикӣ (по желанию)
+                  </button>
+                )}
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">{t("add.category")}</label>
                   <Select value={category} onValueChange={setCategory}>

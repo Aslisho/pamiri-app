@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
@@ -708,6 +709,11 @@ function Trail(props: {
     <div className="pt-14 pb-44 max-w-lg mx-auto">
       {/* Week strip */}
       <div className="sticky top-14 z-30 bg-background/80 dark:bg-[#0e0b16]/75 backdrop-blur-xl px-4 pt-3 pb-2 border-b border-border">
+        <Explain
+          title="Ваша неделя"
+          text="Огонёк — день, когда вы занимались. Занимайтесь каждый день, чтобы серия росла."
+          className="w-full"
+        >
         <div className="flex items-center justify-between gap-2" data-testid="week-strip">
           {week.map((d) => (
             <div key={d.label} className="flex flex-col items-center gap-1 flex-1">
@@ -723,6 +729,7 @@ function Trail(props: {
             </div>
           ))}
         </div>
+        </Explain>
         {latestNews && (
           <button className="mt-2 w-full flex items-center gap-2 text-left text-sm" onClick={() => setNewsOpen((v) => !v)} data-testid="news-banner">
             <Megaphone size={15} className="text-accent shrink-0" />
@@ -855,6 +862,7 @@ function Trail(props: {
                   <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => { setPressed("learn"); props.onLearnTopic(sheetCamp.category); }} data-testid="button-learn-topic">
                     {pressed === "learn" ? <><Loader2 size={20} className="animate-spin" /> Загружаем слова…</> : <><BookOpen size={20} /> Учить слова</>}
                   </button>
+                  <p className="text-[11px] text-muted-foreground text-center -mt-1">Новые слова на карточках, потом короткие вопросы</p>
                   <div className="grid grid-cols-2 gap-3">
                     <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
                       {pressed === "quiz" ? <Loader2 size={18} className="animate-spin" /> : <RotateCcw size={18} />} Тест
@@ -862,6 +870,10 @@ function Trail(props: {
                     <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
                       {pressed === "match" ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />} Пары
                     </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 -mt-1 text-[11px] text-muted-foreground text-center">
+                    <p>Проверьте, что уже знаете</p>
+                    <p>Соедините слово и перевод</p>
                   </div>
                 </div>
               ) : (

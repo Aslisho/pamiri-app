@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HelpTip } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -118,107 +119,94 @@ export default function ProfilePage() {
   return (
     <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-5">
       {/* Avatar + Name */}
-      <div className="pt-4 text-center space-y-2">
-        <div className="flex justify-center">
-          <div
-            className="w-20 h-20 rounded-full text-white flex items-center justify-center text-3xl font-black"
-            style={{
-              background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)",
-              boxShadow: "0 4px 24px transparent",
-            }}
-          >
-            {user.displayName.charAt(0).toUpperCase()}
-          </div>
+      <div className="pt-3 flex items-center gap-3">
+        <div
+          className="w-14 h-14 rounded-full text-white flex items-center justify-center text-2xl font-black shrink-0"
+          style={{ background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)" }}
+        >
+          {user.displayName.charAt(0).toUpperCase()}
         </div>
-        <h2 className="text-lg font-bold" data-testid="text-profile-name">{user.displayName}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t("profile.level")} {user.level} — {levelTitle}
-        </p>
-        {user.role === "moderator" && (
-          <Badge variant="secondary" className="text-xs">
-            <Shield size={12} className="mr-1" /> {t("profile.moderator")}
-          </Badge>
-        )}
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold truncate" data-testid="text-profile-name">{user.displayName}</h2>
+          <p className="text-sm text-muted-foreground flex items-center gap-1">
+            {t("profile.level")} {user.level} — {levelTitle}
+            {user.role === "moderator" && <Shield size={12} className="text-primary" aria-label={t("profile.moderator")} />}
+          </p>
+        </div>
       </div>
 
-      {/* Stats */}
+      {/* Stats: the three that matter, the rest in one line */}
       {isLoading ? (
-        <div className="grid grid-cols-3 gap-3">
-          {[1, 2, 3].map(i => <Skeleton key={i} className="h-20 rounded-lg" />)}
-        </div>
+        <Skeleton className="h-20 rounded-lg" />
       ) : (
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { label: t("profile.totalXp"), value: stats?.totalXp || user.totalXp, icon: Zap },
-            { label: t("profile.streak"), value: stats?.currentStreak || user.currentStreak, icon: Flame },
-            { label: t("profile.maxStreak"), value: stats?.longestStreak || user.longestStreak, icon: Trophy },
-            { label: t("profile.learned"), value: stats?.wordsLearned || 0, icon: BookOpen },
-            { label: t("profile.contributed"), value: stats?.wordsContributed || 0, icon: Award },
-            { label: t("profile.rank"), value: stats?.globalRank ? `#${stats.globalRank}` : "—", icon: Medal },
-          ].map((s, i) => {
-            const Icon = s.icon;
-            return (
-              <Card key={i}>
-                <CardContent className="pt-3 pb-3 text-center">
-                  <Icon size={14} className="mx-auto mb-1 text-primary" />
-                  <p className="text-base font-bold" data-testid={`stat-${i}`}>{s.value}</p>
-                  <p className="text-[10px] text-muted-foreground">{s.label}</p>
-                </CardContent>
-              </Card>
-            );
-          })}
+        <div className="space-y-2">
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { label: t("profile.totalXp"), value: stats?.totalXp || user.totalXp, icon: Zap, help: "Опыт (XP) за уроки, проверку и добавление слов. От него зависит ваша высота на тропе и уровень." },
+              { label: t("profile.streak"), value: stats?.currentStreak || user.currentStreak, icon: Flame, help: "Сколько дней подряд вы занимаетесь. Пропустите день — серия начнётся заново." },
+              { label: t("profile.learned"), value: stats?.wordsLearned || 0, icon: BookOpen, help: "Сколько слов вы уже учили в уроках." },
+            ].map((st, i) => {
+              const Icon = st.icon;
+              return (
+                <div key={i} className="rounded-xl border border-border py-2.5 text-center">
+                  <p className="text-lg font-bold flex items-center justify-center gap-1" data-testid={`stat-${i}`}>
+                    <Icon size={14} className="text-primary" /> {st.value}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-0.5">
+                    {st.label} <HelpTip title={st.label}>{st.help}</HelpTip>
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground text-center">
+            {t("profile.maxStreak")}: <b className="text-foreground">{stats?.longestStreak || user.longestStreak}</b>
+            {" · "}{t("profile.contributed")}: <b className="text-foreground">{stats?.wordsContributed || 0}</b>
+            {" · "}{t("profile.rank")}: <b className="text-foreground">{stats?.globalRank ? `#${stats.globalRank}` : "—"}</b>
+          </p>
         </div>
       )}
 
-      {/* Badges */}
-      <div>
-        <h3 className="text-sm font-semibold mb-2">{t("profile.badges")}</h3>
-        <div className="grid grid-cols-3 gap-2">
+      {/* Badges and recent actions: folded */}
+      <details className="group rounded-xl border border-border px-4 py-3">
+        <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
+          <span>{t("profile.badges")} · {earnedBadgeTypes.length} из {Object.keys(BADGE_INFO).length}</span>
+          <span className="text-muted-foreground text-xs group-open:hidden">показать</span>
+        </summary>
+        <div className="grid grid-cols-3 gap-2 mt-3">
           {Object.entries(BADGE_INFO).map(([type, info]) => {
             const earned = earnedBadgeTypes.includes(type);
             const Icon = info.icon;
             return (
-              <Card
-                key={type}
-                className={`${earned ? "" : "opacity-40"}`}
-                data-testid={`badge-${type}`}
-              >
-                <CardContent className="pt-3 pb-3 text-center">
-                  <Icon size={20} className={`mx-auto mb-1 ${earned ? "text-primary" : "text-muted-foreground"}`} />
-                  <p className="text-[10px] font-medium leading-tight">{info.label}</p>
-                </CardContent>
-              </Card>
+              <div key={type} className={`rounded-lg border border-border py-2.5 text-center ${earned ? "" : "opacity-40"}`} data-testid={`badge-${type}`}>
+                <Icon size={18} className={`mx-auto mb-1 ${earned ? "text-primary" : "text-muted-foreground"}`} />
+                <p className="text-[10px] font-medium leading-tight">{info.label}</p>
+              </div>
             );
           })}
         </div>
-      </div>
+      </details>
 
-      {/* XP Log */}
-      <div>
-        <h3 className="text-sm font-semibold mb-2">
-          {t("profile.recentActions")}
-        </h3>
-        {xpLog && xpLog.length > 0 ? (
-          <Card>
-            <CardContent className="pt-3 pb-3 space-y-2">
-              {xpLog.slice(0, 10).map((entry) => (
-                <div key={entry.id} className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground truncate flex-1 mr-2">{entry.details}</span>
-                  <span className="font-medium text-primary shrink-0">+{entry.xpEarned} XP</span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border-dashed">
-            <CardContent className="pt-4 pb-4 text-center text-muted-foreground">
-              <Zap size={24} className="mx-auto mb-2 opacity-30" />
-              <p className="text-xs">Пройдите первый урок, чтобы заработать XP!</p>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+      <details className="group rounded-xl border border-border px-4 py-3">
+        <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
+          <span>{t("profile.recentActions")}</span>
+          <span className="text-muted-foreground text-xs group-open:hidden">показать</span>
+        </summary>
+        <div className="mt-3 space-y-2">
+          {xpLog && xpLog.length > 0 ? (
+            xpLog.slice(0, 10).map((entry) => (
+              <div key={entry.id} className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground truncate flex-1 mr-2">{entry.details}</span>
+                <span className="font-medium text-primary shrink-0">+{entry.xpEarned} XP</span>
+              </div>
+            ))
+          ) : (
+            <p className="text-xs text-muted-foreground">Пройдите первый урок, чтобы заработать XP!</p>
+          )}
+        </div>
+      </details>
 
+      <h3 className="text-sm font-semibold pt-2">Настройки</h3>
       <StudySettings />
 
       <AboutYouEntry />

@@ -13,6 +13,14 @@ import type { Word, User, WordSuggestion } from "@shared/schema";
 
 type Tab = "review" | "suggestions" | "disputed" | "users" | "reports";
 
+const TAB_HELP: Record<Tab, string> = {
+  review: "Новые слова от участников. «Добавить в словарь» принимает слово сразу, без голосования.",
+  suggestions: "Исправления, за которые ещё голосуют. Вы можете принять или отклонить их сразу.",
+  disputed: "Сообщество хочет изменить словарное слово. Сравните варианты и решите, что показывать.",
+  users: "Кто в сообществе: носители, откуда люди, и список всех участников.",
+  reports: "Ошибки в приложении и сообщения от участников. Отметьте решённые.",
+};
+
 export default function ModPage() {
   const { user } = useUser();
   const [activeTab, setActiveTab] = useState<Tab>("review");
@@ -41,12 +49,12 @@ export default function ModPage() {
       </div>
 
       {/* Tab switcher */}
-      <div className="flex gap-1 bg-muted rounded-lg p-1">
+      <div className="grid grid-cols-5 gap-1 bg-muted rounded-lg p-1">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-xs font-medium transition-colors ${
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-md text-[10px] font-medium transition-colors ${
               activeTab === tab.id
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -58,6 +66,8 @@ export default function ModPage() {
           </button>
         ))}
       </div>
+
+      <p className="text-xs text-muted-foreground">{TAB_HELP[activeTab]}</p>
 
       {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
       {activeTab === "suggestions" && <SuggestionsTab />}

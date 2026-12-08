@@ -14,6 +14,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 import { getCategoryName } from "@shared/schema";
 import { useAbout } from "@/components/AboutYouDialog";
+import { HelpTip } from "@/components/HelpTip";
 
 // "Слова": the community words page. People scroll words like a social feed,
 // vote "верно / неверно", comment, and propose corrections. Pending words are
@@ -105,7 +106,14 @@ export default function WordsPage() {
   return (
     <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-4">
       <div className="pt-2 flex items-center justify-between gap-3">
-        <h2 className="text-xl font-bold" data-testid="text-words-title">Слова</h2>
+        <h2 className="text-xl font-bold flex items-center gap-1" data-testid="text-words-title">
+          Слова
+          <HelpTip title="Как это работает">
+            <p>👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.</p>
+            <p className="mt-1">✏️ — предложить, как правильно. 💬 — обсудить.</p>
+            <p className="mt-1">Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.</p>
+          </HelpTip>
+        </h2>
         <div className="flex items-center gap-1">
           <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="Найти слово" onClick={() => setShowSearch((v) => !v)}>
             <Search size={18} />
