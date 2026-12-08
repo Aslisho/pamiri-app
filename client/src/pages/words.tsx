@@ -250,7 +250,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
             {status === "approved" ? "● в словаре" : "● на проверке"}
           </span>
         </div>
-        <p className="text-sm">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span></p>
+        <p className="text-sm">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span>{word.tajik && <span className="text-muted-foreground" data-testid="word-tajik"> · {word.tajik}</span>}</p>
         {(word.dictionaryForm || word.alsoForms.length > 0 || word.awaitingModerator) && (
           <p className="text-xs text-muted-foreground mt-0.5" data-testid="word-forms">
             {word.dictionaryForm && <>В словаре: <b className="text-foreground">{cap(word.dictionaryForm)}</b> </>}
@@ -263,7 +263,6 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
       {showDetails && (
         <div className="text-xs text-muted-foreground space-y-0.5">
           {secondary && <p>{cap(secondary)}</p>}
-          {word.tajik && <p>Тоҷикӣ: <span className="text-foreground">{cap(word.tajik)}</span></p>}
           <p>{getCategoryName(word.category, lang)}</p>
           <p className="flex items-center gap-1.5">
             {word.author?.name ?? "Словарь Deve"} {word.author?.native && <NativeBadge />}

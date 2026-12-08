@@ -10,6 +10,7 @@ import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from 
 import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
 import { startTelegramBot } from "./telegramBot";
 import { migrateVersions, registerVersionRoutes, mainIsDictionary, proposeCorrection, recordAppliedCorrection } from "./versions";
+import { fillMissingTajik } from "./tajikFill";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -169,6 +170,7 @@ export async function registerRoutes(
   await migrateLearning();
   await migrateCommunity();
   await migrateVersions();
+  await fillMissingTajik();
   registerVersionRoutes(app, {
     requireAuth, requireModerator,
     onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),

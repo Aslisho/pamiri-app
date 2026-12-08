@@ -608,7 +608,7 @@ export default function LearnPage() {
             {right.map((w) => (
               <button key={w.id} onClick={() => pickRight(w.id)} disabled={matchedIds.has(w.id)} className={`btn-3d btn-static ${tile(w.id, "r")} w-full min-h-[64px] px-3 text-[15px] font-bold break-words`} data-testid={`match-right-${w.id}`}>
                 {w.emoji && <span className="block text-[26px] leading-none mb-1" aria-hidden="true">{w.emoji}</span>}
-                {w.russian}
+                {ownMeaning(w, lang)[0] || w.russian}
               </button>
             ))}
           </div>
