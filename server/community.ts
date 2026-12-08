@@ -7,6 +7,8 @@
 
 import type { Express, Request, Response, NextFunction } from "express";
 import { randomUUID } from "crypto";
+import { existsSync } from "fs";
+import { dirname, join } from "path";
 import { storage } from "./storage";
 import { makeRateLimiter, sendError } from "./security";
 import { versionHints } from "./versions";
@@ -18,7 +20,27 @@ export type SpeakerLevel = (typeof SPEAKER_LEVELS)[number];
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 
+/**
+ * Before the first start with the new word system: keep a full copy of the
+ * SQLite database next to it (/data/deve-before-word-system-<date>.db).
+ */
+async function backupBeforeWordSystem() {
+  const dbPath = process.env.DATABASE_PATH;
+  if (!dbPath || process.env.DATABASE_URL) return; // PostgreSQL: nothing to copy here
+  try {
+    const done = await storage.sqlAll("SELECT value FROM app_settings WHERE key = 'word_system_backup_v1'");
+    if (done[0]) return;
+    const file = join(dirname(dbPath), `deve-before-word-system-${new Date().toISOString().slice(0, 10)}.db`);
+    if (!existsSync(file)) await storage.sqlRun(`VACUUM INTO '${file.replace(/'/g, "")}'`);
+    await storage.sqlRun("INSERT INTO app_settings (key, value) VALUES ('word_system_backup_v1', ?)", [file]);
+    console.log(`[community] copy of the database before the new word system saved as ${file}`);
+  } catch (e: any) {
+    console.error("[community] backup before the word system failed:", e?.message || e);
+  }
+}
+
 export async function migrateCommunity() {
+  await backupBeforeWordSystem();
   const tryRun = async (sql: string) => {
     try { await storage.sqlRun(sql); } catch { /* already there */ }
   };
