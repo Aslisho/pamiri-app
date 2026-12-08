@@ -6,6 +6,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useLearning } from "@/hooks/use-learning";
 import { altitudeFromXp, formatMetres } from "@/lib/climb";
+import { Explain } from "./HelpTip";
 
 export function TopBar() {
   const { user } = useUser();
@@ -28,24 +29,33 @@ export function TopBar() {
         </Link>
 
         <div className="flex items-center gap-1.5">
-          <span
+          <Explain
+            title={`Серия: ${streak} дн.`}
+            text={studied
+              ? "Сколько дней подряд вы занимаетесь. Сегодня вы уже занимались — огонёк горит."
+              : "Сколько дней подряд вы занимаетесь. Пройдите урок сегодня, чтобы серия не прервалась."}
             className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold whitespace-nowrap ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
-            title={studied ? "Серия: сегодня уже занимались" : "Серия: пройдите урок сегодня"}
-            data-testid="text-streak"
+            testId="text-streak"
           >
             <Flame size={17} fill={studied ? "currentColor" : "none"} />
             {streak}
-          </span>
-          <span className="flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold text-accent whitespace-nowrap" title="Высота подъёма: ваш опыт" data-testid="text-altitude">
+          </Explain>
+          <Explain
+            title="Высота — ваш опыт"
+            text="За каждый урок и проверенное слово вы получаете опыт (XP) и поднимаетесь выше по тропе: от Хорога к пику Исмоили Сомони. Новые темы открываются по пути."
+            className="flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold text-accent whitespace-nowrap"
+            testId="text-altitude"
+          >
             <Mountain size={16} />
             {formatMetres(altitudeFromXp(user.totalXp))}
-          </span>
+          </Explain>
 
           <button
             onClick={toggleLang}
             className="h-8 px-2 rounded-full text-xs font-bold text-muted-foreground hover:text-foreground"
             data-testid="lang-toggle"
-            title="Язык интерфейса"
+            title="Язык интерфейса: русский, шугнанский, тоҷикӣ"
+            aria-label="Сменить язык интерфейса"
           >
             {lang === "ru" ? "РУ" : lang === "sgh" ? "ШУ" : "ТҶ"}
           </button>

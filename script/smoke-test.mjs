@@ -93,5 +93,22 @@ ok(inbox.status === 403, "normal user cannot read the reports inbox");
 const lbAfter = await b("GET", "/api/leaderboard/summary");
 ok(lbAfter.status === 200 && lbAfter.data?.me && lbAfter.data.me.id === rb.data.id, "learner sees their own place on the leaderboard");
 
+// Security: headers, other websites, private data, password change
+const home = await fetch(base + "/");
+ok(/default-src 'self'/.test(home.headers.get("content-security-policy") || ""), "page has a Content Security Policy");
+ok(!home.headers.get("x-powered-by"), "server software is not announced");
+const forged = await fetch(base + "/api/auth/logout", { method: "POST", headers: { Origin: "https://evil.example", "Content-Type": "application/json" }, body: "{}" });
+ok(forged.status === 403, "another website cannot post to the API");
+ok((await b("GET", `/api/xp-log/${ra.data.id}`)).status === 403, "a user cannot read another user's activity log");
+ok((await b("GET", `/api/progress/${ra.data.id}`)).status === 403, "a user cannot read another user's progress");
+ok((await a("GET", `/api/xp-log/${ra.data.id}`)).status === 200, "a user can read their own activity log");
+const a2 = client();
+await a2("POST", "/api/auth/login", { usernameOrEmail: "alice" + suffix, password: "secret123" });
+ok((await a2("GET", "/api/auth/me")).status === 200, "second device signs in");
+const cp = await a("POST", "/api/auth/change-password", { currentPassword: "secret123", newPassword: "secret456" });
+ok(cp.status === 200, "password change works");
+ok((await a("GET", "/api/auth/me")).status === 200, "the device that changed the password stays signed in");
+ok((await a2("GET", "/api/auth/me")).status === 401, "other devices are signed out after a password change");
+
 console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed");
 process.exit(failed ? 1 : 0);

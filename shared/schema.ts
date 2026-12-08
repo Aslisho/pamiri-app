@@ -25,8 +25,8 @@ export const registerUserSchema = insertUserSchema.extend({
 export type RegisterUser = z.infer<typeof registerUserSchema>;
 
 export const loginSchema = z.object({
-  usernameOrEmail: z.string().min(1),
-  password: z.string().min(1),
+  usernameOrEmail: z.string().min(1).max(254),
+  password: z.string().min(1).max(128),
 });
 
 export type LoginRequest = z.infer<typeof loginSchema>;

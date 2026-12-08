@@ -8,6 +8,8 @@ import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
 import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
+import { startTelegramBot } from "./telegramBot";
+import { migrateVersions, registerVersionRoutes, mainIsDictionary, proposeCorrection, recordAppliedCorrection } from "./versions";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -15,8 +17,10 @@ import {
   startReminderLoop, awardXp,
 } from "./learning";
 import {
-  safeUser, publicUser, makeRateLimiter, clientIp, sendError, signIn, moderatorUsernames,
+  safeUser, publicUser, makeRateLimiter, makeFailureCounter, clientIp, sendError, signIn, moderatorUsernames,
 } from "./security";
+import { endUserSessions } from "./sessions";
+import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
   insertSuggestionSchema, insertSuggestionVoteSchema,
@@ -55,6 +59,16 @@ async function requireModerator(req: Request, res: Response, next: NextFunction)
   next();
 }
 
+/** Only the user themself (or a moderator) may read this user's private data */
+async function requireSelfOrModerator(req: Request, res: Response, next: NextFunction) {
+  const me = req.session?.userId;
+  if (!me) return res.status(401).json({ error: "Требуется авторизация" });
+  if (me === req.params.userId) return next();
+  const user = await storage.getUser(me);
+  if (user?.role === "moderator") return next();
+  return res.status(403).json({ error: "Доступ запрещён" });
+}
+
 // ─── Rate limiters ───────────────────────────────────────────────────────────
 const isRateLimited = makeRateLimiter(30, 60_000);              // votes per user per minute
 const isLoginRateLimited = makeRateLimiter(10, 60_000);         // login attempts per IP per minute
@@ -64,6 +78,11 @@ const isWordSubmitLimited = makeRateLimiter(30, 60 * 60_000);   // new words per
 const isSuggestLimited = makeRateLimiter(30, 60 * 60_000);      // suggestions per user per hour
 const isFeedbackLimited = makeRateLimiter(5, 10 * 60_000);      // problem reports / ideas per IP per 10 minutes
 const isClientErrorLimited = makeRateLimiter(20, 10 * 60_000);  // crash reports from one phone per 10 minutes
+// Wrong passwords for one account, from any number of addresses: stops slow
+// password guessing spread over many IPs
+const loginFailures = makeFailureCounter(20, 15 * 60_000);
+// Wrong reset codes from everyone together: the 8-character code can't be guessed
+const resetFailures = makeFailureCounter(200, 60 * 60_000);
 
 const WORD_APPROVED_XP = 50;
 const SUGGESTION_APPROVED_XP = 10;
@@ -95,11 +114,20 @@ const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
 // XP for a contributed word is given when the word is approved, not when it is
 // sent, so sending many unchecked words no longer earns anything.
 /** Apply a correction to its word once, and reward its author */
-async function applySuggestion(id: number) {
+async function applySuggestion(id: number, { byModerator = false } = {}) {
   if (!(await claimSuggestion(id))) return;
   const suggestion = await storage.getSuggestionById(id);
-  const word = await storage.approveSuggestion(id);
+  // A community vote never replaces a dictionary form by itself: it waits in
+  // the moderator's "Спорные" list, and the dictionary form is kept either way
+  if (!byModerator && suggestion && (await mainIsDictionary(suggestion.wordId))) {
+    await proposeCorrection(id);
+    return;
+  }
+  let word = await storage.approveSuggestion(id);
   if (suggestion && word) {
+    await applySuggestionTajik(id, suggestion.wordId);
+    await recordAppliedCorrection(id, byModerator ? "moderator" : "community");
+    word = (await storage.getWordById(suggestion.wordId)) ?? word;
     await awardXp(suggestion.userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${word.latinPamiri}`);
   }
 }
@@ -131,7 +159,16 @@ export async function registerRoutes(
   if (typeof maybeReady === "function") await maybeReady.call(storage);
 
   await migrateLearning();
+  await migrateCommunity();
+  await migrateVersions();
+  registerVersionRoutes(app, {
+    requireAuth, requireModerator,
+    onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
+  });
+  registerCommunityRoutes(app, { requireAuth, requireModerator });
   await initMonitor(storage);
+  // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
+  startTelegramBot();
   if (process.env.DISABLE_REMINDER_LOOP !== "1") startReminderLoop();
   startBackupLoop(storage);
 
@@ -216,6 +253,10 @@ export async function registerRoutes(
     try {
       const parsed = loginSchema.parse(req.body);
       const identifier = parsed.usernameOrEmail.trim();
+      const accountKey = identifier.toLowerCase();
+      if (loginFailures.blocked(accountKey)) {
+        return res.status(429).json({ error: "Слишком много неверных попыток для этого аккаунта. Попробуйте через 15 минут." });
+      }
 
       // Try username first, then email
       const isEmail = identifier.includes("@");
@@ -229,18 +270,22 @@ export async function registerRoutes(
       }
 
       if (!user) {
+        loginFailures.fail(accountKey);
         return res.status(401).json({ error: "Неверные данные для входа" });
       }
 
       const storedHash = await storage.getPasswordHash(user.id);
       if (!storedHash) {
+        loginFailures.fail(accountKey);
         return res.status(401).json({ error: "Неверные данные для входа" });
       }
 
       const valid = await bcrypt.compare(parsed.password, storedHash);
       if (!valid) {
+        loginFailures.fail(accountKey);
         return res.status(401).json({ error: "Неверные данные для входа" });
       }
+      loginFailures.clear(accountKey);
 
       await signIn(req, user);
       return res.json(safeUser(user));
@@ -280,6 +325,9 @@ export async function registerRoutes(
       if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < 6) {
         return res.status(400).json({ error: "Новый пароль должен содержать минимум 6 символов" });
       }
+      if (newPassword.length > 128 || currentPassword.length > 128) {
+        return res.status(400).json({ error: "Пароль слишком длинный" });
+      }
       const userId = req.session.userId!;
       const storedHash = await storage.getPasswordHash(userId);
       if (!storedHash) {
@@ -291,6 +339,8 @@ export async function registerRoutes(
       }
       const newHash = await bcrypt.hash(newPassword, 10);
       await storage.setPasswordHash(userId, newHash);
+      // Sign out every other device that used the old password
+      await endUserSessions(userId, req.sessionID);
       return res.json({ success: true });
     } catch (e: any) {
       return sendError(res, e);
@@ -332,6 +382,8 @@ export async function registerRoutes(
       }
 
       // Only store the token after the email is confirmed sent (or in dev)
+      // Only the newest code works: drop older codes for this account
+      resetTokenMap.forEach((v, k) => { if (v.userId === user.id) resetTokenMap.delete(k); });
       const expiresAt = Date.now() + 15 * 60 * 1000;
       resetTokenMap.set(token, { userId: user.id, expiresAt });
       setTimeout(() => resetTokenMap.delete(token), 15 * 60 * 1000);
@@ -352,13 +404,22 @@ export async function registerRoutes(
       if (typeof token !== "string" || typeof newPassword !== "string" || newPassword.length < 6) {
         return res.status(400).json({ error: "Новый пароль должен содержать минимум 6 символов" });
       }
+      if (newPassword.length > 128 || token.length > 64) {
+        return res.status(400).json({ error: "Пароль слишком длинный" });
+      }
+      if (resetFailures.blocked("all")) {
+        return res.status(429).json({ error: "Слишком много попыток. Попробуйте позже." });
+      }
       const entry = resetTokenMap.get(token.toUpperCase());
       if (!entry || Date.now() > entry.expiresAt) {
+        resetFailures.fail("all");
         return res.status(400).json({ error: "Неверный или истёкший код сброса" });
       }
+      resetTokenMap.delete(token.toUpperCase());
       const newHash = await bcrypt.hash(newPassword, 10);
       await storage.setPasswordHash(entry.userId, newHash);
-      resetTokenMap.delete(token.toUpperCase());
+      // Whoever was signed in with the old password is signed out
+      await endUserSessions(entry.userId);
       return res.json({ success: true });
     } catch (e: any) {
       return sendError(res, e);
@@ -594,14 +655,22 @@ export async function registerRoutes(
   // ===== WORD SUGGESTIONS =====
 
   app.get("/api/words/:id/suggestions", async (req, res) => {
-    const userId = req.query.userId as string | undefined;
-    const suggestions = await storage.getSuggestionsForWord(Number(req.params.id));
+    // Your own votes only: other people's votes stay private
+    const userId = req.session?.userId;
+    const raw = await storage.getSuggestionsForWord(Number(req.params.id));
+    // Tajik meaning, note/source and who proposed it (name and native-speaker mark only)
+    const extras = await suggestionExtras(raw.map(s => s.id));
+    const suggestions = raw.map(s => {
+      const x = extras.get(s.id);
+      return { ...s, tajik: x?.tajik ?? undefined, note: x?.note ?? "", author: x?.author ?? "", native: !!x?.native };
+    });
     if (!userId) return res.json(suggestions);
 
     const enriched = await Promise.all(suggestions.map(async (s) => {
       const votes = await storage.getSuggestionVotesForSuggestion(s.id);
       const userVote = votes.find(v => v.userId === userId);
-      return { ...s, userVoteType: userVote?.voteType || null };
+      const up = votes.filter(v => v.voteType === "up").length;
+      return { ...s, upVotes: up, downVotes: votes.length - up, mine: s.userId === userId, userVoteType: userVote?.voteType || null };
     }));
     return res.json(enriched);
   });
@@ -627,6 +696,9 @@ export async function registerRoutes(
       if (!word) return res.status(404).json({ error: "Word not found" });
 
       const suggestion = await storage.createSuggestion(parsed);
+      const tajik = typeof req.body.tajik === "string" ? req.body.tajik.trim().slice(0, 200) : undefined;
+      const note = typeof req.body.note === "string" ? req.body.note.trim().slice(0, 300) : "";
+      await saveSuggestionExtras(suggestion.id, tajik !== undefined && tajik !== (word.tajik || "") ? tajik : undefined, note);
       await touchStreak(userId);
 
       // XP is awarded when a moderator approves the correction
@@ -672,7 +744,7 @@ export async function registerRoutes(
   app.post("/api/suggestions/:id/approve", requireModerator, async (req, res) => {
     const suggestion = await storage.getSuggestionById(Number(req.params.id));
     if (!suggestion) return res.status(404).json({ error: "Suggestion not found" });
-    await applySuggestion(suggestion.id);
+    await applySuggestion(suggestion.id, { byModerator: true });
     const word = await storage.getWordById(suggestion.wordId);
     if (!word) return res.status(404).json({ error: "Word not found" });
     return res.json(word);
@@ -691,8 +763,8 @@ export async function registerRoutes(
 
   // ===== PROGRESS =====
 
-  app.get("/api/progress/:userId", async (req, res) => {
-    const prog = await storage.getUserProgress(req.params.userId);
+  app.get("/api/progress/:userId", requireSelfOrModerator, async (req, res) => {
+    const prog = await storage.getUserProgress(String(req.params.userId));
     return res.json(prog);
   });
 
@@ -964,8 +1036,8 @@ export async function registerRoutes(
   });
 
   // XP Log
-  app.get("/api/xp-log/:userId", async (req, res) => {
-    const logs = await storage.getXpLogForUser(req.params.userId);
+  app.get("/api/xp-log/:userId", requireSelfOrModerator, async (req, res) => {
+    const logs = await storage.getXpLogForUser(String(req.params.userId));
     return res.json(logs);
   });
 
@@ -1113,7 +1185,7 @@ export async function registerRoutes(
         });
         sent.push(user.username);
       } catch (err: any) {
-        console.error(`[streak-reminder] Failed to send to ${user.email}: ${err.message}`);
+        console.error(`[streak-reminder] Failed to send to user ${user.username}: ${err.message}`);
         skipped.push(user.username);
       }
     }

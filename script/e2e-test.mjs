@@ -316,6 +316,12 @@ if (phase === "main") {
   check(xpAfter - xpBefore === 50, `author got +50 XP on approval (got ${xpAfter - xpBefore})`);
   const dict2 = await anon.req("GET", "/api/words");
   check(dict2.data.some((w) => w.id === wid && w.verified), "approved word is in the public dictionary");
+  // An accepted word goes straight into lessons: a new learner meets it in the first lesson
+  const learnerN = await newUser("newlearner");
+  const firstLesson = await learnerN.c.req("GET", `/api/quiz/${learnerN.id}`);
+  check(firstLesson.status === 200 && firstLesson.data.some((q) => q.wordId === wid && q.isNew), "accepted community word is in the next lesson", firstLesson.data?.map?.((q) => q.wordId));
+  const topicLesson = await learnerN.c.req("GET", `/api/quiz/${learnerN.id}?category=${encodeURIComponent(newWord.category)}`);
+  check(topicLesson.status === 200, "topic lesson still works with the new word");
 
   section("Moderator approve / reject");
   const w2 = await users[9].c.req("POST", "/api/words", { ...newWord, latinPamiri: `mod${rand(5)}` });
@@ -382,6 +388,92 @@ if (phase === "main") {
   const fixedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.id === target.id);
   check(fixedWord?.english === "community english", "word now shows the community correction");
   check((await users[19].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" })).status === 409, "no voting on a closed correction");
+
+  section("Correction to a starting word (from seed_words.json)");
+  // Releases used to put seed words back as they were, wiping approved corrections
+  const seedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.source === "zarubin");
+  const seedFix = { latinPamiri: `${seedWord.latinPamiri}-e2e`, english: `${seedWord.english} (e2e)`, russian: seedWord.russian };
+  const sug3 = await users[12].c.req("POST", `/api/words/${seedWord.id}/suggest`, seedFix);
+  const sApprove3 = await mod.c.req("POST", `/api/suggestions/${sug3.data?.suggestion?.id}/approve`);
+  check(sApprove3.status === 200 && sApprove3.data.latinPamiri === seedFix.latinPamiri, "moderator approves a correction to a starting word", sApprove3.data);
+
+  section("Community words page: feed, comments, about you");
+  const aboutBlank = await users[12].c.req("GET", "/api/me/about");
+  check(aboutBlank.status === 200 && aboutBlank.data.answered === false, "about-you not answered at first", aboutBlank.data);
+  const aboutSaved = await users[12].c.req("PUT", "/api/me/about", { hometown: "Хорог", speakerLevel: "native" });
+  check(aboutSaved.data?.answered === true && aboutSaved.data?.speakerLevel === "native", "about-you saved", aboutSaved.data);
+  check((await users[13].c.req("PUT", "/api/me/about", { speakerLevel: "wizard" })).data?.speakerLevel === null, "unknown speaker level ignored");
+  check((await anon.req("GET", "/api/me/about")).status === 401, "about-you needs sign-in");
+  const aboutSum = await mod.c.req("GET", "/api/admin/about-summary");
+  check(aboutSum.status === 200 && aboutSum.data.levels.native >= 1, "moderator sees community summary", aboutSum.data);
+  check((await users[12].c.req("GET", "/api/admin/about-summary")).status === 403, "community summary is moderator-only");
+  const feedAll = await users[12].c.req("GET", "/api/feed?tab=all");
+  check(feedAll.status === 200 && feedAll.data.items.length > 0 && feedAll.data.total >= feedAll.data.items.length, "feed lists words", feedAll.data?.total);
+  check(feedAll.data.items.every((w) => !("addedByUserId" in w) && !("email" in w)), "feed hides user ids");
+  const cWord = feedAll.data.items[0];
+  check((await users[12].c.req("POST", `/api/words/${cWord.id}/comments`, { body: "   " })).status === 400, "empty comment rejected");
+  check((await users[12].c.req("POST", `/api/words/${cWord.id}/comments`, { body: "x".repeat(501) })).status === 400, "too long comment rejected");
+  const com = await users[12].c.req("POST", `/api/words/${cWord.id}/comments`, { body: "У нас в Хороге говорят так же" });
+  check(com.status === 200 && com.data.id, "comment saved");
+  const comList = await users[13].c.req("GET", `/api/words/${cWord.id}/comments`);
+  check(comList.data.length === 1 && comList.data[0].native === true && comList.data[0].mine === false, "comment shows native mark", comList.data);
+  check(comList.data.every((c) => !("hometown" in c) && !("userId" in c)), "comment list does not leak where people are from");
+  check((await users[13].c.req("DELETE", `/api/comments/${com.data.id}`)).status === 403, "cannot delete someone else's comment");
+  const discuss = await users[13].c.req("GET", "/api/feed?tab=discuss");
+  check(discuss.data.items.some((w) => w.id === cWord.id && w.comments === 1), "commented word shows in Обсуждают");
+  check((await users[12].c.req("DELETE", `/api/comments/${com.data.id}`)).status === 200, "author deletes own comment");
+  const tjFix = await users[13].c.req("POST", `/api/words/${cWord.id}/suggest`, {
+    latinPamiri: cWord.latinPamiri, english: cWord.english, russian: cWord.russian, tajik: "e2e тоҷикӣ", note: "e2e source",
+  });
+  const tjList = await users[12].c.req("GET", `/api/words/${cWord.id}/suggestions`);
+  const tjS = tjList.data.find((s) => s.id === tjFix.data?.suggestion?.id);
+  check(tjS && tjS.tajik === "e2e тоҷикӣ" && tjS.note === "e2e source", "correction keeps Tajik meaning and note", tjS);
+  await mod.c.req("POST", `/api/suggestions/${tjS?.id}/approve`);
+  const afterTj = (await anon.req("GET", "/api/words")).data.find((w) => w.id === cWord.id);
+  check(afterTj?.tajik === "e2e тоҷикӣ", "approved correction changes the Tajik meaning", afterTj?.tajik);
+  const mine = await users[13].c.req("GET", "/api/feed?tab=mine");
+  check(mine.data.items.some((w) => w.id === cWord.id), "corrected word shows in Мои");
+
+  section("Dictionary word: a community vote waits for the moderator, nothing is lost");
+  const dWord = (await anon.req("GET", "/api/words")).data.find((w) => w.source === "zarubin" && w.id !== seedWord.id && w.id !== cWord.id);
+  const dFix = { latinPamiri: `${dWord.latinPamiri}e2e`, english: dWord.english, russian: dWord.russian, note: "так говорят у нас" };
+  const sugD = await users[14].c.req("POST", `/api/words/${dWord.id}/suggest`, dFix);
+  const sidD = sugD.data?.suggestion?.id;
+  let dDecided = null;
+  for (let i = 0; i < 5 && dDecided === null; i++) {
+    const r = await users[15 + i].c.req("POST", `/api/suggestions/${sidD}/vote`, { voteType: "up" });
+    if (r.data?.decision === "approved") dDecided = i + 1;
+  }
+  check(dDecided !== null, `community agreed on the dictionary correction (after ${dDecided} votes)`);
+  const dAfter = (await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id);
+  check(dAfter?.latinPamiri === dWord.latinPamiri, "dictionary form NOT replaced by the vote", dAfter?.latinPamiri);
+  const disputed = await mod.c.req("GET", "/api/admin/disputed");
+  const dRow = disputed.data?.find?.((d) => d.suggestionId === sidD);
+  check(dRow && dRow.proposed.latinPamiri === dFix.latinPamiri && dRow.current.latinPamiri === dWord.latinPamiri && dRow.note === dFix.note, "moderator sees both forms in Спорные", dRow);
+  check((await users[14].c.req("GET", "/api/admin/disputed")).status === 403, "Спорные is moderator-only");
+  check((await mod.c.req("POST", `/api/admin/disputed/${sidD}/resolve`, { how: "maybe" })).status === 400, "unknown decision rejected");
+  const dxp0 = (await users[14].c.req("GET", "/api/auth/me")).data.totalXp;
+  check((await mod.c.req("POST", `/api/admin/disputed/${sidD}/resolve`, { how: "both" })).status === 200, "moderator: both are right");
+  await mod.c.req("POST", `/api/admin/disputed/${sidD}/resolve`, { how: "community" });
+  const dxp1 = (await users[14].c.req("GET", "/api/auth/me")).data.totalXp;
+  check(dxp1 - dxp0 === 10, `author rewarded once when the form is accepted (got ${dxp1 - dxp0})`);
+  const dKeep = (await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id);
+  check(dKeep?.latinPamiri === dWord.latinPamiri, "after 'both', lessons still show the dictionary form");
+  const dFeed = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
+  const dItem = dFeed.data.items.find((w) => w.id === dWord.id);
+  check(dItem?.alsoForms?.includes(dFix.latinPamiri) && dItem.hasHistory, "word card shows 'также говорят'", dItem);
+  const vers = (await users[13].c.req("GET", `/api/words/${dWord.id}/versions`)).data;
+  check(vers.length === 2 && vers.some((v) => v.origin === "dictionary" && v.status === "main") && vers.some((v) => v.origin === "community" && v.status === "also"), "history keeps dictionary and community versions", vers);
+  check(vers.every((v) => !v.createdBy), "history hides user ids");
+  const alsoV = vers.find((v) => v.status === "also");
+  check((await users[13].c.req("POST", `/api/admin/versions/${alsoV.id}/main`)).status === 403, "only the moderator switches the shown form");
+  await mod.c.req("POST", `/api/admin/versions/${alsoV.id}/main`);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id)?.latinPamiri === dFix.latinPamiri, "moderator shows the speakers' form");
+  const dictV = vers.find((v) => v.origin === "dictionary");
+  await mod.c.req("POST", `/api/admin/versions/${dictV.id}/main`);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id)?.latinPamiri === dWord.latinPamiri, "undo: dictionary form back");
+  const dFeed2 = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
+  check(dFeed2.data.items.some((w) => w.id === dWord.id), "word still findable after undo");
 
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
@@ -530,6 +622,8 @@ if (phase === "main") {
   writeFileSync(stateFile, JSON.stringify({
     users: users.slice(0, 5).map((u) => ({ username: u.username, password: u.password, id: u.id, cookie: u.c.cookie, ip: u.c.ip })),
     approvedWordId: wid,
+    seedCorrection: { id: seedWord.id, ...seedFix, oldEnglish: seedWord.english,
+      oldCount: (await anon.req("GET", "/api/words")).data.filter((w) => w.english === seedWord.english).length },
     vapidKey: (await anon.req("GET", "/api/push/key")).data.publicKey,
     totalXp: Object.fromEntries(await Promise.all(users.slice(0, 5).map(async (u) => [u.id, (await u.c.req("GET", "/api/auth/me")).data.totalXp]))),
   }));
@@ -547,6 +641,11 @@ if (phase === "restart") {
   }
   const words = await client().req("GET", "/api/words");
   check(words.data.some((w) => w.id === st.approvedWordId && w.verified), "approved community word kept after restart");
+  const sc = words.data.find((w) => w.id === st.seedCorrection.id);
+  check(sc?.latinPamiri === st.seedCorrection.latinPamiri && sc?.english === st.seedCorrection.english,
+    "approved correction to a starting word kept after a release", sc);
+  check(words.data.filter((w) => w.english === st.seedCorrection.oldEnglish).length === st.seedCorrection.oldCount,
+    "the old version of the corrected word did not come back as a copy");
   check((await client().req("GET", "/api/push/key")).data.publicKey === st.vapidKey, "push key kept after restart (devices stay subscribed)");
 }
 

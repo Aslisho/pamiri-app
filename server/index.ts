@@ -10,11 +10,16 @@ import { join } from "path";
 import { SqliteSessionStore } from "./sqliteSessionStore";
 import compression from "compression";
 import { installProcessHandlers, reportServerError } from "./monitor";
+import { buildCsp, inlineScriptHashes, sameOriginGuard } from "./security";
+import { setSessionEnder } from "./sessions";
+import fs from "fs";
 
 // Report crashes anywhere in the process, not only inside requests
 installProcessHandlers();
 
 const app = express();
+// Do not tell visitors which server software runs the site
+app.disable("x-powered-by");
 const httpServer = createServer(app);
 
 // gzip responses: the app's JavaScript is ~3x smaller over slow mobile networks
@@ -35,14 +40,39 @@ app.use(
     },
   }),
 );
-app.use(express.urlencoded({ extended: false }));
+// (No form-encoded bodies: the app only sends JSON, and accepting forms would
+// make it easier for another website to post into the API.)
 
 // ─── Security headers ───────────────────────────────────────────────────────
-app.use((_req, res, next) => {
+const isProduction = process.env.NODE_ENV === "production";
+let csp: string | null = null;
+if (isProduction) {
+  // The built page has one small inline script (the theme); allow exactly it
+  try {
+    const html = fs.readFileSync(join(__dirname, "public", "index.html"), "utf8");
+    csp = buildCsp(inlineScriptHashes(html));
+  } catch (e: any) {
+    console.error("Could not read index.html for the Content Security Policy:", e?.message);
+    csp = buildCsp([]);
+  }
+}
+app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("X-XSS-Protection", "1; mode=block");
+  // The old browser XSS filter causes more harm than good; the CSP replaces it
+  res.setHeader("X-XSS-Protection", "0");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  if (csp) res.setHeader("Content-Security-Policy", csp);
+  if (isProduction && req.secure) {
+    // Browsers remember to use https only for this site for a year
+    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  if (req.path.startsWith("/api/")) {
+    // Answers with personal data must not be kept in shared caches (proxies)
+    res.setHeader("Cache-Control", "private, no-cache");
+  }
   next();
 });
 
@@ -73,23 +103,33 @@ let sessionStore: session.Store | undefined;
 
 if (process.env.DATABASE_URL) {
   const PgStore = connectPgSimple(session);
-  sessionStore = new PgStore({
-    pool: new pg.Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.DATABASE_URL?.includes("render.com")
-        ? { rejectUnauthorized: false }
-        : undefined,
-    }),
-    createTableIfMissing: true,
+  const pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.DATABASE_URL?.includes("render.com")
+      ? { rejectUnauthorized: false }
+      : undefined,
+  });
+  sessionStore = new PgStore({ pool, createTableIfMissing: true });
+  setSessionEnder(async (userId, keepSid) => {
+    const r = await pool.query(
+      `DELETE FROM "session" WHERE sess->>'userId' = $1 AND sid <> $2`,
+      [userId, keepSid ?? ""],
+    );
+    return r.rowCount ?? 0;
   });
 } else {
   // Keep sessions in the same SQLite file as the data, so logins survive
   // restarts (an in-memory store logged everyone out whenever the server slept).
   const dbPath = process.env.DATABASE_PATH || join(process.cwd(), "deve.db");
-  sessionStore = new SqliteSessionStore(dbPath);
+  const store = new SqliteSessionStore(dbPath);
+  sessionStore = store;
+  setSessionEnder(async (userId, keepSid) => store.destroyByUser(userId, keepSid));
 }
 
 app.set("trust proxy", 1);
+
+// Changes to the API must come from this site's own pages
+app.use(sameOriginGuard(corsOrigin));
 
 app.use(
   session({

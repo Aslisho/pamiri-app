@@ -5,7 +5,7 @@ export function ZivLogo({ size = 32, className = "" }: { size?: number; classNam
       height={size}
       viewBox="0 0 48 48"
       fill="none"
-      aria-label="Deve — Памирский язык"
+      aria-label="Deve — шугнанский язык"
       className={`inline-block ${className}`}
     >
       {/* Mountain M — subtle fill for depth */}

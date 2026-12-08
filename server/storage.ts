@@ -13,7 +13,7 @@ import {
 } from "@shared/schema";
 import { randomUUID, createHash } from "crypto";
 import { readFileSync, existsSync } from "fs";
-import { join } from "path";
+import { join, dirname } from "path";
 import Database from "better-sqlite3";
 import pg from "pg";
 import { isModeratorUsername } from "./security";
@@ -97,6 +97,39 @@ function toPgPlaceholders(sql: string): string {
   return sql.replace(/\?/g, () => `$${++n}`);
 }
 
+// ─── Seed words (seed_words.json) ───────────────────────────────────────────
+//
+// seed_words.json is the starting word list. On start the server brings the
+// database in line with it, but only when the file itself has changed since
+// the last start, and never for a word a person has corrected (an approved
+// correction sets words.edited_at). Each seed word remembers which seed entry
+// it came from in words.seed_key, so a correction that changes the English
+// meaning no longer makes the word look "removed from the seed file".
+// Before this, every release reverted approved corrections (7 Dec 2026).
+
+const SEED_SOURCES_SQL = "('zarubin', 'manual')";
+
+export function seedKeyOf(e: { english: string; category: string; source?: string }): string {
+  return `${e.english}|${e.category}|${e.source || "zarubin"}`;
+}
+
+export function readSeedFile(): { data: any[]; hash: string } {
+  const raw = readFileSync(join(process.cwd(), "seed_words.json"), "utf-8");
+  return { data: JSON.parse(raw), hash: createHash("sha256").update(raw).digest("hex") };
+}
+
+function seedFieldsDiffer(row: any, entry: any): boolean {
+  return row.latin_pamiri !== entry.latin_pamiri
+    || (row.cyrillic_pamiri || "") !== (entry.cyrillic_pamiri || "")
+    || row.russian !== entry.russian
+    || (row.tajik || "") !== (entry.tajik || "");
+}
+
+/** One-time job: re-apply approved corrections that earlier releases reverted. */
+const RESTORE_FLAG = "restored_approved_corrections_v1";
+/** Second pass: corrections whose word the first pass could not find (also matches by Shugni spelling). */
+const RESTORE_FLAG_V2 = "restored_orphaned_corrections_v2";
+
 // ─── PostgreSQL Storage ─────────────────────────────────────────────────────
 
 export class PostgresStorage implements IStorage {
@@ -119,6 +152,9 @@ export class PostgresStorage implements IStorage {
   private async init() {
     await this.initTables();
     await this.loadSeedData();
+    await this.markSeedOrigins();
+    await this.restoreApprovedCorrectionsOnce(RESTORE_FLAG, false);
+    await this.restoreApprovedCorrectionsOnce(RESTORE_FLAG_V2, true);
     await this.updateSeedData();
   }
 
@@ -255,6 +291,10 @@ export class PostgresStorage implements IStorage {
 
     // Add tajik column if it doesn't exist (migration for existing DBs)
     await this.pool.query(`ALTER TABLE words ADD COLUMN IF NOT EXISTS tajik TEXT NOT NULL DEFAULT ''`);
+    // Which seed entry a word came from, and when a person last corrected it
+    await this.pool.query(`ALTER TABLE words ADD COLUMN IF NOT EXISTS seed_key TEXT`);
+    await this.pool.query(`ALTER TABLE words ADD COLUMN IF NOT EXISTS edited_at TEXT`);
+    await this.pool.query(`CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 
     // Create indexes (using IF NOT EXISTS)
     await this.pool.query(`CREATE INDEX IF NOT EXISTS idx_words_category ON words(category)`);
@@ -281,8 +321,8 @@ export class PostgresStorage implements IStorage {
       // Batch insert seed words
       for (const entry of data) {
         await this.pool.query(
-          `INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, added_by_user_id, verified, upvotes_count, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, 1, 0, $8)`,
+          `INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, added_by_user_id, verified, upvotes_count, created_at, seed_key)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, 1, 0, $8, $9)`,
           [
             entry.latin_pamiri,
             entry.cyrillic_pamiri || "",
@@ -292,6 +332,7 @@ export class PostgresStorage implements IStorage {
             entry.category,
             entry.source || "zarubin",
             now,
+            seedKeyOf(entry),
           ]
         );
       }
@@ -301,60 +342,119 @@ export class PostgresStorage implements IStorage {
     }
   }
 
+  /** Remember each seed word's seed entry, and mark words people corrected. */
+  private async markSeedOrigins() {
+    try {
+      await this.pool.query(
+        `UPDATE words SET seed_key = english || '|' || category || '|' || source
+         WHERE seed_key IS NULL AND source IN ${SEED_SOURCES_SQL}`
+      );
+      await this.pool.query(
+        `UPDATE words SET edited_at = $1
+         WHERE edited_at IS NULL AND id IN (SELECT word_id FROM word_suggestions WHERE status = 'approved')`,
+        [new Date().toISOString()]
+      );
+    } catch (e) {
+      console.error("Failed to mark seed words:", e);
+    }
+  }
+
+  private async restoreApprovedCorrectionsOnce(flagKey: string, orphansOnly: boolean) {
+    try {
+      const flag = await this.pool.query(`SELECT value FROM app_meta WHERE key = $1`, [flagKey]);
+      if (flag.rows.length) return;
+      const { rows: approved } = await this.pool.query(
+        `SELECT * FROM word_suggestions WHERE status = 'approved' ORDER BY id`
+      );
+      const now = new Date().toISOString();
+      let restored = 0;
+      for (const s of approved) {
+        let { rows: [word] } = await this.pool.query(`SELECT * FROM words WHERE id = $1`, [s.word_id]);
+        if (word && orphansOnly) continue;
+        if (!word) {
+          // The word was deleted and re-added by a release: find the re-added copy
+          let { rows: c } = await this.pool.query(
+            `SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(english) = LOWER($1)`, [s.english]);
+          if (c.length !== 1) {
+            ({ rows: c } = await this.pool.query(
+              `SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(russian) = LOWER($1)`, [s.russian]));
+          }
+          if (c.length !== 1) {
+            ({ rows: c } = await this.pool.query(
+              `SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(latin_pamiri) = LOWER($1)`, [s.latin_pamiri]));
+          }
+          if (c.length !== 1) {
+            console.log(`Restore: could not find the word for approved correction ${s.id} (${s.latin_pamiri} = ${s.english}); left as is`);
+            continue;
+          }
+          word = c[0];
+          await this.pool.query(`UPDATE word_suggestions SET word_id = $1 WHERE word_id = $2`, [word.id, s.word_id]);
+          await this.pool.query(
+            `UPDATE user_progress SET word_id = $1 WHERE word_id = $2
+             AND user_id NOT IN (SELECT user_id FROM user_progress WHERE word_id = $1)`, [word.id, s.word_id]);
+        }
+        const changed = word.latin_pamiri !== s.latin_pamiri || word.cyrillic_pamiri !== s.cyrillic_pamiri
+          || word.english !== s.english || word.russian !== s.russian;
+        await this.pool.query(
+          `UPDATE words SET latin_pamiri = $1, cyrillic_pamiri = $2, english = $3, russian = $4, edited_at = COALESCE(edited_at, $5) WHERE id = $6`,
+          [s.latin_pamiri, s.cyrillic_pamiri, s.english, s.russian, now, word.id]
+        );
+        if (changed) {
+          restored++;
+          console.log(`Restore: word ${word.id} ${word.latin_pamiri} (${word.english}) -> ${s.latin_pamiri} (${s.english})`);
+        }
+      }
+      await this.pool.query(`INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`, [flagKey, now]);
+      console.log(`Restore: re-applied ${restored} of ${approved.length} approved corrections`);
+    } catch (e) {
+      console.error("Failed to restore approved corrections:", e);
+    }
+  }
+
   private async updateSeedData() {
     try {
-      const seedPath = join(process.cwd(), "seed_words.json");
-      const data = JSON.parse(readFileSync(seedPath, "utf-8"));
+      const { data, hash } = readSeedFile();
+      const meta = await this.pool.query(`SELECT value FROM app_meta WHERE key = 'seed_hash'`);
+      if (meta.rows[0]?.value === hash) return; // seed file unchanged since the last start
 
-      // Update existing seed words (diacritics, translations)
-      let updated = 0;
+      const { rows } = await this.pool.query(
+        `SELECT id, seed_key, edited_at, latin_pamiri, cyrillic_pamiri, russian, tajik FROM words WHERE source IN ${SEED_SOURCES_SQL}`
+      );
+      const byKey = new Map<string, any>();
+      for (const r of rows) if (r.seed_key) byKey.set(r.seed_key, r);
+      const seedKeys = new Set(data.map(seedKeyOf));
+      const now = new Date().toISOString();
+      let updated = 0, inserted = 0, deleted = 0, kept = 0;
+
       for (const entry of data) {
-        const result = await this.pool.query(
-          `UPDATE words SET latin_pamiri = $1, cyrillic_pamiri = $2, russian = $3, tajik = $4
-           WHERE english = $5 AND category = $6 AND source = $7
-             AND (latin_pamiri IS DISTINCT FROM $1 OR tajik IS DISTINCT FROM $4)`,
-          [
-            entry.latin_pamiri,
-            entry.cyrillic_pamiri || "",
-            entry.russian,
-            entry.tajik || "",
-            entry.english,
-            entry.category,
-            entry.source || "zarubin",
-          ]
-        );
-        updated += result.rowCount ?? 0;
+        const key = seedKeyOf(entry);
+        const row = byKey.get(key);
+        if (!row) {
+          await this.pool.query(
+            `INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, verified, upvotes_count, created_at, seed_key)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, 1, 0, $8, $9)`,
+            [entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.english, entry.russian, entry.tajik || "", entry.category, entry.source || "zarubin", now, key]
+          );
+          inserted++;
+        } else if (seedFieldsDiffer(row, entry)) {
+          if (row.edited_at) { kept++; continue; } // a person corrected it: theirs wins
+          await this.pool.query(
+            `UPDATE words SET latin_pamiri = $1, cyrillic_pamiri = $2, russian = $3, tajik = $4 WHERE id = $5`,
+            [entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", row.id]
+          );
+          updated++;
+        }
       }
-      if (updated > 0) console.log(`Updated ${updated} seed words`);
-
-      // Delete seed words removed from seed file
-      const seedKeys = new Set(data.map((e: any) => `${e.english}|${e.category}|${e.source || "zarubin"}`));
-      const existing = await this.pool.query(`SELECT id, english, category, source FROM words WHERE source IN ('zarubin', 'manual')`);
-      let deleted = 0;
-      for (const row of existing.rows) {
-        if (!seedKeys.has(`${row.english}|${row.category}|${row.source}`)) {
-          await this.pool.query(`DELETE FROM words WHERE id = $1`, [row.id]);
+      // Remove seed words taken out of the seed file, unless a person corrected them
+      for (const r of rows) {
+        if (!r.edited_at && (!r.seed_key || !seedKeys.has(r.seed_key))) {
+          await this.pool.query(`DELETE FROM words WHERE id = $1`, [r.id]);
           deleted++;
         }
       }
-      if (deleted > 0) console.log(`Removed ${deleted} obsolete seed words`);
-
-      // Insert seed words missing from DB (e.g. after category change)
-      const existingKeys = new Set(existing.rows.map((r: any) => `${r.english}|${r.category}|${r.source}`));
-      let inserted = 0;
-      const now = new Date().toISOString();
-      for (const entry of data) {
-        const key = `${entry.english}|${entry.category}|${entry.source || "zarubin"}`;
-        if (!existingKeys.has(key)) {
-          await this.pool.query(
-            `INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, verified, upvotes_count, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, true, 0, $8)`,
-            [entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.english, entry.russian, entry.tajik || "", entry.category, entry.source || "zarubin", now]
-          );
-          inserted++;
-        }
-      }
-      if (inserted > 0) console.log(`Inserted ${inserted} new seed words`);
+      await this.pool.query(
+        `INSERT INTO app_meta (key, value) VALUES ('seed_hash', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [hash]);
+      console.log(`Seed sync: ${updated} updated, ${inserted} added, ${deleted} removed, ${kept} corrected words kept`);
     } catch (e) {
       console.error("Failed to update seed data:", e);
     }
@@ -945,8 +1045,8 @@ export class PostgresStorage implements IStorage {
 
     // Apply the suggestion's fields to the original word
     await this.pool.query(
-      `UPDATE words SET latin_pamiri = $1, cyrillic_pamiri = $2, english = $3, russian = $4 WHERE id = $5`,
-      [suggestion.latinPamiri, suggestion.cyrillicPamiri, suggestion.english, suggestion.russian, suggestion.wordId]
+      `UPDATE words SET latin_pamiri = $1, cyrillic_pamiri = $2, english = $3, russian = $4, edited_at = $6 WHERE id = $5`,
+      [suggestion.latinPamiri, suggestion.cyrillicPamiri, suggestion.english, suggestion.russian, suggestion.wordId, new Date().toISOString()]
     );
     // Mark suggestion as approved, reject all other pending suggestions for this word
     await this.pool.query("UPDATE word_suggestions SET status = 'approved' WHERE id = $1", [id]);
@@ -1014,6 +1114,7 @@ if (process.env.DATABASE_URL) {
   // Keep the old SQLite class inline for fallback
   class SqliteStorage implements IStorage {
     private db: any;
+    private dbPath = "";
     constructor() {
       const dbPath = process.env.DATABASE_PATH || join(process.cwd(), "deve.db");
       this.db = new Database(dbPath);
@@ -1027,7 +1128,15 @@ if (process.env.DATABASE_URL) {
       // Migrate: add email column if missing (SQLite doesn't support UNIQUE on ADD COLUMN, use separate index)
       try { this.db.exec("ALTER TABLE users ADD COLUMN email TEXT"); } catch (_e) { /* column already exists */ }
       try { this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL"); } catch (_e) { /* index already exists */ }
+      // Which seed entry a word came from, and when a person last corrected it
+      try { this.db.exec("ALTER TABLE words ADD COLUMN seed_key TEXT"); } catch (_e) { /* column already exists */ }
+      try { this.db.exec("ALTER TABLE words ADD COLUMN edited_at TEXT"); } catch (_e) { /* column already exists */ }
+      this.db.exec("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+      this.dbPath = dbPath;
       this.loadSeedData();
+      this.markSeedOrigins();
+      this.restoreApprovedCorrectionsOnce(RESTORE_FLAG, false);
+      this.restoreApprovedCorrectionsOnce(RESTORE_FLAG_V2, true);
       this.updateSeedData();
     }
     async sqlAll(sql: string, params: unknown[] = []): Promise<any[]> { return this.db.prepare(sql).all(...params); }
@@ -1063,53 +1172,86 @@ if (process.env.DATABASE_URL) {
       try {
         const seedPath = join(process.cwd(), "seed_words.json");
         const data = JSON.parse(readFileSync(seedPath, "utf-8"));
-        const insert = this.db.prepare(`INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, added_by_user_id, verified, upvotes_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1, 0, ?)`);
+        const insert = this.db.prepare(`INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, added_by_user_id, verified, upvotes_count, created_at, seed_key) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`);
         const now = new Date().toISOString();
-        const insertMany = this.db.transaction((entries: any[]) => { for (const entry of entries) { insert.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.english, entry.russian, entry.tajik || "", entry.category, entry.source || "zarubin", now); } });
+        const insertMany = this.db.transaction((entries: any[]) => { for (const entry of entries) { insert.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.english, entry.russian, entry.tajik || "", entry.category, entry.source || "zarubin", now, seedKeyOf(entry)); } });
         insertMany(data);
         console.log(`Loaded ${data.length} seed words into database`);
       } catch (e) { console.error("Failed to load seed data:", e); }
     }
+    /** Remember each seed word's seed entry, and mark words people corrected. */
+    private markSeedOrigins() {
+      try {
+        this.db.prepare(`UPDATE words SET seed_key = english || '|' || category || '|' || source WHERE seed_key IS NULL AND source IN ${SEED_SOURCES_SQL}`).run();
+        this.db.prepare(`UPDATE words SET edited_at = ? WHERE edited_at IS NULL AND id IN (SELECT word_id FROM word_suggestions WHERE status = 'approved')`).run(new Date().toISOString());
+      } catch (e) { console.error("Failed to mark seed words:", e); }
+    }
+    private restoreApprovedCorrectionsOnce(flagKey: string, orphansOnly: boolean) {
+      try {
+        if (this.db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(flagKey)) return;
+        let approved = this.db.prepare(`SELECT * FROM word_suggestions WHERE status = 'approved' ORDER BY id`).all() as any[];
+        if (orphansOnly) approved = approved.filter((s) => !this.db.prepare(`SELECT 1 FROM words WHERE id = ?`).get(s.word_id));
+        const now = new Date().toISOString();
+        if (approved.length > 0) {
+          // Keep a copy of the database as it was, next to it on the same disk
+          const file = join(dirname(this.dbPath), `deve-before-restore${orphansOnly ? "-v2" : ""}-${now.slice(0, 10)}.db`);
+          if (!existsSync(file)) this.db.exec(`VACUUM INTO '${file.replace(/'/g, "")}'`);
+          console.log(`Restore: copy of the database before the restore saved as ${file}`);
+        }
+        let restored = 0;
+        const run = this.db.transaction(() => {
+          for (const s of approved) {
+            let word = this.db.prepare(`SELECT * FROM words WHERE id = ?`).get(s.word_id) as any;
+            if (!word) {
+              // The word was deleted and re-added by a release: find the re-added copy
+              let c = this.db.prepare(`SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(english) = LOWER(?)`).all(s.english) as any[];
+              if (c.length !== 1) c = this.db.prepare(`SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(russian) = LOWER(?)`).all(s.russian) as any[];
+              if (c.length !== 1) c = this.db.prepare(`SELECT * FROM words WHERE source IN ${SEED_SOURCES_SQL} AND LOWER(latin_pamiri) = LOWER(?)`).all(s.latin_pamiri) as any[];
+              if (c.length !== 1) { console.log(`Restore: could not find the word for approved correction ${s.id} (${s.latin_pamiri} = ${s.english}); left as is`); continue; }
+              word = c[0];
+              this.db.prepare(`UPDATE word_suggestions SET word_id = ? WHERE word_id = ?`).run(word.id, s.word_id);
+              this.db.prepare(`UPDATE OR IGNORE user_progress SET word_id = ? WHERE word_id = ?`).run(word.id, s.word_id);
+            }
+            const changed = word.latin_pamiri !== s.latin_pamiri || word.cyrillic_pamiri !== s.cyrillic_pamiri || word.english !== s.english || word.russian !== s.russian;
+            this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, edited_at = COALESCE(edited_at, ?) WHERE id = ?`).run(s.latin_pamiri, s.cyrillic_pamiri, s.english, s.russian, now, word.id);
+            if (changed) { restored++; console.log(`Restore: word ${word.id} ${word.latin_pamiri} (${word.english}) -> ${s.latin_pamiri} (${s.english})`); }
+          }
+          this.db.prepare(`INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)`).run(flagKey, now);
+        });
+        run();
+        console.log(`Restore: re-applied ${restored} of ${approved.length} approved corrections`);
+      } catch (e) { console.error("Failed to restore approved corrections:", e); }
+    }
     private updateSeedData() {
       try {
-        const seedPath = join(process.cwd(), "seed_words.json");
-        const data = JSON.parse(readFileSync(seedPath, "utf-8"));
+        const { data, hash } = readSeedFile();
+        const meta = this.db.prepare(`SELECT value FROM app_meta WHERE key = 'seed_hash'`).get() as any;
+        if (meta?.value === hash) return; // seed file unchanged since the last start
 
-        // Update existing seed words
-        const update = this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, russian = ?, tajik = ? WHERE english = ? AND category = ? AND source = ? AND (latin_pamiri != ? OR tajik != ?)`);
-        let updated = 0;
-        for (const entry of data) {
-          const r = update.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", entry.english, entry.category, entry.source || "zarubin", entry.latin_pamiri, entry.tajik || "");
-          updated += r.changes;
-        }
-        if (updated > 0) console.log(`Updated ${updated} seed words`);
-
-        // Delete seed words removed from seed file
-        const seedKeys = new Set(data.map((e: any) => `${e.english}|${e.category}|${e.source || "zarubin"}`));
-        const existing = this.db.prepare(`SELECT id, english, category, source FROM words WHERE source IN ('zarubin', 'manual')`).all() as any[];
+        const rows = this.db.prepare(`SELECT id, seed_key, edited_at, latin_pamiri, cyrillic_pamiri, russian, tajik FROM words WHERE source IN ${SEED_SOURCES_SQL}`).all() as any[];
+        const byKey = new Map<string, any>();
+        for (const r of rows) if (r.seed_key) byKey.set(r.seed_key, r);
+        const seedKeys = new Set(data.map(seedKeyOf));
+        const insert = this.db.prepare(`INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, verified, upvotes_count, created_at, seed_key) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`);
+        const update = this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, russian = ?, tajik = ? WHERE id = ?`);
         const del = this.db.prepare(`DELETE FROM words WHERE id = ?`);
-        let deleted = 0;
-        for (const row of existing) {
-          if (!seedKeys.has(`${row.english}|${row.category}|${row.source}`)) {
-            del.run(row.id);
-            deleted++;
-          }
-        }
-        if (deleted > 0) console.log(`Removed ${deleted} obsolete seed words`);
-
-        // Insert seed words missing from DB (e.g. after category change)
-        const existingKeys = new Set(existing.map((r: any) => `${r.english}|${r.category}|${r.source}`));
-        const insert = this.db.prepare(`INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, verified, upvotes_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`);
-        let inserted = 0;
         const now = new Date().toISOString();
-        for (const entry of data) {
-          const key = `${entry.english}|${entry.category}|${entry.source || "zarubin"}`;
-          if (!existingKeys.has(key)) {
-            insert.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.english, entry.russian, entry.tajik || "", entry.category, entry.source || "zarubin", now);
-            inserted++;
+        let updated = 0, inserted = 0, deleted = 0, kept = 0;
+        this.db.transaction(() => {
+          for (const entry of data) {
+            const key = seedKeyOf(entry);
+            const row = byKey.get(key);
+            if (!row) { insert.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.english, entry.russian, entry.tajik || "", entry.category, entry.source || "zarubin", now, key); inserted++; }
+            else if (seedFieldsDiffer(row, entry)) {
+              if (row.edited_at) { kept++; continue; } // a person corrected it: theirs wins
+              update.run(entry.latin_pamiri, entry.cyrillic_pamiri || "", entry.russian, entry.tajik || "", row.id); updated++;
+            }
           }
-        }
-        if (inserted > 0) console.log(`Inserted ${inserted} new seed words`);
+          // Remove seed words taken out of the seed file, unless a person corrected them
+          for (const r of rows) { if (!r.edited_at && (!r.seed_key || !seedKeys.has(r.seed_key))) { del.run(r.id); deleted++; } }
+          this.db.prepare(`INSERT INTO app_meta (key, value) VALUES ('seed_hash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(hash);
+        })();
+        console.log(`Seed sync: ${updated} updated, ${inserted} added, ${deleted} removed, ${kept} corrected words kept`);
       } catch (e) { console.error("Failed to update seed data:", e); }
     }
     private rowToUser(row: any): User { return { id: row.id, username: row.username, displayName: row.display_name, email: row.email ?? null, preferredLanguage: row.preferred_language, preferredScript: row.preferred_script, role: row.role, totalXp: row.total_xp, level: row.level, currentStreak: row.current_streak, longestStreak: row.longest_streak, lastActiveDate: row.last_active_date, createdAt: row.created_at, password: row.password_hash ?? undefined }; }
@@ -1173,7 +1315,7 @@ if (process.env.DATABASE_URL) {
     async createSuggestionVote(vote: InsertSuggestionVote): Promise<SuggestionVote> { const now = new Date().toISOString(); const existing = this.db.prepare("SELECT * FROM suggestion_votes WHERE suggestion_id = ? AND user_id = ?").get(vote.suggestionId, vote.userId) as any; if (existing) { this.db.prepare("UPDATE suggestion_votes SET vote_type = ? WHERE id = ?").run(vote.voteType, existing.id); this.recalcSuggestionVotes(vote.suggestionId); const row = this.db.prepare("SELECT * FROM suggestion_votes WHERE id = ?").get(existing.id) as any; return this.rowToSuggestionVote(row); } const result = this.db.prepare(`INSERT INTO suggestion_votes (suggestion_id, user_id, vote_type, created_at) VALUES (?, ?, ?, ?)`).run(vote.suggestionId, vote.userId, vote.voteType, now); this.recalcSuggestionVotes(vote.suggestionId); const row = this.db.prepare("SELECT * FROM suggestion_votes WHERE id = ?").get(Number(result.lastInsertRowid)) as any; return this.rowToSuggestionVote(row); }
     private recalcSuggestionVotes(suggestionId: number) { const ups = (this.db.prepare("SELECT COUNT(*) as c FROM suggestion_votes WHERE suggestion_id = ? AND vote_type = 'up'").get(suggestionId) as any).c; const downs = (this.db.prepare("SELECT COUNT(*) as c FROM suggestion_votes WHERE suggestion_id = ? AND vote_type = 'down'").get(suggestionId) as any).c; this.db.prepare("UPDATE word_suggestions SET upvotes_count = ? WHERE id = ?").run(ups - downs, suggestionId); }
     async getSuggestionVotesForSuggestion(suggestionId: number): Promise<SuggestionVote[]> { const rows = this.db.prepare("SELECT * FROM suggestion_votes WHERE suggestion_id = ?").all(suggestionId) as any[]; return rows.map(r => this.rowToSuggestionVote(r)); }
-    async approveSuggestion(id: number): Promise<Word | undefined> { const suggestion = await this.getSuggestionById(id); if (!suggestion) return undefined; this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ? WHERE id = ?`).run(suggestion.latinPamiri, suggestion.cyrillicPamiri, suggestion.english, suggestion.russian, suggestion.wordId); this.db.prepare("UPDATE word_suggestions SET status = 'approved' WHERE id = ?").run(id); this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND id != ? AND status = 'pending'").run(suggestion.wordId, id); return this.getWordById(suggestion.wordId); }
+    async approveSuggestion(id: number): Promise<Word | undefined> { const suggestion = await this.getSuggestionById(id); if (!suggestion) return undefined; this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, edited_at = ? WHERE id = ?`).run(suggestion.latinPamiri, suggestion.cyrillicPamiri, suggestion.english, suggestion.russian, new Date().toISOString(), suggestion.wordId); this.db.prepare("UPDATE word_suggestions SET status = 'approved' WHERE id = ?").run(id); this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND id != ? AND status = 'pending'").run(suggestion.wordId, id); return this.getWordById(suggestion.wordId); }
     async rejectSuggestion(id: number): Promise<boolean> { const result = this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE id = ?").run(id); return result.changes > 0; }
     async getAllPendingSuggestions(): Promise<(WordSuggestion & { originalWord?: Word })[]> { const rows = this.db.prepare(`SELECT s.*, w.latin_pamiri AS orig_latin, w.cyrillic_pamiri AS orig_cyrillic, w.english AS orig_english, w.russian AS orig_russian, w.tajik AS orig_tajik, w.category AS orig_category FROM word_suggestions s LEFT JOIN words w ON w.id = s.word_id WHERE s.status = 'pending' ORDER BY s.upvotes_count DESC, s.created_at ASC`).all() as any[]; return rows.map(r => ({ ...this.rowToSuggestion(r), originalWord: r.orig_latin ? { id: r.word_id, latinPamiri: r.orig_latin, cyrillicPamiri: r.orig_cyrillic, english: r.orig_english, russian: r.orig_russian, tajik: r.orig_tajik || "", category: r.orig_category, source: "", addedByUserId: null, verified: true, upvotesCount: 0, createdAt: "" } as Word : undefined })); }
   }

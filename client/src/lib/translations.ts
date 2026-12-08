@@ -8,6 +8,7 @@ const translations = {
   // ── Navigation (BottomNav) ──────────────────────────────────────
   "nav.home": { ru: "Главная", sgh: "Pêroyak", tj: "Асосӣ" },
   "nav.learn": { ru: "Учить", sgh: "Ẋeydo", tj: "Омӯзиш" },
+  "nav.words": { ru: "Слова", sgh: "", tj: "Калимаҳо" },
   "nav.add": { ru: "Добавить", sgh: "Naw", tj: "Илова" },
   "nav.dictionary": { ru: "Словарь", sgh: "Luɣat", tj: "Луғат" },
   "nav.ranks": { ru: "Рейтинг", sgh: "Fāmchin", tj: "Рейтинг" },
@@ -78,8 +79,8 @@ const translations = {
   "add.reviewSubtitle": { ru: "Помогите сообществу проверить новые слова", sgh: "Jamoatard yordam kinet naw kalimāen čiẋto", tj: "Ба ҷомеа дар санҷидани калимаҳои нав кӯмак кунед" },
   "add.tabAdd": { ru: "Добавить", sgh: "Naw", tj: "Илова" },
   "add.tabReview": { ru: "Проверить", sgh: "Čiẋto", tj: "Баррасӣ" },
-  "add.pamiriLatin": { ru: "Памирский (латиница)", sgh: "Памирский (латиница)", tj: "Помирӣ (лотинӣ)" },
-  "add.pamiriCyrillic": { ru: "Памирский (кириллица)", sgh: "Памирский (кириллица)", tj: "Помирӣ (кириллӣ)" },
+  "add.pamiriLatin": { ru: "Шугнанский (латиница)", sgh: "Шугнанский (латиница)", tj: "Шуғнонӣ (лотинӣ)" },
+  "add.pamiriCyrillic": { ru: "Шугнанский (кириллица)", sgh: "Шугнанский (кириллица)", tj: "Шуғнонӣ (кириллӣ)" },
   "add.english": { ru: "Английский", sgh: "Anglise", tj: "Англисӣ" },
   "add.russian": { ru: "Русский", sgh: "Ruse", tj: "Русӣ" },
   "add.tajik": { ru: "Таджикский", sgh: "Tojike", tj: "Тоҷикӣ" },
@@ -95,13 +96,14 @@ const translations = {
   "add.comeBackLater": { ru: "Пока никто не добавил новых слов. Вернитесь позже!", sgh: "Gali ichāy kalimā nanivišč. Taredira vo yadet!", tj: "Ҳоло ҳеҷ кас калимаи нав илова накардааст. Баъдтар баргардед!" },
   "add.allReviewed": { ru: "Всё проверено!", sgh: "Fukaϑ čuẋčin!", tj: "Ҳама баррасӣ шуд!" },
   "add.wordsWaiting": { ru: "слов ждут проверки", sgh: "Kalimāta čisen", tj: "калима интизор аст" },
-  "add.isCorrect": { ru: "Это слово верное на памирском языке?", sgh: "Ik yam kalimā pomerite rosto?", tj: "Оё ин калима дар забони помирӣ дуруст аст?" },
+  "add.isCorrect": { ru: "Это слово верное на шугнанском?", sgh: "Ik yam kalimā pomerite rosto?", tj: "Оё ин калима дар забони шуғнонӣ дуруст аст?" },
   "add.incorrect": { ru: "Неверно", sgh: "Ɣalat", tj: "Нодуруст" },
   "add.correct": { ru: "Верно", sgh: "Rost", tj: "Дуруст" },
   "add.xpPerReview": { ru: "+5 XP за каждое проверенное слово", sgh: "+5 XP arčidom kalimā ca nivišet", tj: "+5 XP барои ҳар калимаи баррасишуда" },
   "add.xpEarned": { ru: "XP заработано", sgh: "XP jam čud", tj: "XP гирифта шуд" },
   "add.voteRecorded": { ru: "Голос записан! У слова теперь {n} голосов", sgh: "Tama awoz qabul sut! Me kalimāyand šič {n} awoz!", tj: "Овоз сабт шуд! Ҳоло калима {n} овоз дорад" },
   "add.sessionSummary": { ru: "Вы проверили {x} слов. {y} из них близки к одобрению!", sgh: "Tamet {x} kalimā cuẋt. {y} qarib sic qabul chidard!", tj: "Шумо {x} калима баррасӣ кардед. {y} аз онҳо ба тасдиқ наздиканд!" },
+  "add.skip": { ru: "Не знаю — пропустить", sgh: "", tj: "Намедонам — гузаштан" },
   "add.markReady": { ru: "Добавить в словарь", sgh: "Ar luɣat patewdo", tj: "Ба луғат илова кунед" },
 
   // ── Profile page ────────────────────────────────────────────────
@@ -114,7 +116,7 @@ const translations = {
   "profile.contributed": { ru: "Добавлено", sgh: "Yast", tj: "Илова карда шуд" },
   "profile.rank": { ru: "Ранг", sgh: "Zurê", tj: "Рутба" },
   "profile.badges": { ru: "Значки", sgh: "Značoken", tj: "Нишонаҳо" },
-  "profile.script": { ru: "Памирское письмо", sgh: "Khati Pamiri", tj: "Хати помирӣ" },
+  "profile.script": { ru: "Шугнанское письмо", sgh: "Khati Pamiri", tj: "Хати шуғнонӣ" },
   "profile.latin": { ru: "Латиница", sgh: "Latincê", tj: "Лотинӣ" },
   "profile.cyrillic": { ru: "Кириллица", sgh: "Kirilcê", tj: "Кириллӣ" },
   "profile.recentActions": { ru: "Последние действия", sgh: "Korhoi Oxar", tj: "Амалҳои охирин" },
@@ -136,6 +138,7 @@ const translations = {
 
   // ── Feedback / support (sgh empty: shown in Russian until a native speaker adds it) ──
   "feedback.button": { ru: "Сообщить о проблеме или идее", sgh: "", tj: "Дар бораи мушкил ё ғоя нависед" },
+  "feedback.loginHelp": { ru: "Не получается войти? Напишите нам", sgh: "", tj: "Ворид шуда наметавонед? Ба мо нависед" },
   "feedback.title": { ru: "Напишите нам", sgh: "", tj: "Ба мо нависед" },
   "feedback.subtitle": { ru: "Нашли ошибку, неверное слово или есть идея? Мы читаем каждое сообщение.", sgh: "", tj: "Хато, калимаи нодуруст ё ғоя доред? Мо ҳар паёмро мехонем." },
   "feedback.typeProblem": { ru: "Ошибка", sgh: "", tj: "Хато" },

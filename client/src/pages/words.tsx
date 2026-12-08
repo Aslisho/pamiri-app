@@ -1,0 +1,619 @@
+import { useDeferredValue, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useUser } from "@/contexts/UserContext";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useToast } from "@/hooks/use-toast";
+import { errorText } from "@/hooks/use-learning";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { cap } from "@/lib/utils";
+import { getCategoryName } from "@shared/schema";
+import { useAbout } from "@/components/AboutYouDialog";
+import { HelpTip } from "@/components/HelpTip";
+
+// "Слова": the community words page. People scroll words like a social feed,
+// vote "верно / неверно", comment, and propose corrections. Pending words are
+// accepted or removed by the community vote; for words already in the
+// dictionary the votes work as likes, and doubts surface in "Обсуждают".
+
+type Tab = "new" | "discuss" | "all" | "mine";
+
+interface FeedItem {
+  id: number;
+  latinPamiri: string;
+  cyrillicPamiri: string;
+  english: string;
+  russian: string;
+  tajik: string;
+  category: string;
+  verified: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  up: number;
+  down: number;
+  myVote: "up" | "down" | null;
+  comments: number;
+  corrections: number;
+  author: { name: string; native: boolean } | null;
+  mine: boolean;
+  ownWord: boolean;
+  dictionaryForm: string | null;
+  alsoForms: string[];
+  awaitingModerator: boolean;
+  hasHistory: boolean;
+}
+interface FeedPage { items: FeedItem[]; total: number; nextOffset: number | null }
+interface Comment { id: string; body: string; createdAt: string; author: string; native: boolean; moderator: boolean; mine: boolean }
+interface Correction {
+  id: number; latinPamiri: string; cyrillicPamiri: string; english: string; russian: string; tajik?: string | null;
+  note: string; author: string; native: boolean; upVotes: number; downVotes: number; mine: boolean; userVoteType: string | null;
+}
+
+const TABS: { id: Tab; label: string; empty: string }[] = [
+  { id: "new", label: "Новые", empty: "Новых слов пока нет. Добавьте своё!" },
+  { id: "discuss", label: "Обсуждают", empty: "Пока никто не сомневается ни в одном слове." },
+  { id: "all", label: "Все", empty: "Ничего не нашлось." },
+  { id: "mine", label: "Мои", empty: "Здесь будут слова, которые вы добавили или исправили." },
+];
+
+export function timeAgo(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return "только что";
+  if (s < 3600) return `${Math.floor(s / 60)} мин назад`;
+  if (s < 86400) return `${Math.floor(s / 3600)} ч назад`;
+  const d = Math.floor(s / 86400);
+  if (d < 30) return `${d} дн назад`;
+  return new Date(iso).toLocaleDateString("ru-RU");
+}
+
+function NativeBadge() {
+  return (
+    <span className="text-[9px] font-bold uppercase tracking-wide bg-success/15 text-success rounded px-1 py-px" title="Шугнанский — родной язык">
+      носитель
+    </span>
+  );
+}
+
+export default function WordsPage() {
+  const { user } = useUser();
+  const [tab, setTab] = useState<Tab>("new");
+  const [search, setSearch] = useState("");
+  const [showSearch, setShowSearch] = useState(false);
+  const q = useDeferredValue(search.trim());
+  const { data: about } = useAbout(!!user);
+  const { data: rules } = useQuery<{ requiredVotes: number; approvePercent: number }>({
+    queryKey: ["/api/community/rules"],
+    queryFn: async () => (await apiRequest("GET", "/api/community/rules")).json(),
+    staleTime: 60_000,
+  });
+
+  const feed = useInfiniteQuery<FeedPage>({
+    queryKey: ["/api/feed", tab, q],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) =>
+      (await apiRequest("GET", `/api/feed?tab=${tab}&offset=${pageParam}&q=${encodeURIComponent(q)}`)).json(),
+    getNextPageParam: (last) => last.nextOffset ?? undefined,
+  });
+  const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
+  const tabInfo = TABS.find((t) => t.id === tab)!;
+
+  return (
+    <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-4">
+      <div className="pt-2 flex items-center justify-between gap-3">
+        <h2 className="text-xl font-bold flex items-center gap-1" data-testid="text-words-title">
+          Слова
+          <HelpTip title="Как это работает">
+            <p>👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.</p>
+            <p className="mt-1">✏️ — предложить, как правильно. 💬 — обсудить.</p>
+            <p className="mt-1">Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.</p>
+          </HelpTip>
+        </h2>
+        <div className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="Найти слово" onClick={() => setShowSearch((v) => !v)}>
+            <Search size={18} />
+          </Button>
+          <Link href="/add">
+            <Button size="icon" className="h-9 w-9 rounded-full" aria-label="Добавить слово" data-testid="button-add-word">
+              <Plus size={18} />
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      {showSearch && (
+        <Input
+          autoFocus
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Найти слово"
+          className="h-9 text-sm"
+        />
+      )}
+
+      <div className="flex gap-4 border-b border-border text-sm">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            data-testid={`feed-tab-${t.id}`}
+            onClick={() => setTab(t.id)}
+            className={`pb-2 -mb-px border-b-2 transition-colors ${
+              tab === t.id ? "border-primary text-foreground font-semibold" : "border-transparent text-muted-foreground"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {about?.speakerLevel === "native" && tab === "new" && (
+        <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
+      )}
+
+      {feed.isLoading ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
+        </div>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground text-center py-10">{q ? "Ничего не нашлось." : tabInfo.empty}</p>
+      ) : (
+        <div className="space-y-3">
+          {items.map((w) => (
+            <WordPost key={w.id} word={w} required={rules?.requiredVotes ?? 3} approvePercent={rules?.approvePercent ?? 75} />
+          ))}
+          {feed.hasNextPage && (
+            <Button
+              variant="ghost"
+              className="w-full text-muted-foreground"
+              disabled={feed.isFetchingNextPage}
+              onClick={() => feed.fetchNextPage()}
+            >
+              Показать ещё
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WordPost({ word, required, approvePercent }: { word: FeedItem; required: number; approvePercent: number }) {
+  const { user } = useUser();
+  const { lang } = useLanguage();
+  const { toast } = useToast();
+  const [open, setOpen] = useState<"comments" | "fix" | "history" | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const [myVote, setMyVote] = useState(word.myVote);
+  const [counts, setCounts] = useState({ up: word.up, down: word.down });
+  const [status, setStatus] = useState<"pending" | "approved" | "removed">(word.verified ? "approved" : "pending");
+  const isAuthor = word.ownWord;
+
+  const vote = useMutation({
+    mutationFn: async (voteType: "up" | "down") =>
+      (await apiRequest("POST", `/api/words/${word.id}/vote`, { voteType })).json(),
+    onMutate: (voteType) => {
+      const prev = { myVote, counts };
+      setCounts((c) => {
+        const n = { ...c };
+        if (myVote) n[myVote] -= 1;
+        n[voteType] += 1;
+        return n;
+      });
+      setMyVote(voteType);
+      return prev;
+    },
+    onSuccess: (data) => {
+      if (data.autoApproved) {
+        setStatus("approved");
+        toast({ title: "Сообщество согласно — слово добавлено в словарь!" });
+      } else if (data.autoRejected) {
+        setStatus("removed");
+        toast({ title: "Сообщество решило: слово не прошло проверку." });
+      } else if (data.xpEarned > 0) {
+        toast({ title: `+${data.xpEarned} XP за проверку` });
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+    },
+    onError: (e, _v, prev) => {
+      if (prev) { setMyVote(prev.myVote); setCounts(prev.counts); }
+      toast({ title: errorText(e), variant: "destructive" });
+    },
+  });
+
+  const totalVotes = counts.up + counts.down;
+  const primary = user?.preferredScript === "cyrillic" && word.cyrillicPamiri ? word.cyrillicPamiri : word.latinPamiri;
+  const secondary = primary === word.latinPamiri ? word.cyrillicPamiri : word.latinPamiri;
+
+  if (status === "removed") {
+    return (
+      <p className="text-center text-xs text-muted-foreground py-3">
+        «{cap(word.latinPamiri)}» — сообщество решило убрать это слово.
+      </p>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card/60 px-4 pt-3.5 pb-2 space-y-2" data-testid={`word-post-${word.id}`}>
+      {/* The word and its meaning */}
+      <button className="w-full text-left" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-xl font-bold word-text truncate">{cap(primary)}</p>
+          <span
+            className={`shrink-0 text-[10px] ${status === "approved" ? "text-success" : "text-primary"}`}
+            title={status === "approved" ? "В словаре" : "На проверке"}
+          >
+            {status === "approved" ? "● в словаре" : "● на проверке"}
+          </span>
+        </div>
+        <p className="text-sm">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span></p>
+        {(word.dictionaryForm || word.alsoForms.length > 0 || word.awaitingModerator) && (
+          <p className="text-xs text-muted-foreground mt-0.5" data-testid="word-forms">
+            {word.dictionaryForm && <>В словаре: <b className="text-foreground">{cap(word.dictionaryForm)}</b> </>}
+            {word.alsoForms.length > 0 && <>Также говорят: <b className="text-foreground">{word.alsoForms.map(cap).join(", ")}</b> </>}
+            {word.awaitingModerator && <span className="text-primary">· ждёт решения модератора</span>}
+          </p>
+        )}
+      </button>
+
+      {showDetails && (
+        <div className="text-xs text-muted-foreground space-y-0.5">
+          {secondary && <p>{cap(secondary)}</p>}
+          {word.tajik && <p>Тоҷикӣ: <span className="text-foreground">{cap(word.tajik)}</span></p>}
+          <p>{getCategoryName(word.category, lang)}</p>
+          <p className="flex items-center gap-1.5">
+            {word.author?.name ?? "Словарь Deve"} {word.author?.native && <NativeBadge />}
+            · {timeAgo(word.editedAt ?? word.createdAt)}{word.editedAt ? " · исправлено" : ""}
+          </p>
+          {status === "pending" && <p>{totalVotes} из {required} голосов · нужно {approvePercent}% «верно»</p>}
+        </div>
+      )}
+
+      {status === "pending" && (
+        <div className="h-1 rounded-full bg-muted overflow-hidden flex">
+          <div className="h-full bg-success" style={{ width: `${Math.min(100, (counts.up / required) * 100)}%` }} />
+          <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (counts.up / required) * 100), (counts.down / required) * 100)}%` }} />
+        </div>
+      )}
+
+      {/* Actions: icons only */}
+      <div className="flex items-center -mx-2">
+        <ActionButton
+          testId="vote-up"
+          active={myVote === "up"}
+          activeClass="text-success"
+          disabled={isAuthor || vote.isPending}
+          onClick={() => vote.mutate("up")}
+          title={status === "pending" ? "Верно" : "Нравится"}
+        >
+          <ThumbsUp size={17} /> {counts.up || ""}
+        </ActionButton>
+        <ActionButton
+          testId="vote-down"
+          active={myVote === "down"}
+          activeClass="text-destructive"
+          disabled={isAuthor || vote.isPending}
+          onClick={() => vote.mutate("down")}
+          title={status === "pending" ? "Неверно" : "Есть ошибка"}
+        >
+          <ThumbsDown size={17} /> {counts.down || ""}
+        </ActionButton>
+        <ActionButton testId="open-comments" active={open === "comments"} activeClass="text-primary" onClick={() => setOpen(open === "comments" ? null : "comments")} title="Комментарии">
+          <MessageCircle size={17} /> {word.comments || ""}
+        </ActionButton>
+        <ActionButton testId="open-fix" active={open === "fix"} activeClass="text-primary" onClick={() => setOpen(open === "fix" ? null : "fix")} title="Исправить">
+          <Edit3 size={17} /> {word.corrections || ""}
+        </ActionButton>
+        {word.hasHistory && (
+          <ActionButton testId="open-history" active={open === "history"} activeClass="text-primary" onClick={() => setOpen(open === "history" ? null : "history")} title="История слова">
+            <History size={17} />
+          </ActionButton>
+        )}
+        {isAuthor && <span className="ml-auto text-[10px] text-muted-foreground pr-2">ваше слово</span>}
+      </div>
+
+      {open === "comments" && <Comments wordId={word.id} />}
+      {open === "fix" && <Corrections word={word} />}
+      {open === "history" && <Versions wordId={word.id} />}
+    </div>
+  );
+}
+
+function Meaning({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-0.5 min-w-0">
+      <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{label}</p>
+      <p className="font-medium break-words">{cap(value)}</p>
+    </div>
+  );
+}
+
+function ActionButton({ children, active, activeClass, onClick, disabled, title, testId }: {
+  children: React.ReactNode; active?: boolean; activeClass: string; onClick: () => void; disabled?: boolean; title: string; testId: string;
+}) {
+  return (
+    <button
+      data-testid={testId}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={title}
+      title={title}
+      className={`h-9 px-2.5 rounded-lg flex items-center gap-1 text-xs font-medium transition-colors disabled:opacity-40 ${
+        active ? activeClass : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ─── History (every version of the word) ────────────────────────────────────
+
+interface Version {
+  id: string; latinPamiri: string; cyrillicPamiri: string; english: string; russian: string; tajik: string;
+  origin: "dictionary" | "community" | "moderator"; source: string; status: "main" | "also" | "old" | "proposed" | "declined";
+  author: string | null; native: boolean; createdAt: string;
+}
+const ORIGIN_LABEL: Record<Version["origin"], string> = { dictionary: "Словарь", community: "Сообщество", moderator: "Модератор" };
+const STATUS_LABEL: Record<Version["status"], string> = {
+  main: "показывается сейчас", also: "тоже верно", old: "прежний вариант", proposed: "ждёт решения", declined: "оставлен словарный",
+};
+
+function Versions({ wordId }: { wordId: number }) {
+  const { user } = useUser();
+  const { toast } = useToast();
+  const key = ["/api/words", wordId, "versions"];
+  const { data } = useQuery<Version[]>({
+    queryKey: key,
+    queryFn: async () => (await apiRequest("GET", `/api/words/${wordId}/versions`)).json(),
+  });
+  const makeMain = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("POST", `/api/admin/versions/${id}/main`)).json(),
+    onSuccess: () => {
+      toast({ title: "Теперь показывается этот вариант" });
+      queryClient.invalidateQueries({ queryKey: key });
+      queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+  if (!data) return <Skeleton className="h-16" />;
+  return (
+    <div className="space-y-1.5" data-testid="versions">
+      <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">История слова</p>
+      {data.map((v) => (
+        <div key={v.id} className={`rounded-lg p-2.5 text-xs space-y-0.5 ${v.status === "main" ? "bg-success/10 border border-success/30" : "bg-muted/40"}`}>
+          <div className="flex items-center gap-1.5 text-[10px]">
+            <span className="font-bold uppercase">{ORIGIN_LABEL[v.origin]}</span>
+            <span className="text-muted-foreground">· {STATUS_LABEL[v.status]} · {timeAgo(v.createdAt)}</span>
+          </div>
+          <p><b className="text-sm">{cap(v.latinPamiri)}</b>{v.cyrillicPamiri && <span className="text-muted-foreground"> · {v.cyrillicPamiri}</span>} — {v.russian} / {v.english}{v.tajik && ` / ${v.tajik}`}</p>
+          {v.source && <p className="text-[10px] text-muted-foreground flex items-center gap-1">{v.source}{v.native && <NativeBadge />}</p>}
+          {user?.role === "moderator" && v.status !== "main" && (
+            <button className="text-[11px] text-primary font-semibold" onClick={() => makeMain.mutate(v.id)} disabled={makeMain.isPending}>
+              Показывать этот вариант
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Comments ───────────────────────────────────────────────────────────────
+
+function Comments({ wordId }: { wordId: number }) {
+  const { toast } = useToast();
+  const [text, setText] = useState("");
+  const key = ["/api/words", wordId, "comments"];
+  const { data: comments, isLoading } = useQuery<Comment[]>({
+    queryKey: key,
+    queryFn: async () => (await apiRequest("GET", `/api/words/${wordId}/comments`)).json(),
+  });
+  const send = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `/api/words/${wordId}/comments`, { body: text.trim() })).json(),
+    onSuccess: () => {
+      setText("");
+      queryClient.invalidateQueries({ queryKey: key });
+      queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/comments/${id}`)).json(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+
+  return (
+    <div className="space-y-2.5 pt-1" data-testid="comments">
+      {isLoading ? (
+        <Skeleton className="h-8" />
+      ) : comments && comments.length > 0 ? (
+        comments.map((c) => (
+          <div key={c.id} className="text-xs space-y-0.5">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="font-semibold">{c.author}</span>
+              {c.native && <NativeBadge />}
+              {c.moderator && <span className="text-[9px] font-bold uppercase text-primary">модератор</span>}
+              <span className="text-muted-foreground">· {timeAgo(c.createdAt)}</span>
+              {c.mine && (
+                <button className="ml-auto text-muted-foreground hover:text-destructive" aria-label="Удалить" onClick={() => remove.mutate(c.id)}>
+                  <Trash2 size={11} />
+                </button>
+              )}
+            </div>
+            <p className="whitespace-pre-wrap break-words">{c.body}</p>
+          </div>
+        ))
+      ) : (
+        <p className="text-[11px] text-muted-foreground">Пока нет комментариев. Как говорят у вас?</p>
+      )}
+      <div className="flex gap-1.5">
+        <Input
+          value={text}
+          maxLength={500}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) send.mutate(); }}
+          placeholder="Написать комментарий"
+          className="h-8 text-xs"
+          data-testid="comment-input"
+        />
+        <Button size="sm" className="h-8 w-8 p-0 shrink-0" disabled={!text.trim() || send.isPending} onClick={() => send.mutate()} aria-label="Отправить" data-testid="comment-send">
+          <Send size={13} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Corrections ────────────────────────────────────────────────────────────
+
+function Corrections({ word }: { word: FeedItem }) {
+  const { toast } = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const key = ["/api/words", word.id, "suggestions"];
+  const { data: list } = useQuery<Correction[]>({
+    queryKey: key,
+    queryFn: async () => (await apiRequest("GET", `/api/words/${word.id}/suggestions`)).json(),
+  });
+  const vote = useMutation({
+    mutationFn: async ({ id, voteType }: { id: number; voteType: "up" | "down" }) =>
+      (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType })).json(),
+    onSuccess: (data) => {
+      if (data.decision === "approved") toast({ title: "Сообщество согласно — слово исправлено!" });
+      queryClient.invalidateQueries({ queryKey: key });
+      queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+
+  const changed = (a: string | null | undefined, b: string) => a != null && a.trim() !== b.trim();
+
+  return (
+    <div className="space-y-2" data-testid="corrections">
+      {list && list.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Предложенные исправления</p>
+          <p className="text-[10px] text-muted-foreground">Словарный вариант не заменяется: модератор покажет оба.</p>
+          {list.map((s) => (
+            <div key={s.id} className="bg-muted/40 rounded-lg p-2.5 space-y-1.5 text-xs">
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="font-semibold text-foreground">{s.author}</span>
+                {s.native && <NativeBadge />}
+              </div>
+              <div className="space-y-0.5">
+                <Diff label="Слово" from={word.latinPamiri} to={s.latinPamiri} show={changed(s.latinPamiri, word.latinPamiri)} />
+                <Diff label="Кириллица" from={word.cyrillicPamiri} to={s.cyrillicPamiri} show={changed(s.cyrillicPamiri, word.cyrillicPamiri)} />
+                <Diff label="Русский" from={word.russian} to={s.russian} show={changed(s.russian, word.russian)} />
+                <Diff label="English" from={word.english} to={s.english} show={changed(s.english, word.english)} />
+                <Diff label="Тоҷикӣ" from={word.tajik} to={s.tajik ?? ""} show={changed(s.tajik, word.tajik)} />
+              </div>
+              {s.note && <p className="text-[11px] italic text-muted-foreground">«{s.note}»</p>}
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm" variant="ghost"
+                  className={`h-7 px-2 gap-1 text-[11px] ${s.userVoteType === "up" ? "text-success bg-success/15" : ""}`}
+                  disabled={s.mine || vote.isPending}
+                  onClick={() => vote.mutate({ id: s.id, voteType: "up" })}
+                >
+                  <ThumbsUp size={12} /> Согласен · {s.upVotes}
+                </Button>
+                <Button
+                  size="sm" variant="ghost"
+                  className={`h-7 px-2 gap-1 text-[11px] ${s.userVoteType === "down" ? "text-destructive bg-destructive/15" : ""}`}
+                  disabled={s.mine || vote.isPending}
+                  onClick={() => vote.mutate({ id: s.id, voteType: "down" })}
+                >
+                  <ThumbsDown size={12} /> Нет · {s.downVotes}
+                </Button>
+                {s.mine && <span className="text-[10px] text-muted-foreground">ваше исправление</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {showForm ? (
+        <CorrectionForm word={word} onClose={() => setShowForm(false)} />
+      ) : (
+        <Button variant="outline" size="sm" className="w-full h-9 text-xs gap-1" onClick={() => setShowForm(true)} data-testid="button-propose-fix">
+          <Edit3 size={13} /> Предложить исправление
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Diff({ label, from, to, show }: { label: string; from: string; to: string; show: boolean }) {
+  if (!show) return null;
+  return (
+    <p>
+      <span className="text-muted-foreground">{label}: </span>
+      {from ? <span className="line-through text-destructive/80">{from}</span> : <span className="text-muted-foreground">—</span>}
+      {" → "}
+      <span className="font-semibold text-success">{to || "—"}</span>
+    </p>
+  );
+}
+
+function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void }) {
+  const { toast } = useToast();
+  const [f, setF] = useState({
+    latinPamiri: word.latinPamiri, cyrillicPamiri: word.cyrillicPamiri,
+    russian: word.russian, english: word.english, tajik: word.tajik, note: "",
+  });
+  const [moreFields, setMoreFields] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const hasChanges = (["latinPamiri", "cyrillicPamiri", "russian", "english", "tajik"] as const)
+    .some((k) => f[k].trim() !== (word[k] || "").trim());
+
+  const send = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `/api/words/${word.id}/suggest`, {
+      latinPamiri: f.latinPamiri.trim(), cyrillicPamiri: f.cyrillicPamiri.trim(),
+      russian: f.russian.trim(), english: f.english.trim(), tajik: f.tajik.trim(), note: f.note.trim(),
+    })).json(),
+    onSuccess: () => {
+      toast({ title: "Исправление отправлено. Сообщество проголосует за него." });
+      queryClient.invalidateQueries({ queryKey: ["/api/words", word.id, "suggestions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
+      onClose();
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+
+  return (
+    <div className="space-y-2 pt-1" data-testid="correction-form">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold">Как правильно?</span>
+        <button onClick={onClose} aria-label="Закрыть"><X size={14} /></button>
+      </div>
+      <div className="space-y-2">
+        <Input value={f.latinPamiri} onChange={set("latinPamiri")} placeholder="Шугнанский" className="h-9 text-sm" data-testid="fix-latin" />
+        <Input value={f.russian} onChange={set("russian")} placeholder="Русский" className="h-9 text-sm" />
+        {moreFields ? (
+          <>
+            <Input value={f.cyrillicPamiri} onChange={set("cyrillicPamiri")} placeholder="Шугнанский (кириллица)" className="h-9 text-sm" />
+            <Input value={f.english} onChange={set("english")} placeholder="English" className="h-9 text-sm" />
+            <Input value={f.tajik} onChange={set("tajik")} placeholder="Тоҷикӣ" className="h-9 text-sm" />
+          </>
+        ) : (
+          <button className="text-[11px] text-muted-foreground" onClick={() => setMoreFields(true)}>+ кириллица, English, тоҷикӣ</button>
+        )}
+        <Input value={f.note} onChange={set("note")} maxLength={300} placeholder="Почему? Источник (словарь, кишлак…)" className="h-9 text-sm" />
+      </div>
+      <Button
+        size="sm"
+        className="w-full h-8 text-xs gap-1"
+        disabled={!hasChanges || !f.latinPamiri.trim() || !f.russian.trim() || !f.english.trim() || send.isPending}
+        onClick={() => send.mutate()}
+        data-testid="fix-send"
+      >
+        <Send size={12} /> Отправить на голосование
+      </Button>
+    </div>
+  );
+}

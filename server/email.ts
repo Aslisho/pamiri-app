@@ -6,6 +6,10 @@
  * If SMTP_HOST is not set, emails are logged to console (dev mode).
  */
 import nodemailer from "nodemailer";
+import { escapeHtml } from "./security";
+
+// Users' email addresses and reset codes never go into the server logs in production
+const logSecrets = process.env.NODE_ENV !== "production";
 
 const configured =
   !!process.env.SMTP_HOST &&
@@ -38,7 +42,7 @@ export async function sendStreakReminder(data: StreakReminderData): Promise<void
     <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
       <h1 style="color: #f97316; margin-bottom: 8px;">🏔️ Deve</h1>
       <h2 style="margin-bottom: 16px;">Не прерывай серию!</h2>
-      <p>Привет, <strong>${data.displayName}</strong>!</p>
+      <p>Привет, <strong>${escapeHtml(data.displayName)}</strong>!</p>
       <p>У тебя сейчас <strong>${data.streak} ${pluralDays(data.streak)}</strong> серия в изучении шугнанского. Не теряй прогресс — зайди сегодня и сохрани серию!</p>
       <a
         href="${process.env.APP_URL ?? "https://deve.app"}"
@@ -53,8 +57,10 @@ export async function sendStreakReminder(data: StreakReminderData): Promise<void
   `;
 
   if (!transporter) {
-    console.log(`[email] SMTP not configured — would send streak reminder to ${data.email}`);
-    console.log(`[email] Subject: ${subject}`);
+    if (logSecrets) {
+      console.log(`[email] SMTP not configured — would send streak reminder to ${data.email}`);
+      console.log(`[email] Subject: ${subject}`);
+    }
     return;
   }
 
@@ -85,7 +91,8 @@ export async function sendPasswordResetEmail(
   `;
 
   if (!transporter) {
-    console.log(`[email] SMTP not configured — password reset token for ${email}: ${token}`);
+    if (logSecrets) console.log(`[email] SMTP not configured — password reset token for ${email}: ${token}`);
+    else console.warn("[email] SMTP not configured — password reset email not sent");
     return false;
   }
 

@@ -183,6 +183,9 @@ const CATEGORY_ORDER = Object.keys(CATEGORY_UNLOCKS);
  * (Greetings → Numbers → …), then practice of the weakest words.
  * The path moves on as soon as a topic's words have been introduced.
  */
+/** How long a newly accepted community word gets priority in lessons */
+export const FRESH_COMMUNITY_DAYS = 30;
+
 export async function pickLessonWords(userId: string, pool: Word[], size = 10, now = new Date()): Promise<LessonPick[]> {
   const progress = await storage.sqlAll(
     "SELECT word_id, mastery_level, next_review_at FROM user_progress WHERE user_id = ?", [userId]);
@@ -198,7 +201,14 @@ export async function pickLessonWords(userId: string, pool: Word[], size = 10, n
   // Unseen words in path order: topic by topic, shuffled inside a topic
   const unseen = pool.filter((w) => !seen.has(w.id));
   const pathNew: Word[] = [];
-  for (const cat of CATEGORY_ORDER) pathNew.push(...shuffle(unseen.filter((w) => w.category === cat)));
+  // Words the community accepted recently come first in their topic, so every
+  // learner meets them in the next lesson that reaches that topic (owner, 8 Dec 2026)
+  const recentSince = new Date(now.getTime() - FRESH_COMMUNITY_DAYS * 86400000).toISOString();
+  const fresh = (w: Word) => w.source === "community" && (w.createdAt || "") >= recentSince;
+  for (const cat of CATEGORY_ORDER) {
+    const inTopic = unseen.filter((w) => w.category === cat);
+    pathNew.push(...shuffle(inTopic.filter(fresh)), ...shuffle(inTopic.filter((w) => !fresh(w))));
+  }
   pathNew.push(...shuffle(unseen.filter((w) => !CATEGORY_ORDER.includes(w.category))));
 
   // Many reviews waiting → fewer new words
@@ -307,6 +317,8 @@ export const CONSENSUS = {
   rejectShare: 0.4,
   activeDays: 30,
   reviewerAgreementXp: 3,
+  /** A native speaker's vote counts this many times (owner decision, 8 Dec 2026) */
+  nativeWeight: 2,
 };
 
 /** Votes needed for a decision, growing with the number of active learners */
@@ -353,7 +365,8 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
   const votes = await storage.sqlAll(
-    "SELECT vote_type, COUNT(*) AS c FROM word_votes WHERE word_id = ? GROUP BY vote_type", [wordId]);
+    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
+     FROM word_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.word_id = ? GROUP BY v.vote_type`, [wordId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const { required } = await requiredVotes();
@@ -379,7 +392,8 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const s = await storage.getSuggestionById(suggestionId);
   if (!s || s.status !== "pending") return "pending";
   const votes = await storage.sqlAll(
-    "SELECT vote_type, COUNT(*) AS c FROM suggestion_votes WHERE suggestion_id = ? GROUP BY vote_type", [suggestionId]);
+    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
+     FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.suggestion_id = ? GROUP BY v.vote_type`, [suggestionId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const { required } = await requiredVotes();
