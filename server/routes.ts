@@ -9,6 +9,7 @@ import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
 import { backupsSupported, makeBackup, backupFileName, startBackupLoop } from "./backup";
 import { startTelegramBot } from "./telegramBot";
+import { migrateDurability, saveGame, loadGame, dropGame, recoverInterruptedCorrections, GAME_TTL, type ActiveGame } from "./durability";
 import { migrateVersions, registerVersionRoutes, mainIsDictionary, proposeCorrection, recordAppliedCorrection } from "./versions";
 import { fillMissingTajik } from "./tajikFill";
 import {
@@ -102,19 +103,23 @@ type LessonQuestionOut = QuizQuestion & {
 // ─── Games tracked on the server ─────────────────────────────────────────────
 // The server remembers each user's current quiz or match game and grades the
 // answers itself, so XP can no longer be claimed by sending a made-up score.
-type ActiveGame = {
-  mode: "quiz" | "match";
-  answers: Map<number, string | null>; // wordId -> normalized correct answer (null for match)
-  results: Map<number, boolean>;       // wordId -> answered correctly
-  attempted: Set<number>;              // words already answered once
-  startedAt: number;
-};
 const activeGames = new Map<string, ActiveGame>();
-const GAME_TTL = 2 * 60 * 60 * 1000;
 setInterval(() => {
   const now = Date.now();
   activeGames.forEach((g, userId) => { if (now - g.startedAt > GAME_TTL) activeGames.delete(userId); });
 }, 10 * 60 * 1000).unref?.();
+/** The lesson in progress, from memory or, after a restart, from the database */
+async function currentGame(userId: string): Promise<ActiveGame | undefined> {
+  const inMemory = activeGames.get(userId);
+  if (inMemory) return inMemory;
+  const saved = await loadGame(userId);
+  if (saved) activeGames.set(userId, saved);
+  return saved ?? undefined;
+}
+async function startGame(userId: string, game: ActiveGame) {
+  activeGames.set(userId, game);
+  await saveGame(userId, game);
+}
 
 // In-memory password reset tokens (15-minute expiry, cleared on use)
 const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
@@ -125,6 +130,16 @@ const resetTokenMap = new Map<string, { userId: string; expiresAt: number }>();
 /** Apply a correction to its word once, and reward its author */
 async function applySuggestion(id: number, { byModerator = false } = {}) {
   if (!(await claimSuggestion(id))) return;
+  try {
+    await applyClaimedSuggestion(id, byModerator);
+  } catch (e) {
+    // Never leave it half done: put it back so it can be decided again
+    await storage.sqlRun("UPDATE word_suggestions SET status = 'pending' WHERE id = ? AND status = 'applying'", [id]);
+    throw e;
+  }
+}
+
+async function applyClaimedSuggestion(id: number, byModerator: boolean) {
   const suggestion = await storage.getSuggestionById(id);
   // A community vote never replaces a dictionary form by itself: it waits in
   // the moderator's "Спорные" list, and the dictionary form is kept either way
@@ -171,6 +186,9 @@ export async function registerRoutes(
   await migrateCommunity();
   await migrateVersions();
   await fillMissingTajik();
+  await migrateDurability();
+  // A correction the server was applying when it stopped: decide it again
+  await recoverInterruptedCorrections((id) => settleSuggestion(id, () => applySuggestion(id)));
   registerVersionRoutes(app, {
     requireAuth, requireModerator,
     onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
@@ -796,7 +814,7 @@ export async function registerRoutes(
       return res.status(400).json({ error: "Missing fields" });
     }
 
-    const game = activeGames.get(userId);
+    const game = await currentGame(userId);
     if (!game || !game.answers.has(id)) {
       return res.status(400).json({ error: "Это слово не из текущего урока. Начните урок заново." });
     }
@@ -814,6 +832,7 @@ export async function registerRoutes(
     } else if (isCorrect) {
       game.results.set(id, true);
     }
+    await saveGame(userId, game);
     const review = firstTry ? await recordReview(userId, id, isCorrect) : null;
     return res.json({ wordId: id, correct: isCorrect, review });
   });
@@ -947,7 +966,7 @@ export async function registerRoutes(
 
     // Remember the correct answers so the server can grade this quiz
     if (req.session?.userId === user.id) {
-      activeGames.set(user.id, {
+      await startGame(user.id, {
         mode: "quiz",
         answers: new Map(questions.map(q => [q.wordId, normalizeAnswer(q.correctAnswer)])),
         results: new Map(),
@@ -969,7 +988,7 @@ export async function registerRoutes(
     const verified = new Set((await storage.getAllVerifiedWords()).map(w => w.id));
     const valid = Array.from(new Set(ids.filter(id => verified.has(id))));
     if (valid.length === 0) return res.status(400).json({ error: "No words" });
-    activeGames.set(userId, {
+    await startGame(userId, {
       mode: "match",
       answers: new Map(valid.map(id => [id, null])),
       results: new Map(),
@@ -988,8 +1007,12 @@ export async function registerRoutes(
     if (!user) return res.status(404).json({ error: "User not found" });
 
     // The score comes from the answers the server graded, not from the client
-    const game = activeGames.get(userId);
+    const game = await currentGame(userId);
     activeGames.delete(userId);
+    // Only one "complete" per lesson gets the XP, even if sent twice at once
+    if (game && !(await dropGame(userId))) {
+      return res.status(400).json({ error: "Игра не найдена. Начните заново." });
+    }
     if (!game) {
       return res.status(400).json({ error: "Игра не найдена. Начните заново." });
     }

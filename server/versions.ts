@@ -153,26 +153,31 @@ export async function makeMain(versionId: string): Promise<WordVersion | null> {
   const row = (await storage.sqlAll("SELECT * FROM word_versions WHERE id = ?", [versionId]))[0];
   if (!row) return null;
   const v = rowToVersion(row);
-  await storage.sqlRun("UPDATE word_versions SET status = 'old', decided_at = ? WHERE word_id = ? AND status = 'main'", [nowIso(), v.wordId]);
-  await storage.sqlRun("UPDATE word_versions SET status = 'main', decided_at = ? WHERE id = ?", [nowIso(), v.id]);
+  // The word lessons show comes first, so a stop half way never leaves the
+  // word without its new form; then the history catches up.
   await showVersion(v);
-  return v;
+  await storage.sqlRun("UPDATE word_versions SET status = 'main', decided_at = ? WHERE id = ?", [nowIso(), v.id]);
+  await storage.sqlRun("UPDATE word_versions SET status = 'old', decided_at = ? WHERE word_id = ? AND status = 'main' AND id <> ?", [nowIso(), v.wordId, v.id]);
+  return { ...v, status: "main" };
 }
 
 export type Resolution = "community" | "dictionary" | "both";
 
 /** The moderator's decision on a disputed correction. Returns the suggestion's author, for the reward. */
 export async function resolveDispute(suggestionId: number, how: Resolution): Promise<string | null> {
+  // The version is changed first and only then the correction is marked as
+  // decided, so a stop half way never hides an undecided correction from the
+  // moderator: it either stays in Спорные or is fully applied.
+  const row = (await storage.sqlAll("SELECT * FROM word_versions WHERE suggestion_id = ? AND status = 'proposed'", [suggestionId]))[0];
+  const s = await suggestionRow(suggestionId);
+  if (!row || !s || s.status !== "disputed") return null;
+  if (how === "community") await makeMain(row.id);
+  else await storage.sqlRun("UPDATE word_versions SET status = ?, decided_at = ? WHERE id = ? AND status = 'proposed'",
+    [how === "both" ? "also" : "declined", nowIso(), row.id]);
   const claimed = await storage.sqlRun(
     "UPDATE word_suggestions SET status = ? WHERE id = ? AND status = 'disputed'",
     [how === "dictionary" ? "rejected" : "approved", suggestionId]);
   if (claimed !== 1) return null;
-  const row = (await storage.sqlAll("SELECT * FROM word_versions WHERE suggestion_id = ?", [suggestionId]))[0];
-  const s = await suggestionRow(suggestionId);
-  if (!row || !s) return null;
-  if (how === "community") await makeMain(row.id);
-  else await storage.sqlRun("UPDATE word_versions SET status = ?, decided_at = ? WHERE id = ?",
-    [how === "both" ? "also" : "declined", nowIso(), row.id]);
   return how === "dictionary" ? null : s.user_id;
 }
 

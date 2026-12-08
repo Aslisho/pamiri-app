@@ -662,6 +662,33 @@ if (phase === "main") {
   const notFound = await anon.req("GET", "/api/users/does-not-exist");
   check(notFound.status === 404, "unknown user is 404");
 
+  section("Set up things that must survive a restart");
+  // A lesson half done when the release happens
+  const midLesson = await users[2].c.req("GET", `/api/quiz/${users[2].id}`);
+  const midQ = midLesson.data[0];
+  const midAns = await users[2].c.req("POST", "/api/progress", { wordId: midQ.wordId, correct: true, answer: midQ.correctAnswer });
+  check(midAns.status === 200 && midAns.data.correct === true, "first answer of a lesson recorded before the restart", midAns.data);
+  // A correction one vote short of being applied (the release script adds the last
+  // vote and leaves it "applying", as if the server stopped while applying it)
+  const reqI = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
+  const sugI = await users[13].c.req("POST", `/api/words/${wid}/suggest`, { latinPamiri: newWord.latinPamiri, english: "e2e interrupted", russian: "прерванное исправление" });
+  const sidI = sugI.data?.suggestion?.id;
+  for (let i = 0; i < reqI - 1; i++) {
+    const r = await users[16 + i].c.req("POST", `/api/suggestions/${sidI}/vote`, { voteType: "up" });
+    check(r.status === 200 && r.data.decision === "pending", `interrupted correction: vote ${i + 1} of ${reqI}`, r.data);
+  }
+  // Starting words for the release that changes seed_words.json
+  const allSeed = (await anon.req("GET", "/api/words")).data.filter((w) => w.source === "zarubin");
+  const taken = new Set([seedWord.id, dWord.id, cWord.id, target.id]);
+  const probe = allSeed.find((w) => !taken.has(w.id) && w.english.length > 2);
+  taken.add(probe.id);
+  const goneProbe = allSeed.find((w) => !taken.has(w.id) && w.english.length > 2);
+  const sugG = await users[14].c.req("POST", `/api/words/${goneProbe.id}/suggest`, { latinPamiri: `${goneProbe.latinPamiri}x`, english: goneProbe.english, russian: goneProbe.russian, note: "e2e pending" });
+  check(sugG.status === 200, "pending correction on a word the next release removes from the seed file");
+  const dVersions = (await users[13].c.req("GET", `/api/words/${dWord.id}/versions`)).data;
+  const wordsNow = (await anon.req("GET", "/api/words")).data;
+  const snap = (id) => { const w = wordsNow.find((x) => x.id === id); return { id, latinPamiri: w.latinPamiri, english: w.english, russian: w.russian, tajik: w.tajik }; };
+
   // Save state for the restart phase
   writeFileSync(stateFile, JSON.stringify({
     users: users.slice(0, 5).map((u) => ({ username: u.username, password: u.password, id: u.id, cookie: u.c.cookie, ip: u.c.ip })),
@@ -669,6 +696,17 @@ if (phase === "main") {
     seedCorrection: { id: seedWord.id, ...seedFix, oldEnglish: seedWord.english,
       oldCount: (await anon.req("GET", "/api/words")).data.filter((w) => w.english === seedWord.english).length },
     vapidKey: (await anon.req("GET", "/api/push/key")).data.publicKey,
+    durability: {
+      lessonUser: 2,
+      interrupted: { suggestionId: sidI, wordId: wid, lastVoterId: users[16 + reqI - 1].id },
+      communityVoted: snap(target.id),
+      tajikCorrected: snap(cWord.id),
+      dictionaryWord: { ...snap(dWord.id), versions: dVersions.map((v) => `${v.id}:${v.status}`).sort() },
+      seedCorrected: snap(seedWord.id), seedCorrectedEnglish: seedWord.english,
+      probe: { ...snap(probe.id), seedEnglish: probe.english },
+      goneProbe: { ...snap(goneProbe.id), seedEnglish: goneProbe.english },
+      totalWords: wordsNow.length,
+    },
     totalXp: Object.fromEntries(await Promise.all(users.slice(0, 5).map(async (u) => [u.id, (await u.c.req("GET", "/api/auth/me")).data.totalXp]))),
   }));
 }
@@ -691,6 +729,36 @@ if (phase === "restart") {
   check(words.data.filter((w) => w.english === st.seedCorrection.oldEnglish).length === st.seedCorrection.oldCount,
     "the old version of the corrected word did not come back as a copy");
   check((await client().req("GET", "/api/push/key")).data.publicKey === st.vapidKey, "push key kept after restart (devices stay subscribed)");
+
+  section("Accepted word changes after a release that changed seed_words.json");
+  const d = st.durability;
+  if (d) {
+    const anonR = client();
+    const all = (await anonR.req("GET", "/api/words")).data;
+    const byId = (id) => all.find((w) => w.id === id);
+    const same = (a, b) => a && b && a.latinPamiri === b.latinPamiri && a.english === b.english && a.russian === b.russian && a.tajik === b.tajik;
+    // (when it is the same word as the interrupted correction below, that newer correction wins)
+    if (d.communityVoted.id !== d.interrupted.wordId) check(same(byId(d.communityVoted.id), d.communityVoted), "correction the community voted in is kept", [byId(d.communityVoted.id), d.communityVoted]);
+    check(same(byId(d.tajikCorrected.id), d.tajikCorrected), "approved Tajik meaning is kept", [byId(d.tajikCorrected.id), d.tajikCorrected]);
+    check(same(byId(d.dictionaryWord.id), d.dictionaryWord), "word decided in Спорные is kept as decided", [byId(d.dictionaryWord.id), d.dictionaryWord]);
+    const u0 = client(st.users[0].ip); u0.cookie = st.users[0].cookie;
+    const vers = (await u0.req("GET", `/api/words/${d.dictionaryWord.id}/versions`)).data;
+    check(Array.isArray(vers) && JSON.stringify(vers.map((v) => `${v.id}:${v.status}`).sort()) === JSON.stringify(d.dictionaryWord.versions), "every version in the word's history is kept", vers);
+    check(same(byId(d.seedCorrected.id), d.seedCorrected), "corrected starting word keeps the correction even though the release changed it in seed_words.json", [byId(d.seedCorrected.id), d.seedCorrected]);
+    const probe = byId(d.probe.id);
+    check(probe && probe.russian === `${d.probe.russian} (seed fix)`, "an untouched starting word gets the release's fix", probe);
+    check(!!byId(d.goneProbe.id), "a starting word with a pending correction is not deleted when the release drops it", d.goneProbe);
+    const interrupted = byId(d.interrupted.wordId);
+    check(interrupted?.english === "e2e interrupted", "a correction interrupted while being applied is applied after the restart", interrupted);
+    check(all.length >= d.totalWords - 0, `no words lost (${all.length} now, ${d.totalWords} before)`);
+
+    section("A lesson started before the restart can be finished after it");
+    const lu = st.users[d.lessonUser];
+    const lc = client(lu.ip); lc.cookie = lu.cookie;
+    const fin = await lc.req("POST", "/api/quiz/complete", {});
+    check(fin.status === 200 && fin.data.score >= 1, "lesson finished after the restart, score kept", fin.data);
+    check((await lc.req("POST", "/api/quiz/complete", {})).status === 400, "the same lesson cannot be finished twice");
+  }
 }
 
 if (phase === "reset") {
