@@ -410,6 +410,7 @@ export function ReviewQueue({ user, isModerator = false }: {
 
       // Invalidate cache so voted words don't reappear on next visit
       queryClient.invalidateQueries({ queryKey: ["/api/words/pending-review"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
 
       // Delay card advance so feedback is visible
       setTimeout(() => {
@@ -697,8 +698,7 @@ export function ReviewQueue({ user, isModerator = false }: {
       {/* XP info */}
       {!alreadyVoted && (
         <p className="text-[11px] text-center text-muted-foreground">
-          {t("add.xpPerReview")}
-          {rules && <> · +{rules.reviewerAgreementXp} XP, если сообщество решит так же, как вы</>}
+          {rules ? `+${rules.reviewerAgreementXp} ` : ""}{t("add.xpPerReview")}
         </p>
       )}
     </div>

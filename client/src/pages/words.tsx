@@ -81,6 +81,65 @@ function NativeBadge() {
   );
 }
 
+interface CheckingInfo {
+  decided: number;
+  matched: number;
+  accuracy: number | null;
+  unseen: { count: number; matched: number; xp: number; items: { kind: string; id: number; label: string; matched: boolean; xp: number }[] };
+}
+
+export function useChecking(enabled = true) {
+  return useQuery<CheckingInfo>({
+    queryKey: ["/api/me/checking"],
+    queryFn: async () => (await apiRequest("GET", "/api/me/checking")).json(),
+    enabled,
+  });
+}
+
+/** "Сообщество согласилось с вами": how your votes turned out since last time */
+function CheckingResults() {
+  const { data } = useChecking();
+  const seen = useMutation({
+    mutationFn: async () => (await apiRequest("POST", "/api/me/checking/seen")).json(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] }),
+  });
+  const u = data?.unseen;
+  if (!u || u.count === 0) return null;
+  const title = u.matched > 0 ? "Сообщество согласилось с вами" : "Сообщество решило иначе";
+  return (
+    <Card className="border-primary/40 bg-primary/5" data-testid="checking-results">
+      <CardContent className="py-3 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold">{u.matched > 0 ? "🎯 " : ""}{title}</p>
+            <p className="text-xs text-muted-foreground" data-testid="checking-summary">
+              {u.matched} из {u.count} {u.count === 1 ? "решения" : "решений"} — как вы голосовали
+              {u.xp > 0 && <b className="text-primary"> · +{u.xp} XP</b>}
+            </p>
+          </div>
+          {data.accuracy !== null && (
+            <span className="text-xs font-semibold text-primary shrink-0" data-testid="checking-accuracy">Точность {data.accuracy}%</span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {u.items.map((it) => (
+            <span
+              key={`${it.kind}-${it.id}`}
+              className={`text-xs rounded-full px-2 py-0.5 border ${it.matched ? "border-primary/40 text-foreground" : "border-border text-muted-foreground"}`}
+            >
+              {it.matched ? "✓" : "✗"} {it.label}{it.kind === "correction" ? " ✏️" : ""}
+            </span>
+          ))}
+          {u.count > u.items.length && <span className="text-xs text-muted-foreground">и ещё {u.count - u.items.length}</span>}
+        </div>
+        <Button size="sm" className="h-8 w-full" disabled={seen.isPending} onClick={() => seen.mutate()} data-testid="button-checking-seen">
+          {u.matched > 0 ? "Отлично!" : "Понятно"}
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function WordsPage() {
   const { user } = useUser();
   const [tab, setTab] = useState<Tab>("new");
@@ -112,6 +171,7 @@ export default function WordsPage() {
           <HelpTip title="Как это работает">
             <p>👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.</p>
             <p className="mt-1">✏️ — предложить, как правильно. 💬 — обсудить.</p>
+            <p className="mt-1">XP за проверку даётся, когда сообщество решит так же, как вы. Не уверены — просто пропустите слово.</p>
             <p className="mt-1">Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.</p>
           </HelpTip>
         </h2>
@@ -126,6 +186,8 @@ export default function WordsPage() {
           </Link>
         </div>
       </div>
+
+      {user && <CheckingResults />}
 
       {showSearch && (
         <Input
@@ -215,10 +277,10 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
       } else if (data.autoRejected) {
         setStatus("removed");
         toast({ title: "Сообщество решило: слово не прошло проверку." });
-      } else if (data.xpEarned > 0) {
-        toast({ title: `+${data.xpEarned} XP за проверку` });
       }
+      if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
     },
     onError: (e, _v, prev) => {
       if (prev) { setMyVote(prev.myVote); setCounts(prev.counts); }
@@ -486,7 +548,9 @@ function Corrections({ word }: { word: FeedItem }) {
       (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType })).json(),
     onSuccess: (data) => {
       if (data.decision === "approved") toast({ title: "Сообщество согласно — слово исправлено!" });
+      if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
       queryClient.invalidateQueries({ queryKey: key });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
       queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
     },
