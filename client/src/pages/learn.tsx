@@ -46,6 +46,9 @@ const BADGE_NAMES: Record<string, string> = {
   streak_master: "Мастер серии",
   scholar: "Знаток",
   word_warrior: "Хранитель слов",
+  checker_10: "Проверяющий",
+  checker_50: "Зоркий глаз",
+  checker_150: "Опора словаря",
 };
 
 // A small celebration for answers in a row

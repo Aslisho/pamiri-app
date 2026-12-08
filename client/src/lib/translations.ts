@@ -99,7 +99,7 @@ const translations = {
   "add.isCorrect": { ru: "Это слово верное на шугнанском?", sgh: "Ik yam kalimā pomerite rosto?", tj: "Оё ин калима дар забони шуғнонӣ дуруст аст?" },
   "add.incorrect": { ru: "Неверно", sgh: "Ɣalat", tj: "Нодуруст" },
   "add.correct": { ru: "Верно", sgh: "Rost", tj: "Дуруст" },
-  "add.xpPerReview": { ru: "+5 XP за каждое проверенное слово", sgh: "+5 XP arčidom kalimā ca nivišet", tj: "+5 XP барои ҳар калимаи баррасишуда" },
+  "add.xpPerReview": { ru: "XP, если сообщество решит так же, как вы. Не уверены — жмите «Не знаю»", sgh: "", tj: "XP, агар ҷамоа мисли шумо қарор диҳад. Агар боварӣ надоред — «Намедонам»-ро пахш кунед" },
   "add.xpEarned": { ru: "XP заработано", sgh: "XP jam čud", tj: "XP гирифта шуд" },
   "add.voteRecorded": { ru: "Голос записан! У слова теперь {n} голосов", sgh: "Tama awoz qabul sut! Me kalimāyand šič {n} awoz!", tj: "Овоз сабт шуд! Ҳоло калима {n} овоз дорад" },
   "add.sessionSummary": { ru: "Вы проверили {x} слов. {y} из них близки к одобрению!", sgh: "Tamet {x} kalimā cuẋt. {y} qarib sic qabul chidard!", tj: "Шумо {x} калима баррасӣ кардед. {y} аз онҳо ба тасдиқ наздиканд!" },
