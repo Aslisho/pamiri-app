@@ -125,6 +125,7 @@ export default function DictionaryPage() {
                   <p className="text-base font-semibold text-primary">
                     {cap(wordOfTheDay.russian)} / {cap(wordOfTheDay.english)}
                   </p>
+                  {wordOfTheDay.tajik && <p className="text-sm text-muted-foreground">{cap(wordOfTheDay.tajik)}</p>}
                   <p className="text-xs text-muted-foreground">
                     {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
                       ? wordOfTheDay.cyrillicPamiri
@@ -228,7 +229,7 @@ export default function DictionaryPage() {
                           ? word.cyrillicPamiri
                           : word.latinPamiri)}
                       </p>
-                      <p className="text-sm truncate">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span></p>
+                      <p className="text-sm truncate">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}{word.tajik && ` · ${word.tajik}`}</span></p>
                     </div>
                     <div className="flex items-center gap-2 self-start pt-1 text-muted-foreground">
                       {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
