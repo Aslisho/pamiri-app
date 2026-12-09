@@ -42,6 +42,8 @@ export const PATROL = {
    *  meaning and 3 stones with Shugni words; mystery stones are waiting words. */
   climb: {
     steps: 12,
+    /** Полёт Барсика (flight) has longer runs: more gates to fly through */
+    flightSteps: 15,
     options: 3,
     mystery: { native: 5, understand: 4, other: 3, learner: 2 } as Record<string, number>,
   },
@@ -53,7 +55,8 @@ export const PATROL = {
 const KNOWN_SQL = "verified = 1 AND source IN ('zarubin', 'manual')";
 
 type Answer = "yes" | "no" | "skip";
-type Mode = "cards" | "climb";
+type Mode = "cards" | "climb" | "flight";
+const STEP_MODES = ["climb", "flight"] as const;
 interface Card {
   kind: "known" | "waiting";
   /** Climb: stones to jump on (word ids) and which one is right */
@@ -165,10 +168,10 @@ function stonesFor(word: Word, pool: Word[], topic?: string): number[] {
   return shuffle([word.id, ...others.map((o) => o.id)]);
 }
 
-async function startClimb(userId: string, topic: string | undefined, voter: boolean, level: string, pool: Word[]) {
+async function startClimb(userId: string, topic: string | undefined, voter: boolean, level: string, pool: Word[], mode: "climb" | "flight") {
   const mysteryCount = voter ? (PATROL.climb.mystery[level] ?? PATROL.climb.mystery.other) : 0;
   const waiting = await waitingWords(userId, mysteryCount, topic);
-  const known = await pickKnown(userId, pool, Math.min(pool.length, PATROL.climb.steps), topic);
+  const known = await pickKnown(userId, pool, Math.min(pool.length, mode === "flight" ? PATROL.climb.flightSteps : PATROL.climb.steps), topic);
   const steps: Card[] = known.map((w) => {
     const options = stonesFor(w, pool, topic);
     return { kind: "known", wordId: w.id, truth: true, meaningOf: w.id, options, target: options.indexOf(w.id) };
@@ -179,15 +182,15 @@ async function startClimb(userId: string, topic: string | undefined, voter: bool
     steps.splice(Math.min(at, steps.length), 0, { kind: "waiting", wordId: w.id, meaningOf: w.id });
   }
   const id = randomBytes(12).toString("hex");
-  await storage.sqlRun("INSERT INTO patrol_rounds (id, user_id, cards, created_at, mode) VALUES (?, ?, ?, ?, 'climb')",
-    [id, userId, JSON.stringify(steps), new Date().toISOString()]);
+  await storage.sqlRun("INSERT INTO patrol_rounds (id, user_id, cards, created_at, mode) VALUES (?, ?, ?, ?, ?)",
+    [id, userId, JSON.stringify(steps), new Date().toISOString(), mode]);
   const emoji = await emojiResolver();
   const byId = new Map(pool.map((w) => [w.id, w]));
   for (const w of waiting) byId.set(w.id, w);
   const stone = (w: Word) => ({ latinPamiri: w.latinPamiri, cyrillicPamiri: w.cyrillicPamiri });
   const meaning = (w: Word) => ({ russian: w.russian, english: w.english, tajik: w.tajik, emoji: emoji(w) });
   return {
-    roundId: id, mode: "climb" as const, topic: topic ?? null, votesCount: voter, waiting: waiting.length,
+    roundId: id, mode, topic: topic ?? null, votesCount: voter, waiting: waiting.length,
     steps: steps.map((c) => {
       const w = byId.get(c.wordId)!;
       return c.kind === "known"
@@ -201,7 +204,7 @@ export async function startRound(userId: string, topic?: string, mode: Mode = "c
   const voter = await canVote(userId);
   const level = await speakerLevel(userId);
   const pool = await knownWords();
-  if (mode === "climb") return startClimb(userId, topic, voter, level, pool);
+  if (mode === "climb" || mode === "flight") return startClimb(userId, topic, voter, level, pool, mode);
   // Without a finished lesson votes can't count yet: the round is all known words (practice)
   let knownCount = voter ? (PATROL.known[level] ?? PATROL.known.other) : PATROL.size;
   const waiting = await waitingWords(userId, PATROL.size - knownCount, topic);
@@ -323,7 +326,9 @@ export async function finishRound(userId: string, roundId: string, onApproved: (
   if (perfect) xp += PATROL.perfectXp;
   await awardXp(userId, xp, "patrol", round.mode === "climb"
     ? `Восхождение Барсика: ${knownRight} из ${knownTotal} камней`
-    : `Словарный патруль: ${knownRight} из ${knownTotal} знакомых слов`);
+    : round.mode === "flight"
+      ? `Полёт Барсика: ${knownRight} из ${knownTotal} ворот`
+      : `Словарный патруль: ${knownRight} из ${knownTotal} знакомых слов`);
   if (known.length || waitingAnswered.length) await touchStreak(userId);
   await storage.sqlRun("UPDATE patrol_rounds SET known_answered = ?, known_right = ?, votes_counted = ? WHERE id = ?",
     [known.length, knownRight, votesCounted, roundId]);
@@ -343,8 +348,12 @@ export async function patrolStats(userId: string) {
      FROM patrol_rounds WHERE user_id = ? AND finished_at IS NOT NULL`, [userId]);
   const answered = num(rows[0]?.answered), right = num(rows[0]?.rightc);
   const best = await storage.sqlAll(
-    "SELECT MAX(known_right) AS best FROM patrol_rounds WHERE user_id = ? AND finished_at IS NOT NULL AND mode = 'climb'", [userId]);
-  return { rounds: num(rows[0]?.rounds), votes: num(rows[0]?.votes), accuracy: answered ? right / answered : null, bestClimb: num(best[0]?.best) };
+    "SELECT mode, MAX(known_right) AS best FROM patrol_rounds WHERE user_id = ? AND finished_at IS NOT NULL GROUP BY mode", [userId]);
+  const bestOf = (m: Mode) => num(best.find((b: any) => b.mode === m)?.best);
+  return {
+    rounds: num(rows[0]?.rounds), votes: num(rows[0]?.votes), accuracy: answered ? right / answered : null,
+    bestClimb: bestOf("climb"), bestFlight: bestOf("flight"),
+  };
 }
 
 const isStartLimited = makeRateLimiter(40, 60 * 60_000);
@@ -369,7 +378,8 @@ export function registerPatrolRoutes(app: Express, { requireAuth, onApproved }: 
       // Forget this player's old unfinished rounds
       await storage.sqlRun("DELETE FROM patrol_rounds WHERE user_id = ? AND finished_at IS NULL AND created_at < ?",
         [userId, new Date(Date.now() - PATROL.roundTtlMs).toISOString()]);
-      const round = await startRound(userId, asTopic(req.body?.topic), req.body?.mode === "climb" ? "climb" : "cards");
+      const mode: Mode = (STEP_MODES as readonly string[]).includes(req.body?.mode) ? req.body.mode : "cards";
+      const round = await startRound(userId, asTopic(req.body?.topic), mode);
       if (("cards" in round ? round.cards : round.steps).length === 0) return res.status(503).json({ error: "Пока нет слов для патруля" });
       return res.json(round);
     } catch (e) { return sendError(res, e, 500); }

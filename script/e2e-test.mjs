@@ -721,6 +721,14 @@ if (phase === "main") {
     check(climber?.mystery >= 1 && climber?.fin.counted === true && climber?.fin.votesCounted >= 1, "stones right: mystery answers become votes", climber?.fin);
     check(climber?.fin.perfect === true && climber?.fin.xp === 12 + 5, "all stones right: +1 XP each and +5", climber?.fin);
     check(climber?.fin.stats.bestClimb === 12, "best climb is remembered", climber?.fin.stats);
+    const flight = await users[12].c.req("POST", "/api/patrol/start", { mode: "flight", topic });
+    check(flight.status === 200 && flight.data.mode === "flight" && flight.data.steps.filter((x) => x.kind === "known").length === 15, "Barsik's flight: 15 word gates", flight.data?.steps?.length);
+    for (const [i, st] of (flight.data.steps || []).entries()) {
+      const rightIdx = st.kind === "known" ? st.stones.findIndex((x) => meanings.get(x.latinPamiri.toLowerCase())?.has(st.meaning.russian.toLowerCase())) : -1;
+      await users[12].c.req("POST", `/api/patrol/${flight.data.roundId}/answer`, st.kind === "known" ? { index: i, answer: "yes", pick: rightIdx } : { index: i, answer: "skip" });
+    }
+    const flightEnd = (await users[12].c.req("POST", `/api/patrol/${flight.data.roundId}/finish`)).data;
+    check(flightEnd?.knownRight === 15 && flightEnd?.xp === 20 && flightEnd?.stats.bestFlight === 15, "a full flight: 15 words right, +20 XP, best flight saved", flightEnd);
     const slipper = await playClimb(users[13], { knowsWords: false, topic });
     check(slipper?.fin.counted === false && slipper?.fin.votesCounted === 0 && slipper?.fin.xp === 0, "wrong stones: mystery answers stay practice", slipper?.fin);
 

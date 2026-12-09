@@ -801,22 +801,22 @@ function mostCommon(items: (string | undefined)[]): string | null {
   return best;
 }
 
-/** After a lesson: play Восхождение Барсика with the same chapter's words */
+/** After a lesson: play the games with the same chapter's words */
 function ClimbInvite({ topic, lang }: { topic: string; lang: any }) {
   const { data } = useQuery<{ waitingForYou: number }>({
     queryKey: ["/api/patrol/stats", topic],
     queryFn: async () => (await apiRequest("GET", `/api/patrol/stats?topic=${encodeURIComponent(topic)}`)).json(),
   });
   return (
-    <Link href={`/climb/${encodeURIComponent(topic)}`}>
-      <button className="mt-6 w-full tile p-3 flex items-center gap-3 text-left border-2 !border-primary/50" data-testid="climb-invite">
-        <span className="text-3xl" aria-hidden="true">🐆</span>
+    <Link href={`/games/${encodeURIComponent(topic)}`}>
+      <button className="mt-6 w-full tile p-3 flex items-center gap-3 text-left border-2 !border-primary/50" data-testid="games-invite">
+        <span className="text-3xl" aria-hidden="true">🎮</span>
         <span className="flex-1">
-          <span className="block font-bold">Восхождение Барсика: {getCategoryName(topic, lang)}</span>
+          <span className="block font-bold">Сыграйте словами темы: {getCategoryName(topic, lang)}</span>
           <span className="block text-xs text-muted-foreground">
             {data && data.waitingForYou > 0
-              ? `Прыгайте по словам темы. ${data.waitingForYou} новых слов ждут проверки на светящихся камнях ✨`
-              : "Прыгайте по камням со словами этой темы"}
+              ? `Полёт и восхождение Барсика. ${data.waitingForYou} новых слов ждут проверки ✨`
+              : "Полёт и восхождение Барсика с этими словами"}
           </span>
         </span>
         <span className="text-primary font-bold" aria-hidden="true">▶</span>
@@ -1064,12 +1064,11 @@ function Trail(props: {
                     <p>Проверьте, что уже знаете</p>
                     <p>Соедините слово и перевод</p>
                   </div>
-                  <Link href={`/climb/${encodeURIComponent(sheetCamp.category)}`}>
-                    <button className="btn-3d btn-snow w-full h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 3} data-testid="button-climb-topic">
-                      <span aria-hidden="true">🐆</span> Восхождение Барсика
+                  <Link href={`/games/${encodeURIComponent(sheetCamp.category)}`}>
+                    <button className="btn-3d btn-snow w-full h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 3} data-testid="button-games-topic">
+                      <span aria-hidden="true">🎮</span> Игры с этими словами
                     </button>
                   </Link>
-                  <p className="text-[11px] text-muted-foreground text-center -mt-1">Игра: прыгайте по камням со словами темы</p>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl bg-muted p-4">

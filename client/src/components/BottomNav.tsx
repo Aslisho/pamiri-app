@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Mountain, BookOpenText, Plus, Trophy, UserRound } from "lucide-react";
+import { Mountain, BookOpenText, Plus, Trophy, UserRound, Gamepad2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/lib/translations";
@@ -8,6 +8,7 @@ const tabs: { path: string; icon: typeof Mountain; labelKey: TranslationKey; cen
   { path: "/learn", icon: Mountain, labelKey: "nav.learn" },
   { path: "/dictionary", icon: BookOpenText, labelKey: "nav.dictionary" },
   { path: "/words", icon: Plus, labelKey: "nav.words", center: true },
+  { path: "/games", icon: Gamepad2, labelKey: "nav.games" },
   { path: "/ranks", icon: Trophy, labelKey: "nav.ranks" },
   { path: "/profile", icon: UserRound, labelKey: "nav.profile" },
 ];
@@ -24,9 +25,9 @@ export function BottomNav() {
       className="fixed bottom-0 left-0 right-0 z-50 bg-card/85 dark:bg-[#100d17]/85 backdrop-blur-xl border-t border-border pb-[env(safe-area-inset-bottom)]"
       data-testid="bottom-nav"
     >
-      <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+      <div className="grid grid-cols-6 h-16 max-w-lg mx-auto px-1">
         {tabs.map((tab) => {
-          const isActive = location === tab.path;
+          const isActive = location === tab.path || location.startsWith(tab.path + "/") || (tab.path === "/games" && /^\/(flight|climb)/.test(location));
           const Icon = tab.icon;
           return (
             <Link key={tab.path} href={tab.path}>
@@ -41,7 +42,7 @@ export function BottomNav() {
                   </span>
                 ) : (
                   <span
-                    className={`w-12 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                    className={`w-11 h-8 rounded-xl flex items-center justify-center transition-colors ${
                       isActive ? "bg-primary/15 text-primary shadow-[0_0_18px_rgba(249,115,22,.25)]" : "text-muted-foreground"
                     }`}
                   >

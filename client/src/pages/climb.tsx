@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, Check, X } from "lucide-react";
@@ -12,6 +12,7 @@ import { Barsik, type Mood } from "@/components/Barsik";
 import { HelpTip } from "@/components/HelpTip";
 import { getCategoryName } from "@shared/schema";
 import { CATEGORY_ICON } from "@/lib/climb";
+import { GameResults, GameTile, type GameResult } from "@/components/GameResults";
 
 // Восхождение Барсика (Barsik's climb), owner's pick on 9 Dec 2026: a small 2D
 // runner. A meaning appears, three stones carry Shugni words, and Barsik jumps
@@ -27,13 +28,7 @@ type Step =
   | { kind: "mystery"; word: Stone; meaning: Meaning };
 interface Round { roundId: string; topic: string | null; votesCount: boolean; waiting: number; steps: Step[] }
 interface AnswerResult { kind: "known" | "waiting"; right?: boolean | null; correctIndex?: number }
-interface Result {
-  knownTotal: number; knownAnswered: number; knownRight: number; perfect: boolean; xp: number;
-  waitingAnswered: number; votesCounted: number; counted: boolean; canVote: boolean;
-  decided: { word: string; decision: "approved" | "rejected"; agreed: boolean }[];
-  stats: { rounds: number; votes: number; accuracy: number | null; bestClimb: number };
-  user?: any;
-}
+type Result = GameResult;
 
 const HEARTS = 3;
 const METRES_PER_STONE = 50;
@@ -165,7 +160,7 @@ export default function ClimbPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [round, idx, phase, result]);
 
-  const backHref = "/learn";
+  const backHref = topic ? `/games/${encodeURIComponent(topic)}` : "/games";
   const script = user?.preferredScript === "cyrillic" ? "cyrillic" : "latin";
   const show = (s: Stone) => cap(script === "cyrillic" && s.cyrillicPamiri ? s.cyrillicPamiri : s.latinPamiri);
 
@@ -189,8 +184,8 @@ export default function ClimbPage() {
         </div>
         {stats && (
           <div className="grid grid-cols-2 gap-2 text-center">
-            <Tile value={stats.bestClimb ? `${stats.bestClimb} 🪨` : "—"} label="лучший подъём" />
-            <Tile value={stats.waitingForYou} label={`новых слов ждут${topic ? " в теме" : ""}`} />
+            <GameTile value={stats.bestClimb ? `${stats.bestClimb} 🪨` : "—"} label="лучший подъём" />
+            <GameTile value={stats.waitingForYou} label={`новых слов ждут${topic ? " в теме" : ""}`} />
           </div>
         )}
         <button className="btn-3d btn-apricot w-full h-14 text-lg" onClick={() => start.mutate()} disabled={start.isPending} data-testid="climb-go">
@@ -201,7 +196,19 @@ export default function ClimbPage() {
   }
 
   if (result) {
-    return <Results result={result} metres={metres} bestStreak={bestStreak} onAgain={() => start.mutate()} again={start.isPending} backHref={backHref} />;
+    const top = result.knownTotal > 0 && result.knownRight === result.knownTotal;
+    return (
+      <GameResults
+        result={result} testId="climb-results" backHref={backHref} backLabel="К играм"
+        onAgain={() => start.mutate()} again={start.isPending}
+        title={top ? "На вершине! 🏔️" : result.knownRight >= result.knownTotal / 2 ? "Отличный подъём!" : "Каждый прыжок учит!"}
+        tiles={[{ value: `${metres} м`, label: "подъём" }, { value: `${result.knownRight}/${result.knownTotal}`, label: "камней" }, { value: `+${result.xp}`, label: "XP" }]}
+        lines={<>
+          {bestStreak >= 3 && <p>🔥 Лучшая серия: <b>×{bestStreak}</b></p>}
+          {result.stats.bestClimb > 0 && <p className="text-muted-foreground">Ваш рекорд: <b className="text-foreground">{result.stats.bestClimb} камней</b></p>}
+        </>}
+      />
+    );
   }
   if (!step) return null;
 
@@ -311,76 +318,8 @@ export default function ClimbPage() {
 function BackLink({ href }: { href: string }) {
   return (
     <Link href={href}>
-      <button className="flex items-center gap-1 text-sm text-muted-foreground pt-2"><ArrowLeft size={16} /> К урокам</button>
+      <button className="flex items-center gap-1 text-sm text-muted-foreground pt-2"><ArrowLeft size={16} /> К играм</button>
     </Link>
   );
 }
 
-function Tile({ value, label }: { value: string | number; label: string }) {
-  return (
-    <div className="tile py-2">
-      <p className="text-lg font-black">{value}</p>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-    </div>
-  );
-}
-
-function Results({ result: r, metres, bestStreak, onAgain, again, backHref }: {
-  result: Result; metres: number; bestStreak: number; onAgain: () => void; again: boolean; backHref: string;
-}) {
-  const accepted = r.decided.filter((d) => d.decision === "approved");
-  const top = r.knownTotal > 0 && r.knownRight === r.knownTotal;
-  return (
-    <div className="fixed inset-0 z-[60] lesson-bg overflow-y-auto" data-testid="climb-results">
-      {(top || accepted.length > 0) && <Confetti />}
-      <div className="max-w-lg mx-auto px-5 pt-12 pb-10 text-center space-y-4">
-        <Barsik mood={top ? "cheer" : "happy"} size={130} className="mx-auto" />
-        <h1 className="font-display font-black text-3xl">{top ? "На вершине! 🏔️" : r.knownRight >= r.knownTotal / 2 ? "Отличный подъём!" : "Каждый прыжок учит!"}</h1>
-        <div className="grid grid-cols-3 gap-2">
-          <Tile value={`${metres} м`} label="подъём" />
-          <Tile value={`${r.knownRight}/${r.knownTotal}`} label="камней" />
-          <Tile value={`+${r.xp}`} label="XP" />
-        </div>
-        <div className="tile p-3 text-sm text-left space-y-1.5" data-testid="climb-verdict">
-          {bestStreak >= 3 && <p>🔥 Лучшая серия: <b>×{bestStreak}</b></p>}
-          {!r.canVote ? (
-            <p>Пройдите один урок — и в следующем подъёме появятся светящиеся камни с новыми словами.</p>
-          ) : r.waitingAnswered === 0 ? (
-            <p>В этот раз вы не голосовали за новые слова. «Не знаю» — тоже честный ответ!</p>
-          ) : r.counted ? (
-            <p>Вы уверенно прыгали по знакомым камням, поэтому ваши ответы на {r.waitingAnswered} новых слов стали голосами. XP за них придёт, когда сообщество решит так же — смотрите «Мои» на странице Слова.</p>
-          ) : (
-            <p>Знакомые камни в этот раз не сошлись, поэтому ответы на новые слова остались тренировкой. Ничего страшного — попробуйте ещё раз!</p>
-          )}
-          {accepted.map((d) => <p key={d.word} className="font-semibold text-success">🎉 «{cap(d.word)}» принято в словарь — ваш голос помог!</p>)}
-          {r.stats.bestClimb > 0 && <p className="text-muted-foreground">Ваш рекорд: <b className="text-foreground">{r.stats.bestClimb} камней</b></p>}
-        </div>
-        <button className="btn-3d btn-apricot w-full h-14 text-lg" onClick={onAgain} disabled={again} data-testid="climb-again">
-          {again ? "Готовим камни…" : "Ещё раз"}
-        </button>
-        <Link href={backHref}><button className="btn-3d btn-snow w-full h-12">К урокам</button></Link>
-      </div>
-    </div>
-  );
-}
-
-function Confetti() {
-  const colors = ["#F29A2E", "#D2353F", "#2B4BA8", "#2E8B57", "#F6C453"];
-  const pieces = useMemo(
-    () => Array.from({ length: 30 }, (_, i) => ({
-      left: Math.random() * 100, delay: Math.random() * 0.6, dur: 2 + Math.random() * 1.6,
-      drift: (Math.random() - 0.5) * 160, spin: 360 + Math.random() * 720, color: colors[i % colors.length], size: 8 + Math.random() * 8,
-    })),
-    [],
-  );
-  return (
-    <div aria-hidden="true">
-      {pieces.map((p, i) => (
-        <span key={i} className="confetti-piece" style={{
-          left: `${p.left}%`, background: p.color, width: p.size, height: p.size,
-          ["--delay" as any]: `${p.delay}s`, ["--dur" as any]: `${p.dur}s`, ["--drift" as any]: `${p.drift}px`, ["--spin" as any]: `${p.spin}deg`,
-        }} />
-      ))}
-    </div>
-  );
-}
