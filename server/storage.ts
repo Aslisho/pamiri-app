@@ -842,16 +842,27 @@ export class PostgresStorage implements IStorage {
   }
 
   private async recalcVotes(wordId: number) {
-    const { rows: ups } = await this.pool.query(
-      "SELECT COUNT(*) as c FROM word_votes WHERE word_id = $1 AND vote_type = 'up'", [wordId]
-    );
-    const { rows: downs } = await this.pool.query(
-      "SELECT COUNT(*) as c FROM word_votes WHERE word_id = $1 AND vote_type = 'down'", [wordId]
-    );
-    await this.pool.query(
-      "UPDATE words SET upvotes_count = $1 WHERE id = $2",
-      [parseInt(ups[0].c) - parseInt(downs[0].c), wordId]
-    );
+    // Lock the word row first, so votes arriving at the same moment recount one
+    // after another and the last recount sees every committed vote. Counting
+    // without the lock let an older count overwrite a newer one under load.
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT id FROM words WHERE id = $1 FOR UPDATE", [wordId]);
+      await client.query(
+        `UPDATE words SET upvotes_count =
+           (SELECT COUNT(*) FROM word_votes WHERE word_id = $1 AND vote_type = 'up') -
+           (SELECT COUNT(*) FROM word_votes WHERE word_id = $1 AND vote_type = 'down')
+         WHERE id = $1`,
+        [wordId],
+      );
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 
   async getVotesForWord(wordId: number): Promise<WordVote[]> {
