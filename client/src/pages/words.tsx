@@ -147,6 +147,12 @@ export default function WordsPage() {
   const [showSearch, setShowSearch] = useState(false);
   const q = useDeferredValue(search.trim());
   const { data: about } = useAbout(!!user);
+  const { data: expert } = useQuery<{ expert: boolean }>({
+    queryKey: ["/api/me/expert"],
+    queryFn: async () => (await apiRequest("GET", "/api/me/expert")).json(),
+    enabled: !!user,
+    staleTime: 60_000,
+  });
   const { data: rules } = useQuery<{ requiredVotes: number; approvePercent: number }>({
     queryKey: ["/api/community/rules"],
     queryFn: async () => (await apiRequest("GET", "/api/community/rules")).json(),
@@ -214,7 +220,12 @@ export default function WordsPage() {
         ))}
       </div>
 
-      {about?.speakerLevel === "native" && tab === "new" && (
+      {expert?.expert && tab === "new" && (
+        <p className="text-xs text-muted-foreground" data-testid="text-expert-note">
+          Вы эксперт: ваш 👍 сразу добавляет слово в словарь, а 👎 убирает его. Не уверены — пропустите.
+        </p>
+      )}
+      {!expert?.expert && about?.speakerLevel === "native" && tab === "new" && (
         <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
       )}
 

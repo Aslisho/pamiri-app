@@ -303,8 +303,8 @@ if (phase === "main") {
   const review = await users[4].c.req("GET", "/api/words/pending-review");
   check(Array.isArray(review.data) && review.data.some((w) => w.id === wid), "word appears in other users' review queue");
   const rules = (await anon.req("GET", "/api/community/rules")).data;
-  const expectedRequired = Math.min(30, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
-  check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3)`);
+  const expectedRequired = Math.min(10, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
+  check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3, max 10)`);
   check(rules.approvePercent === 75 && rules.rejectPercent === 40, "75% yes approves, under 40% rejects");
   let auto = null;
   const voterXp0 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
@@ -351,6 +351,31 @@ if (phase === "main") {
   check((await mod.c.req("POST", `/api/words/${w3.data.id}/reject`)).status === 200, "moderator rejects");
   const dict3 = await anon.req("GET", "/api/words");
   check(!dict3.data.some((w) => w.id === w3.data.id), "rejected word is not in the dictionary");
+
+  section("Trusted experts decide at once");
+  const expertU = users[15];
+  check((await users[9].c.req("GET", "/api/admin/experts")).status === 403, "normal user cannot see experts");
+  check((await users[9].c.req("POST", "/api/admin/experts", { username: expertU.username })).status === 403, "normal user cannot add experts");
+  check((await mod.c.req("POST", "/api/admin/experts", { username: "nobody_" + rand(8) })).status === 404, "unknown username is refused");
+  check((await mod.c.req("POST", "/api/admin/experts", { username: expertU.username })).status === 200, "moderator makes a user an expert");
+  const exList = await mod.c.req("GET", "/api/admin/experts");
+  check(exList.status === 200 && exList.data.experts.some((x) => x.id === expertU.id), "expert is listed", exList.data);
+  check((await expertU.c.req("GET", "/api/me/expert")).data?.expert === true, "expert knows they are an expert");
+  check((await users[16].c.req("GET", "/api/me/expert")).data?.expert === false, "other users are not experts");
+  const exGood = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exg${rand(5)}` });
+  const exUp = await expertU.c.req("POST", `/api/words/${exGood.data.id}/vote`, { voteType: "up" });
+  check(exUp.status === 200 && exUp.data.decision === "approved" && exUp.data.autoApproved, "one expert 👍 adds the word at once", exUp.data);
+  check((await anon.req("GET", "/api/words")).data.some((w) => w.id === exGood.data.id && w.verified), "expert-approved word is in the dictionary");
+  const exBad = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exb${rand(5)}` });
+  await users[16].c.req("POST", `/api/words/${exBad.data.id}/vote`, { voteType: "up" });
+  const exDown = await expertU.c.req("POST", `/api/words/${exBad.data.id}/vote`, { voteType: "down" });
+  check(exDown.status === 200 && exDown.data.decision === "rejected", "one expert 👎 turns the word down at once", exDown.data);
+  check(!(await anon.req("GET", "/api/words")).data.some((w) => w.id === exBad.data.id), "expert-rejected word is not in the dictionary");
+  check((await mod.c.req("DELETE", `/api/admin/experts/${expertU.id}`)).status === 200, "moderator removes the expert");
+  check((await expertU.c.req("GET", "/api/me/expert")).data?.expert === false, "removed expert is a normal voter again");
+  const exAfter = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exa${rand(5)}` });
+  const exAfterVote = await expertU.c.req("POST", `/api/words/${exAfter.data.id}/vote`, { voteType: "up" });
+  check(exAfterVote.data?.decision === "pending", "a former expert's vote counts like anyone's", exAfterVote.data);
 
   section("Community rejects a wrong word");
   const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });

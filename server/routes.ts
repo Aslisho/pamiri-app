@@ -23,6 +23,7 @@ import {
 } from "./security";
 import { endUserSessions } from "./sessions";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
+import { migrateExperts, registerExpertRoutes } from "./experts";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -156,6 +157,25 @@ async function applyClaimedSuggestion(id: number, byModerator: boolean) {
   }
 }
 
+/** Accept every waiting word and correction that already meets the current bar */
+async function settleWaitingList() {
+  try {
+    let words = 0, corrections = 0;
+    const waiting = await storage.sqlAll("SELECT id FROM words WHERE verified = 0 AND source = 'community'");
+    for (const r of waiting) {
+      if ((await settleWord(Number(r.id), rewardApprovedWord, { approveOnly: true })) === "approved") words++;
+    }
+    const pending = await storage.sqlAll("SELECT id FROM word_suggestions WHERE status = 'pending'");
+    for (const r of pending) {
+      const id = Number(r.id);
+      if ((await settleSuggestion(id, () => applySuggestion(id), { approveOnly: true })) === "approved") corrections++;
+    }
+    if (words || corrections) console.log(`[consensus] accepted ${words} waiting words and ${corrections} corrections that already had enough votes`);
+  } catch (e: any) {
+    console.error("[consensus] re-checking the waiting list failed:", e?.message || e);
+  }
+}
+
 async function rewardApprovedWord(word: Word) {
   if (!word.addedByUserId || word.source !== "community") return;
   const authorId = word.addedByUserId;
@@ -189,12 +209,17 @@ export async function registerRoutes(
   await migrateDurability();
   // A correction the server was applying when it stopped: decide it again
   await recoverInterruptedCorrections((id) => settleSuggestion(id, () => applySuggestion(id)));
+  await migrateExperts();
+  // The vote bar was lowered (30 -> 10, 9 Dec 2026): accept what already has
+  // enough votes. Only acceptances here; a word is turned down only after a new vote.
+  await settleWaitingList();
   registerVersionRoutes(app, {
     requireAuth, requireModerator,
     onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
   });
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   registerEmojiRoutes(app, { requireModerator });
+  registerExpertRoutes(app, { requireAuth, requireModerator });
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
   startTelegramBot();

@@ -5,6 +5,7 @@
 // same on SQLite and PostgreSQL.
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
+import { expertVerdict } from "./experts";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -324,7 +325,9 @@ export const CONSENSUS = {
   /** Share of the community active in the last 30 days whose votes are needed */
   quorumShare: 0.15,
   minVotes: 3,
-  maxVotes: 30,
+  /** Was 30: with ~370 active people no word could reach it, so nothing was
+   *  decided after 6 Dec. Lowered to 10 by the owner on 9 Dec 2026. */
+  maxVotes: 10,
   /** Accept when at least this share of votes is "yes" */
   approveShare: 0.75,
   /** Turn down when less than this share is "yes" */
@@ -422,11 +425,26 @@ export async function settleVoters(
   }
 }
 
+export type SettleOptions = {
+  /** Only accept, never turn down (used when re-checking the waiting list at start-up) */
+  approveOnly?: boolean;
+};
+
+/** A trusted expert's vote decides at once; otherwise the community's votes do */
+async function withExperts(
+  community: Decision, table: "word_votes" | "suggestion_votes", idCol: "word_id" | "suggestion_id", id: number,
+  opts: SettleOptions,
+): Promise<Decision> {
+  const expert = await expertVerdict(table, idCol, id);
+  const decision: Decision = expert === "up" ? "approved" : expert === "down" ? "rejected" : community;
+  return opts.approveOnly && decision === "rejected" ? "pending" : decision;
+}
+
 /**
  * Check a pending community word after a vote. Applies the decision exactly once,
  * even when many votes arrive at the same moment.
  */
-export async function settleWord(wordId: number, onApproved: (w: Word) => Promise<void>): Promise<Decision> {
+export async function settleWord(wordId: number, onApproved: (w: Word) => Promise<void>, opts: SettleOptions = {}): Promise<Decision> {
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
   const votes = await storage.sqlAll(
@@ -435,7 +453,7 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const { required } = await requiredVotes();
-  const decision = decide(up, down, required);
+  const decision = await withExperts(decide(up, down, required), "word_votes", "word_id", wordId, opts);
   if (decision === "approved") {
     const claimed = await storage.sqlRun("UPDATE words SET verified = 1 WHERE id = ? AND verified = 0", [wordId]);
     if (claimed === 1) {
@@ -453,7 +471,7 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   return decision;
 }
 
-export async function settleSuggestion(suggestionId: number, onApproved: () => Promise<void>): Promise<Decision> {
+export async function settleSuggestion(suggestionId: number, onApproved: () => Promise<void>, opts: SettleOptions = {}): Promise<Decision> {
   const s = await storage.getSuggestionById(suggestionId);
   if (!s || s.status !== "pending") return "pending";
   const votes = await storage.sqlAll(
@@ -462,7 +480,7 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const { required } = await requiredVotes();
-  const decision = decide(up, down, required);
+  const decision = await withExperts(decide(up, down, required), "suggestion_votes", "suggestion_id", suggestionId, opts);
   if (decision === "approved") {
     await onApproved();
     await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "up", "correction", s.latinPamiri);
