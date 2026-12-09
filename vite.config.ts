@@ -8,10 +8,17 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      // We register the service worker ourselves in main.tsx, so a browser that
+      // refuses it (in-app browsers, private mode) is not reported as a crash
+      injectRegister: false,
       includeAssets: ["favicon.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"],
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // With injectRegister: false the plugin no longer adds these, so a new
+        // release would wait until every tab is closed. Take over at once instead.
+        skipWaiting: true,
+        clientsClaim: true,
         // Daily reminders: the push handler lives in public/push-sw.js
         importScripts: ["push-sw.js"],
         // Links to the server (like /api/admin/backup) must reach it, not open the app
