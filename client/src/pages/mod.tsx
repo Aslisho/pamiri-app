@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw, Scale, Smile } from "lucide-react";
+import { Check, X, Shield, Users, BookOpen, Edit3, UserX, Inbox, RotateCcw, Scale, Smile, Type } from "lucide-react";
 import { defaultEmojiFor, isEmojiOnly } from "@shared/emoji";
+import { LETTER_TABLE, CYRILLIC_TABLE_VERSION, toCyrillicDetailed } from "@shared/cyrillic";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,15 +11,17 @@ import { useUser } from "@/contexts/UserContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 import { ReviewQueue } from "@/pages/add";
+import { errorText } from "@/hooks/use-learning";
 import type { Word, User, WordSuggestion } from "@shared/schema";
 
-type Tab = "review" | "suggestions" | "disputed" | "emoji" | "users" | "reports";
+type Tab = "review" | "suggestions" | "disputed" | "emoji" | "cyrillic" | "users" | "reports";
 
 const TAB_HELP: Record<Tab, string> = {
   review: "Новые слова от участников. «Добавить в словарь» принимает слово сразу, без голосования.",
   suggestions: "Исправления, за которые ещё голосуют. Вы можете принять или отклонить их сразу.",
   disputed: "Сообщество хочет изменить словарное слово. Сравните варианты и решите, что показывать.",
   emoji: "Картинки к словам для уроков. Картинка подбирается по значению слова; здесь её можно заменить или убрать.",
+  cyrillic: "Латиница → кириллица. Носитель языка проверяет таблицу букв; после этого включите кириллицу для всех, кто её выбрал.",
   users: "Кто в сообществе: носители, откуда люди, и список всех участников.",
   reports: "Ошибки в приложении и сообщения от участников. Отметьте решённые.",
 };
@@ -40,6 +43,7 @@ export default function ModPage() {
     { id: "suggestions", label: "Исправл.", icon: Edit3 },
     { id: "disputed", label: "Спорные", icon: Scale },
     { id: "emoji", label: "Эмодзи", icon: Smile },
+    { id: "cyrillic", label: "Кирилл.", icon: Type },
     { id: "users", label: "Юзеры", icon: Users },
     { id: "reports", label: "Отчёты", icon: Inbox },
   ];
@@ -52,7 +56,7 @@ export default function ModPage() {
       </div>
 
       {/* Tab switcher */}
-      <div className="grid grid-cols-6 gap-1 bg-muted rounded-lg p-1">
+      <div className="grid grid-cols-7 gap-1 bg-muted rounded-lg p-1">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -76,6 +80,7 @@ export default function ModPage() {
       {activeTab === "suggestions" && <SuggestionsTab />}
       {activeTab === "disputed" && <DisputedTab />}
       {activeTab === "emoji" && <EmojiTab />}
+      {activeTab === "cyrillic" && <CyrillicTab />}
       {activeTab === "users" && <><CommunitySummary /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
@@ -658,6 +663,168 @@ function ReportsTab() {
             </Card>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/* ===== CYRILLIC: the letter table for a native speaker to check, and the switch ===== */
+interface CyrillicState {
+  on: boolean; active: boolean; version: number | null; tableVersion: number;
+  by: string | null; at: string | null; approvedBy: string | null;
+}
+
+function tableAsText(): string {
+  const lines = LETTER_TABLE.map((r) => `${r.latin} → ${r.cyrillic}${r.check ? `   ❓ ${r.check}` : ""}`);
+  return [
+    `Deve: таблица букв шугнанского, латиница → кириллица (черновик, версия ${CYRILLIC_TABLE_VERSION})`,
+    "Кириллица по алфавиту М. Меленченко («Шугнанские этюды», 2025). ❓ — нужно решение носителя языка.",
+    "",
+    ...lines,
+  ].join("\n");
+}
+
+function CyrillicTab() {
+  const { data: state } = useQuery<CyrillicState>({
+    queryKey: ["/api/mod/cyrillic"],
+    queryFn: async () => (await apiRequest("GET", "/api/mod/cyrillic")).json(),
+  });
+  const { data: words } = useQuery<Word[]>({
+    queryKey: ["/api/admin/words"],
+    queryFn: async () => (await apiRequest("GET", "/api/admin/words")).json(),
+  });
+  const [approvedBy, setApprovedBy] = useState("");
+  const [onlyQuestions, setOnlyQuestions] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = useMutation({
+    mutationFn: async (on: boolean) => (await apiRequest("PUT", "/api/mod/cyrillic", { on, approvedBy })).json(),
+    onSuccess: () => {
+      setError(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/mod/cyrillic"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/script"] });
+    },
+    onError: (e: unknown) => setError(errorText(e)),
+  });
+
+  const questionLetters = LETTER_TABLE.filter((r) => r.check);
+  const questionSet = new Set(questionLetters.flatMap((r) => [r.latin, ...(r.also ?? [])]).map((l) => l.normalize("NFD")));
+  const hasQuestion = (latin: string) => {
+    const s = latin.toLowerCase().normalize("NFD");
+    return Array.from(questionSet).some((l) => s.includes(l));
+  };
+
+  const rows = (words || []).map((w) => {
+    const auto = toCyrillicDetailed(w.latinPamiri);
+    return { w, auto, typed: (w.cyrillicPamiri || "").trim(), question: hasQuestion(w.latinPamiri) || auto.unknown.length > 0 };
+  });
+  const f = filter.trim().toLowerCase();
+  const list = rows
+    .filter((r) => !onlyQuestions || r.question)
+    .filter((r) => !f || [r.w.latinPamiri, r.auto.text, r.typed, r.w.russian, r.w.english].some((x) => (x || "").toLowerCase().includes(f)));
+  const withUnknown = rows.filter((r) => r.auto.unknown.length > 0).length;
+  const withTyped = rows.filter((r) => r.typed).length;
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(tableAsText()); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* ignore */ }
+  };
+
+  return (
+    <div className="space-y-3" data-testid="cyrillic-tab">
+      <Card className={state?.active ? "border-success/50" : "border-primary/40"}>
+        <CardContent className="pt-4 pb-4 space-y-2 text-sm">
+          {!state ? <Skeleton className="h-10 w-full" /> : state.active ? (
+            <p data-testid="cyrillic-status">
+              <b className="text-success">Кириллица включена для всех.</b> Таблица версии {state.version}, проверил(а): <b>{state.approvedBy}</b>.
+              {state.by && <span className="text-muted-foreground"> Включил {state.by}{state.at ? `, ${new Date(state.at).toLocaleString("ru-RU")}` : ""}.</span>}
+            </p>
+          ) : (
+            <p data-testid="cyrillic-status">
+              <b className="text-primary">Кириллица выключена.</b> Кто выбрал кириллицу, видит слова латиницей (кроме слов, где кириллицу вписали люди).
+              {state.on && state.version !== state.tableVersion && <span> Таблица изменилась после одобрения (была версия {state.version}, теперь {state.tableVersion}): нужно проверить и включить снова.</span>}
+            </p>
+          )}
+          {state && !state.active && (
+            <div className="space-y-2 pt-1">
+              <input
+                value={approvedBy}
+                onChange={(e) => setApprovedBy(e.target.value)}
+                placeholder="Кто из носителей языка проверил таблицу"
+                className="w-full h-10 rounded-lg border-2 border-border bg-card px-3 text-sm"
+                data-testid="input-cyrillic-approved-by"
+              />
+              <Button className="w-full h-auto min-h-10 whitespace-normal py-2" disabled={!approvedBy.trim() || toggle.isPending} onClick={() => toggle.mutate(true)} data-testid="button-cyrillic-on">
+                Таблица одобрена: включить для всех
+              </Button>
+            </div>
+          )}
+          {state?.active && (
+            <Button variant="outline" className="w-full" disabled={toggle.isPending} onClick={() => toggle.mutate(false)} data-testid="button-cyrillic-off">
+              Выключить кириллицу
+            </Button>
+          )}
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </CardContent>
+      </Card>
+
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold text-sm">Таблица букв · черновик, версия {CYRILLIC_TABLE_VERSION}</p>
+        <Button size="sm" variant="outline" onClick={copy} data-testid="button-copy-table">{copied ? "Скопировано" : "Скопировать для носителя"}</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Кириллица по алфавиту М. Меленченко («Шугнанские этюды», 2025). Слова не меняются: буквы заменяются по одной.
+        Нужно решить: <b className="text-foreground">{questionLetters.length}</b> букв (отмечены ❓). Изменить таблицу можно только через новую версию приложения.
+      </p>
+      <Card>
+        <CardContent className="p-0">
+          <table className="w-full text-sm">
+            <tbody>
+              {LETTER_TABLE.map((r) => (
+                <tr key={r.latin} className={`border-b border-border last:border-0 align-top ${r.check ? "bg-primary/5" : ""}`}>
+                  <td className="px-3 py-1.5 font-bold w-10 lang-sh">{r.latin}</td>
+                  <td className="px-1 py-1.5 text-muted-foreground w-4">→</td>
+                  <td className="px-2 py-1.5 font-bold w-10 lang-sh">{r.cyrillic}</td>
+                  <td className="px-2 py-1.5 text-[11px] text-muted-foreground leading-snug">{r.check ? `❓ ${r.check}` : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      <p className="font-semibold text-sm pt-2">Все слова кириллицей</p>
+      <p className="text-xs text-muted-foreground">
+        Так их увидят те, кто выбрал кириллицу. Слов: {rows.length}. Своя кириллица, вписанная людьми: {withTyped} (её покажем вместо автоматической).
+        {withUnknown > 0 && <> С буквами, которых нет в таблице: <b className="text-destructive">{withUnknown}</b>.</>}
+      </p>
+      <div className="flex gap-2 items-center">
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Поиск слова" className="flex-1 h-10 rounded-lg border-2 border-border bg-card px-3 text-sm" data-testid="input-cyrillic-filter" />
+        <label className="text-xs flex items-center gap-1 whitespace-nowrap">
+          <input type="checkbox" checked={onlyQuestions} onChange={(e) => setOnlyQuestions(e.target.checked)} /> только с ❓
+        </label>
+      </div>
+      {!words ? <Skeleton className="h-40 w-full" /> : (
+        <Card>
+          <CardContent className="p-0">
+            <table className="w-full text-sm" data-testid="cyrillic-words">
+              <tbody>
+                {list.slice(0, 400).map(({ w, auto, typed, question }) => (
+                  <tr key={w.id} className="border-b border-border last:border-0 align-top">
+                    <td className="px-3 py-1.5 lang-sh break-words">{w.latinPamiri}</td>
+                    <td className="px-2 py-1.5 lang-sh font-semibold break-words">
+                      {typed || auto.text}{question && <span title="Есть буква с вопросом" className="ml-1">❓</span>}
+                      {typed && typed !== auto.text && <span className="block text-[11px] font-normal text-muted-foreground">вписано людьми · авто: {auto.text}</span>}
+                      {auto.unknown.length > 0 && <span className="block text-[11px] font-normal text-destructive">нет в таблице: {auto.unknown.join(" ")}</span>}
+                    </td>
+                    <td className="px-2 py-1.5 text-xs text-muted-foreground">{w.russian}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

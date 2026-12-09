@@ -16,6 +16,7 @@ import { getCategoryName } from "@shared/schema";
 import { useAbout } from "@/components/AboutYouDialog";
 import { HelpTip } from "@/components/HelpTip";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
+import { useShugni } from "@/hooks/use-shugni";
 
 // "Слова": the community words page. People scroll words like a social feed,
 // vote "верно / неверно", comment, and propose corrections. Pending words are
@@ -247,6 +248,7 @@ export default function WordsPage() {
 
 function WordPost({ word, required, approvePercent }: { word: FeedItem; required: number; approvePercent: number }) {
   const { user } = useUser();
+  const shugni = useShugni();
   const { lang } = useLanguage();
   const { toast } = useToast();
   const [open, setOpen] = useState<"comments" | "fix" | "history" | null>(null);
@@ -289,8 +291,8 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   });
 
   const totalVotes = counts.up + counts.down;
-  const primary = user?.preferredScript === "cyrillic" && word.cyrillicPamiri ? word.cyrillicPamiri : word.latinPamiri;
-  const secondary = primary === word.latinPamiri ? word.cyrillicPamiri : word.latinPamiri;
+  const primary = shugni.show(word);
+  const secondary = shugni.other(word);
 
   if (status === "removed") {
     return (
