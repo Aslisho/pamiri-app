@@ -34,9 +34,32 @@ export function trustedSql(u = "u"): string {
     AND ${matched} * 100 >= ${decided} * CASE WHEN ${isNative} THEN ${TRUSTED.native.matchedPercent} ELSE ${TRUSTED.other.matchedPercent} END)`;
 }
 
-/** How much one vote weighs: trusted checker, native speaker, or anyone else */
+/**
+ * Excited newcomers sometimes vote on words they don't know (owner, 9 Dec 2026).
+ * Their votes still count, just less: people learning from zero, and people
+ * whose votes often went against the final decision, weigh LIGHT.weight.
+ */
+export const LIGHT = { weight: 0.5, decided: 5, matchedPercent: 50 };
+
+/** SQL that is true when the user row `u` has often voted against the final decision */
+function oftenWrongSql(u: string): string {
+  const decided = `(SELECT COUNT(*) FROM vote_outcomes o WHERE o.user_id = ${u}.id)`;
+  const matched = `(SELECT COUNT(*) FROM vote_outcomes o WHERE o.user_id = ${u}.id AND o.matched = 1)`;
+  return `(${decided} >= ${LIGHT.decided} AND ${matched} * 100 < ${decided} * ${LIGHT.matchedPercent})`;
+}
+
+/** How much one vote weighs: trusted checker 5, native speaker 2, learner or often wrong 0.5, anyone else 1 */
 export function voteWeightSql(nativeWeight: number, u = "u"): string {
-  return `CASE WHEN ${u}.id IS NULL THEN 1 WHEN ${trustedSql(u)} THEN ${TRUSTED.weight} WHEN ${u}.speaker_level = 'native' THEN ${nativeWeight} ELSE 1 END`;
+  return `CASE WHEN ${u}.id IS NULL THEN 1
+    WHEN ${trustedSql(u)} THEN ${TRUSTED.weight}
+    WHEN ${u}.speaker_level = 'native' THEN ${nativeWeight}
+    WHEN ${u}.speaker_level = 'learner' OR ${oftenWrongSql(u)} THEN ${LIGHT.weight}
+    ELSE 1 END`;
+}
+
+/** SQL that is true when the vote comes from someone who knows the language: a native speaker or trusted checker */
+export function knowsSql(u = "u"): string {
+  return `(${u}.speaker_level = 'native' OR ${trustedSql(u)})`;
 }
 
 export async function isTrusted(userId: string): Promise<boolean> {

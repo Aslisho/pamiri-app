@@ -5,7 +5,7 @@
 // same on SQLite and PostgreSQL.
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
-import { expertVerdict, voteWeightSql } from "./experts";
+import { expertVerdict, voteWeightSql, knowsSql } from "./experts";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -425,6 +425,17 @@ export async function settleVoters(
   }
 }
 
+/**
+ * The crowd alone can't decide: at least one native speaker or trusted checker
+ * must have voted the winning way (owner, 9 Dec 2026: excited newcomers vote on
+ * words they don't know). Experts still decide on their own.
+ */
+export function needsKnower(d: Decision, knowers: { up: number; down: number }): Decision {
+  if (d === "approved" && knowers.up === 0) return "pending";
+  if (d === "rejected" && knowers.down === 0) return "pending";
+  return d;
+}
+
 export type SettleOptions = {
   /** Only accept, never turn down (used when re-checking the waiting list at start-up) */
   approveOnly?: boolean;
@@ -448,12 +459,14 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
   const votes = await storage.sqlAll(
-    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c
+    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c,
+            SUM(CASE WHEN ${knowsSql()} THEN 1 ELSE 0 END) AS k
      FROM word_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.word_id = ? GROUP BY v.vote_type`, [wordId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
+  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
-  const decision = await withExperts(decide(up, down, required), "word_votes", "word_id", wordId, opts);
+  const decision = await withExperts(needsKnower(decide(up, down, required), knowers), "word_votes", "word_id", wordId, opts);
   if (decision === "approved") {
     const claimed = await storage.sqlRun("UPDATE words SET verified = 1 WHERE id = ? AND verified = 0", [wordId]);
     if (claimed === 1) {
@@ -475,12 +488,14 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const s = await storage.getSuggestionById(suggestionId);
   if (!s || s.status !== "pending") return "pending";
   const votes = await storage.sqlAll(
-    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c
+    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c,
+            SUM(CASE WHEN ${knowsSql()} THEN 1 ELSE 0 END) AS k
      FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.suggestion_id = ? GROUP BY v.vote_type`, [suggestionId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
+  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
-  const decision = await withExperts(decide(up, down, required), "suggestion_votes", "suggestion_id", suggestionId, opts);
+  const decision = await withExperts(needsKnower(decide(up, down, required), knowers), "suggestion_votes", "suggestion_id", suggestionId, opts);
   if (decision === "approved") {
     await onApproved();
     await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "up", "correction", s.latinPamiri);

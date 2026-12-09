@@ -67,6 +67,12 @@ async function newUser(prefix = "user") {
   return { c, username, password, email, id: r.data?.id };
 }
 
+// Speaker level ("native" or none): a decision needs a native speaker on the winning side
+async function setLevel(u, speakerLevel) {
+  const r = await u.c.req("PUT", "/api/me/about", { hometown: "", speakerLevel });
+  check(r.status === 200, `${u.username}: speaker level ${speakerLevel ?? "none"}`, r.data);
+}
+
 async function playQuiz(u, { wrong = 0 } = {}) {
   const q = await u.c.req("GET", `/api/quiz/${u.id}`);
   if (!check(q.status === 200 && Array.isArray(q.data) && q.data.length >= 4, "quiz generated", q.data)) return null;
@@ -306,7 +312,33 @@ if (phase === "main") {
   const expectedRequired = Math.min(10, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
   check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3, max 10)`);
   check(rules.approvePercent === 75 && rules.rejectPercent === 40, "75% yes approves, under 40% rejects");
+  section("The crowd alone can't decide: a native speaker must agree");
+  const crowdW = await users[2].c.req("POST", "/api/words", { ...newWord, latinPamiri: `crowd${rand(5)}` });
+  let crowdLast = null;
+  for (let i = 0; i < rules.requiredVotes + 1; i++) {
+    crowdLast = await users[5 + i].c.req("POST", `/api/words/${crowdW.data.id}/vote`, { voteType: "up" });
+  }
+  check(crowdLast?.data?.decision === "pending", `${rules.requiredVotes + 1} "верно" votes without a native speaker: still waiting`, crowdLast?.data);
+  const crowdNative = users[5 + rules.requiredVotes + 1];
+  await setLevel(crowdNative, "native");
+  const crowdYes = await crowdNative.c.req("POST", `/api/words/${crowdW.data.id}/vote`, { voteType: "up" });
+  check(crowdYes.data?.decision === "approved", "a native speaker's 👍 lets the crowd's decision through", crowdYes.data);
+  // A native speaker (2) and learners (½ each): the same people as plain voters would reach the bar
+  const learnerW = await users[2].c.req("POST", "/api/words", { ...newWord, latinPamiri: `lrn${rand(5)}` });
+  const learners = users.slice(5, 5 + rules.requiredVotes - 2);
+  for (const u of learners) await setLevel(u, "learner");
+  await setLevel(crowdNative, "native");
+  let learnerLast = null;
+  for (const u of [crowdNative, ...learners]) {
+    learnerLast = await u.c.req("POST", `/api/words/${learnerW.data.id}/vote`, { voteType: "up" });
+  }
+  check(learnerLast?.data?.decision === "pending", "votes from people learning from zero count half", learnerLast?.data);
+  for (const u of [crowdNative, ...learners]) await setLevel(u, null);
+
+  section("Community accepts a word");
   let auto = null;
+  const lastYes = users[4 + rules.requiredVotes - 1];
+  await setLevel(lastYes, "native");
   const voterXp0 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
   for (let i = 4; i < 4 + rules.requiredVotes + 1 && auto === null; i++) {
     const r = await users[i].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
@@ -316,6 +348,7 @@ if (phase === "main") {
     if (r.data?.autoApproved) auto = i - 3;
   }
   check(auto === rules.requiredVotes, `approved exactly when ${rules.requiredVotes} votes are in (got ${auto})`);
+  await setLevel(lastYes, null);
   const voterXp1 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
   check(voterXp1 - voterXp0 === 8, `reviewer got 8 XP only for agreeing with the community (got ${voterXp1 - voterXp0})`);
   const chk = await users[4].c.req("GET", "/api/me/checking");
@@ -404,11 +437,14 @@ if (phase === "main") {
   const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });
   const req2 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
   let rejectedAt = null;
+  const lastNo = users[14 + ((req2 - 1) % 6)];
+  await setLevel(lastNo, "native");
   for (let i = 0; i < req2 && rejectedAt === null; i++) {
     const r = await users[14 + (i % 6)].c.req("POST", `/api/words/${badW.data.id}/vote`, { voteType: "down" });
     if (r.data?.autoRejected) rejectedAt = i + 1;
   }
   check(rejectedAt === req2, `rejected when ${req2} "wrong" votes are in (got ${rejectedAt})`);
+  await setLevel(lastNo, null);
   check(!(await mod.c.req("GET", "/api/admin/words")).data.some((w) => w.id === badW.data.id), "rejected word removed");
   const badChk = await users[14].c.req("GET", "/api/me/checking");
   check(badChk.data.unseen.items.some((it) => it.id === badW.data.id && it.matched), "voters who said wrong were right when the word was removed", badChk.data);
@@ -456,11 +492,14 @@ if (phase === "main") {
   const sid2 = sug2.data?.suggestion?.id;
   const req3 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
   let applied = null;
+  const lastFix = users[16 + ((req3 - 1) % 4)];
+  await setLevel(lastFix, "native");
   for (let i = 0; i < req3 && applied === null; i++) {
     const r = await users[16 + (i % 4)].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" });
     if (r.data?.decision === "approved") applied = i + 1;
   }
   check(applied === req3, `correction applied when ${req3} votes are in (got ${applied})`);
+  await setLevel(lastFix, null);
   const fixedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.id === target.id);
   check(fixedWord?.english === "community english", "word now shows the community correction");
   check((await users[19].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" })).status === 409, "no voting on a closed correction");
@@ -532,11 +571,13 @@ if (phase === "main") {
   const sugD = await users[14].c.req("POST", `/api/words/${dWord.id}/suggest`, dFix);
   const sidD = sugD.data?.suggestion?.id;
   let dDecided = null;
+  await setLevel(users[19], "native");
   for (let i = 0; i < 5 && dDecided === null; i++) {
     const r = await users[15 + i].c.req("POST", `/api/suggestions/${sidD}/vote`, { voteType: "up" });
     if (r.data?.decision === "approved") dDecided = i + 1;
   }
   check(dDecided !== null, `community agreed on the dictionary correction (after ${dDecided} votes)`);
+  await setLevel(users[19], null);
   const dAfter = (await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id);
   check(dAfter?.latinPamiri === dWord.latinPamiri, "dictionary form NOT replaced by the vote", dAfter?.latinPamiri);
   const disputed = await mod.c.req("GET", "/api/admin/disputed");
@@ -601,6 +642,7 @@ if (phase === "main") {
 
   section("Concurrent load: 20 users at once");
   const crowd = users.slice(0, 20);
+  await setLevel(users[1], "native");
   const extraWord = await users[12].c.req("POST", "/api/words", { ...newWord, latinPamiri: `crowd${rand(5)}` });
   await Promise.all(crowd.map(async (u, i) => {
     await playQuiz(u, { wrong: i % 3 });
@@ -611,6 +653,7 @@ if (phase === "main") {
   const downs = crowd.filter((u, i) => u !== users[12] && i % 10 === 0).length;
   check(crowdWord && crowdWord.upvotesCount === ups - downs, `vote count consistent under load (${crowdWord?.upvotesCount} = ${ups}-${downs})`);
   check(crowdWord && crowdWord.verified === true, "word auto-approved under load");
+  await setLevel(users[1], null);
   await integrity(users, "after load");
 
   section("Daily reminders (web push)");
@@ -721,6 +764,8 @@ if (phase === "main") {
   const reqI = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
   const sugI = await users[13].c.req("POST", `/api/words/${wid}/suggest`, { latinPamiri: newWord.latinPamiri, english: "e2e interrupted", russian: "прерванное исправление" });
   const sidI = sugI.data?.suggestion?.id;
+  // The release script adds the last vote: it comes from a native speaker
+  await setLevel(users[16 + reqI - 1], "native");
   for (let i = 0; i < reqI - 1; i++) {
     const r = await users[16 + i].c.req("POST", `/api/suggestions/${sidI}/vote`, { voteType: "up" });
     check(r.status === 200 && r.data.decision === "pending", `interrupted correction: vote ${i + 1} of ${reqI}`, r.data);

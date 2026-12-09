@@ -143,7 +143,8 @@ function CheckingResults() {
 interface ExpertStatus { expert: boolean; trusted: boolean; trustedWeight: number; application: "new" | "accepted" | "declined" | null }
 
 /** Tells experts and trusted checkers what their vote does, and invites others to apply */
-function ExpertNote({ status, native }: { status: ExpertStatus; native: boolean }) {
+function ExpertNote({ status, level }: { status: ExpertStatus; level: string | null }) {
+  const native = level === "native";
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const { toast } = useToast();
@@ -165,7 +166,13 @@ function ExpertNote({ status, native }: { status: ExpertStatus; native: boolean 
   }
   const weight = status.trusted
     ? <p className="text-xs text-muted-foreground" data-testid="text-trusted-note">Вы часто решаете так же, как сообщество, — ваш голос считается за {status.trustedWeight}.</p>
-    : native ? <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p> : null;
+    : native ? <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
+    : (
+      <p className="text-xs text-muted-foreground" data-testid="text-vote-hint">
+        {level === "learner" ? "Вы учите язык, поэтому ваш голос пока считается за половину. " : ""}
+        Голосуйте, только если знаете это слово. Не знаете — просто листайте дальше 🙂 За пропуск ничего не теряется.
+      </p>
+    );
   if (status.application === "new") {
     return <>{weight}<p className="text-xs text-muted-foreground" data-testid="text-expert-applied">Ваша заявка в эксперты отправлена.</p></>;
   }
@@ -242,6 +249,7 @@ export default function WordsPage() {
             <p>👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.</p>
             <p className="mt-1">✏️ — предложить, как правильно. 💬 — обсудить.</p>
             <p className="mt-1">XP за проверку даётся, когда сообщество решит так же, как вы. Не уверены — просто пропустите слово.</p>
+            <p className="mt-1">Слово решается, только когда с решением согласен хотя бы один носитель языка.</p>
             <p className="mt-1">Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.</p>
           </HelpTip>
         </h2>
@@ -284,7 +292,7 @@ export default function WordsPage() {
         ))}
       </div>
 
-      {user && tab === "new" && expert && <ExpertNote status={expert} native={about?.speakerLevel === "native"} />}
+      {user && tab === "new" && expert && <ExpertNote status={expert} level={about?.speakerLevel ?? null} />}
 
       {feed.isLoading ? (
         <div className="space-y-3">
