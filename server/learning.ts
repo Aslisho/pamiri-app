@@ -5,7 +5,7 @@
 // same on SQLite and PostgreSQL.
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
-import { expertVerdict, voteWeightSql, knowsSql } from "./experts";
+import { expertVerdict, voteWeightSql, knowsSql, isTrusted, TRUSTED } from "./experts";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -399,6 +399,15 @@ async function grantCheckerBadges(userId: string) {
   }
 }
 
+/** Level-up: the first time someone becomes a trusted checker they get a badge and XP */
+export const TRUSTED_LEVEL_UP_XP = 50;
+async function crownTrustedChecker(userId: string) {
+  if (await storage.hasBadge(userId, "trusted_checker")) return;
+  if (!(await isTrusted(userId))) return;
+  await storage.createBadge({ userId, badgeType: "trusted_checker" });
+  await awardXp(userId, TRUSTED_LEVEL_UP_XP, "level_up", `🎉 Новый уровень: Знаток языка — ваш голос теперь ×${TRUSTED.weight}`);
+}
+
 /**
  * A word or correction was decided: remember for every voter whether they
  * were right, and give XP to those who were. Safe to call twice.
@@ -422,6 +431,7 @@ export async function settleVoters(
         side === "up" ? `Сообщество согласилось с вами: ${label}` : `Сообщество согласилось убрать: ${label}`);
     }
     await grantCheckerBadges(v.user_id);
+    await crownTrustedChecker(v.user_id);
   }
 }
 

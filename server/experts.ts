@@ -113,11 +113,19 @@ export function registerExpertRoutes(app: Express, { requireAuth, requireModerat
   app.get("/api/me/expert", requireAuth, async (req, res) => {
     const userId = req.session.userId!;
     const app_ = await storage.sqlAll("SELECT status FROM expert_applications WHERE user_id = ?", [userId]);
+    const me = (await storage.sqlAll(
+      `SELECT u.speaker_level,
+              (SELECT COUNT(*) FROM vote_outcomes o WHERE o.user_id = u.id) AS decided,
+              (SELECT COUNT(*) FROM vote_outcomes o WHERE o.user_id = u.id AND o.matched = 1) AS matched
+       FROM users u WHERE u.id = ?`, [userId]))[0] || {};
+    const rule = me.speaker_level === "native" ? TRUSTED.native : TRUSTED.other;
     return res.json({
       expert: await isExpert(userId),
       trusted: await isTrusted(userId),
       trustedWeight: TRUSTED.weight,
       application: (app_[0]?.status as string | undefined) ?? null,
+      // Progress towards "Знаток языка" (trusted checker)
+      progress: { decided: num(me.decided), matched: num(me.matched), needDecided: rule.decided, needPercent: rule.matchedPercent },
     });
   });
 
@@ -191,6 +199,7 @@ export function registerExpertRoutes(app: Express, { requireAuth, requireModerat
       "INSERT INTO word_experts (user_id, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING",
       [rows[0].id, req.session.userId!, new Date().toISOString()]);
     await storage.sqlRun("UPDATE expert_applications SET status = 'accepted' WHERE user_id = ?", [rows[0].id]);
+    if (!(await storage.hasBadge(rows[0].id, "expert"))) await storage.createBadge({ userId: rows[0].id, badgeType: "expert" });
     return res.json({ success: true, userId: rows[0].id });
   });
 

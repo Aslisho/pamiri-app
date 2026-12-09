@@ -46,6 +46,8 @@ const BADGE_INFO: Record<string, { label: string; icon: typeof Star; description
   checker_10: { label: "Проверяющий", icon: ShieldCheck, description: "10 голосов совпали с решением сообщества (точность от 70%)" },
   checker_50: { label: "Зоркий глаз", icon: Eye, description: "50 голосов совпали с решением сообщества (точность от 70%)" },
   checker_150: { label: "Опора словаря", icon: Landmark, description: "150 голосов совпали с решением сообщества (точность от 70%)" },
+  trusted_checker: { label: "Знаток языка", icon: Zap, description: "Ваши голоса так часто совпадают с решением, что голос считается ×5" },
+  expert: { label: "Эксперт словаря", icon: Trophy, description: "Ваш голос решает, попадёт ли слово в словарь" },
 };
 
 export default function ProfilePage() {

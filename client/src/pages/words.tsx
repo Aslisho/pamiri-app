@@ -1,4 +1,4 @@
-import { useDeferredValue, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users } from "lucide-react";
@@ -140,11 +140,15 @@ function CheckingResults() {
   );
 }
 
-interface ExpertStatus { expert: boolean; trusted: boolean; trustedWeight: number; application: "new" | "accepted" | "declined" | null }
+interface ExpertStatus {
+  expert: boolean; trusted: boolean; trustedWeight: number; application: "new" | "accepted" | "declined" | null;
+  progress?: { decided: number; matched: number; needDecided: number; needPercent: number };
+}
 
-/** Tells experts and trusted checkers what their vote does, and invites others to apply */
+const LEVEL_SEEN_KEY = "deve-trusted-level-seen";
+
+/** The checker's level as a small game: your vote's power, progress to the next level, and the expert invite */
 function ExpertNote({ status, level }: { status: ExpertStatus; level: string | null }) {
-  const native = level === "native";
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const { toast } = useToast();
@@ -153,61 +157,87 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
     onSuccess: () => {
       setOpen(false);
       queryClient.invalidateQueries({ queryKey: ["/api/me/expert"] });
-      toast({ title: "Заявка отправлена", description: "Спасибо! Мы напишем, когда её примут." });
+      toast({ title: "Заявка улетела! 🚀", description: "Спасибо! Как только её примут, ваш голос станет решающим." });
     },
     onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
   });
+
+  // Celebrate the level-up once
+  useEffect(() => {
+    if (status.trusted && !status.expert && localStorage.getItem(LEVEL_SEEN_KEY) !== "1") {
+      localStorage.setItem(LEVEL_SEEN_KEY, "1");
+      toast({ title: "🎉 Новый уровень: Знаток языка!", description: `Вы так часто угадываете решение, что ваш голос теперь ×${status.trustedWeight}. +50 XP` });
+    }
+  }, [status.trusted, status.expert, status.trustedWeight, toast]);
+
   if (status.expert) {
     return (
-      <p className="text-xs text-muted-foreground" data-testid="text-expert-note">
-        Вы эксперт: ваш 👍 сразу добавляет слово в словарь, а 👎 убирает его. Не уверены — пропустите.
-      </p>
+      <div className="rounded-xl bg-primary/10 px-3 py-2 text-xs" data-testid="text-expert-note">
+        <b>🏅 Эксперт словаря.</b> Ваш голос решающий: один 👍, и слово в словаре! Сомневаетесь? Смело листайте дальше.
+      </div>
     );
   }
-  const weight = status.trusted
-    ? <p className="text-xs text-muted-foreground" data-testid="text-trusted-note">Вы часто решаете так же, как сообщество, — ваш голос считается за {status.trustedWeight}.</p>
-    : native ? <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
-    : (
-      <p className="text-xs text-muted-foreground" data-testid="text-vote-hint">
-        {level === "learner" ? "Вы учите язык, поэтому ваш голос пока считается за половину. " : ""}
-        Голосуйте, только если знаете это слово. Не знаете — просто листайте дальше 🙂 За пропуск ничего не теряется.
-      </p>
-    );
-  if (status.application === "new") {
-    return <>{weight}<p className="text-xs text-muted-foreground" data-testid="text-expert-applied">Ваша заявка в эксперты отправлена.</p></>;
-  }
+
+  const power = status.trusted ? `×${status.trustedWeight}` : level === "native" ? "×2" : level === "learner" ? "×½" : "×1";
+  const rank = status.trusted ? "Знаток языка" : level === "native" ? "Носитель" : level === "learner" ? "Ученик" : "Проверяющий";
+  const p = status.progress;
+  const pct = p && !status.trusted ? Math.min(100, Math.round((p.decided / p.needDecided) * 100)) : 100;
+  const left = p ? Math.max(0, p.needDecided - p.decided) : 0;
+
   return (
-    <>
-      {weight}
-      <Card className="border-dashed">
-        <CardContent className="pt-3 pb-3 space-y-2 text-sm">
-          {!open ? (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">Хорошо знаете шугнанский? Помогите решать, какие слова попадут в словарь.</p>
-              <Button size="sm" variant="outline" className="shrink-0" onClick={() => setOpen(true)} data-testid="button-become-expert">
-                Стать экспертом
-              </Button>
+    <div className="space-y-2">
+      <div className="rounded-xl bg-muted/60 px-3 py-2 text-xs space-y-1.5" data-testid="text-vote-hint">
+        <p>
+          <b>{rank}</b> · сила голоса <b data-testid="vote-power">{power}</b>
+          {status.trusted && " 🎉"}
+        </p>
+        {!status.trusted && p && (
+          <>
+            <div className="h-1.5 rounded-full bg-background overflow-hidden">
+              <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
             </div>
-          ) : (
-            <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); apply.mutate(); }}>
-              <p className="text-xs text-muted-foreground">Расскажите коротко о себе: откуда вы, говорите ли на шугнанском с детства, пишете ли на нём.</p>
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={500}
-                rows={3}
-                className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
-                data-testid="input-expert-note"
-              />
-              <div className="flex gap-2 justify-end">
-                <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Отмена</Button>
-                <Button type="submit" size="sm" disabled={apply.isPending || note.trim().length < 3} data-testid="button-send-expert">Отправить</Button>
+            <p className="text-muted-foreground">
+              {left > 0
+                ? `До «Знатока языка» (голос ×${status.trustedWeight}): ещё ${left} решённых слов, угадывайте от ${p.needPercent}%.`
+                : `Почти «Знаток языка»! Нужно угадывать решение от ${p.needPercent}% — у вас пока ${p.decided ? Math.round((p.matched / p.decided) * 100) : 0}%.`}
+            </p>
+          </>
+        )}
+        <p className="text-muted-foreground">Не знаете слово? Смело листайте 👉 Пропуск не отнимает очков, а точный голос приносит +8 XP.</p>
+      </div>
+      {status.application === "new" ? (
+        <p className="text-xs text-muted-foreground" data-testid="text-expert-applied">✨ Заявка в эксперты отправлена — ждём ответа.</p>
+      ) : (
+        <Card className="border-dashed">
+          <CardContent className="pt-3 pb-3 space-y-2 text-sm">
+            {!open ? (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">🌟 Знаете шугнанский с детства? Станьте экспертом, и ваше слово будет решающим.</p>
+                <Button size="sm" variant="outline" className="shrink-0" onClick={() => setOpen(true)} data-testid="button-become-expert">
+                  Хочу! ✨
+                </Button>
               </div>
-            </form>
-          )}
-        </CardContent>
-      </Card>
-    </>
+            ) : (
+              <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); apply.mutate(); }}>
+                <p className="text-xs text-muted-foreground">Пара слов о себе 🙂 Откуда вы? Говорите на шугнанском с детства? Пишете на нём?</p>
+                <textarea
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
+                  data-testid="input-expert-note"
+                />
+                <div className="flex gap-2 justify-end">
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Отмена</Button>
+                  <Button type="submit" size="sm" disabled={apply.isPending || note.trim().length < 3} data-testid="button-send-expert">Отправить 🚀</Button>
+                </div>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
   );
 }
 
@@ -249,7 +279,7 @@ export default function WordsPage() {
             <p>👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.</p>
             <p className="mt-1">✏️ — предложить, как правильно. 💬 — обсудить.</p>
             <p className="mt-1">XP за проверку даётся, когда сообщество решит так же, как вы. Не уверены — просто пропустите слово.</p>
-            <p className="mt-1">Слово решается, только когда с решением согласен хотя бы один носитель языка.</p>
+            <p className="mt-1">Слово решается, когда с ним согласен хотя бы один носитель. Сила голоса: ученик ×½, проверяющий ×1, носитель ×2. Угадывайте решения — и станете Знатоком языка ×5! А эксперты 🏅 решают сразу.</p>
             <p className="mt-1">Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.</p>
           </HelpTip>
         </h2>

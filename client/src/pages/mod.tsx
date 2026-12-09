@@ -197,7 +197,7 @@ function ExpertsCard() {
         </form>
         {error && <p className="text-xs text-destructive">{error}</p>}
         <div className="space-y-1">
-          <p className="text-xs font-semibold">Надёжные проверяющие (выбираются сами)</p>
+          <p className="text-xs font-semibold">Знатоки языка (появляются сами, голос ×5)</p>
           <p className="text-[11px] text-muted-foreground">
             Носители, у которых не меньше {data.trustedRule.native.decided} решённых слов и {data.trustedRule.native.matchedPercent}% совпадений с решением (остальные: {data.trustedRule.other.decided} слов и {data.trustedRule.other.matchedPercent}%).
             Их голос считается за {data.trustedRule.weight}. Ничего делать не нужно.

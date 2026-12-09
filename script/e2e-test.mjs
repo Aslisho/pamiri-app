@@ -414,6 +414,7 @@ if (phase === "main") {
   const applicant = users[17];
   const st0 = await applicant.c.req("GET", "/api/me/expert");
   check(st0.data?.expert === false && st0.data?.trusted === false && st0.data?.trustedWeight === 5 && st0.data?.application === null, "new user: not an expert, not trusted yet", st0.data);
+  check(st0.data?.progress?.needDecided === 25 && st0.data.progress.needPercent === 90 && typeof st0.data.progress.decided === "number", "progress to Знаток языка is shown", st0.data);
   check((await anon.req("POST", "/api/me/expert/apply", { note: "native speaker" })).status === 401, "applying needs sign-in");
   check((await applicant.c.req("POST", "/api/me/expert/apply", { note: "a" })).status === 400, "an empty application is refused");
   check((await applicant.c.req("POST", "/api/me/expert/apply", { note: "Из Хорога, говорю с детства" })).status === 200, "user applies to be an expert");

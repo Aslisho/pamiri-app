@@ -49,6 +49,8 @@ const BADGE_NAMES: Record<string, string> = {
   checker_10: "Проверяющий",
   checker_50: "Зоркий глаз",
   checker_150: "Опора словаря",
+  trusted_checker: "Знаток языка",
+  expert: "Эксперт словаря",
 };
 
 // A small celebration for answers in a row
