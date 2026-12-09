@@ -295,8 +295,6 @@ export default function WordsPage() {
         </div>
       </div>
 
-      {user && <PatrolBanner />}
-
       {user && <CheckingResults />}
 
       {showSearch && (
@@ -350,30 +348,6 @@ export default function WordsPage() {
         </div>
       )}
     </div>
-  );
-}
-
-/** Entry to Словарный патруль, the quick checking game */
-function PatrolBanner() {
-  const { data } = useQuery<{ rounds: number; accuracy: number | null; waitingForYou: number }>({
-    queryKey: ["/api/patrol/stats"],
-    queryFn: async () => (await apiRequest("GET", "/api/patrol/stats")).json(),
-    staleTime: 60_000,
-  });
-  return (
-    <Link href="/patrol">
-      <button className="w-full text-left rounded-2xl border-2 border-primary/40 bg-primary/10 px-4 py-3 flex items-center gap-3" data-testid="patrol-banner">
-        <span className="text-3xl" aria-hidden="true">🛡️</span>
-        <span className="flex-1">
-          <span className="block font-bold">Словарный патруль</span>
-          <span className="block text-xs text-muted-foreground">
-            {data && data.waitingForYou > 0 ? `${data.waitingForYou} новых слов ждут проверки · 10 карточек за минуту` : "10 карточек за минуту: узнайте слова и помогите словарю"}
-            {data && data.accuracy !== null ? ` · меткость ${Math.round(data.accuracy * 100)}%` : ""}
-          </span>
-        </span>
-        <span className="text-primary font-bold">▶</span>
-      </button>
-    </Link>
   );
 }
 
