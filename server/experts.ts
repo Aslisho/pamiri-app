@@ -69,11 +69,32 @@ export async function isTrusted(userId: string): Promise<boolean> {
 
 const isApplyLimited = makeRateLimiter(3, 60 * 60_000);
 
+/** Once there are enough experts, they accept new ones themselves (owner plan, 9 Dec 2026) */
+export const VOUCH = { minExperts: 3, needed: 2 };
+
+async function expertCount(): Promise<number> {
+  return Number((await storage.sqlAll("SELECT COUNT(*) AS c FROM word_experts"))[0]?.c ?? 0);
+}
+
+async function makeExpert(userId: string, addedBy: string) {
+  await storage.sqlRun(
+    "INSERT INTO word_experts (user_id, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING",
+    [userId, addedBy, new Date().toISOString()]);
+  await storage.sqlRun("UPDATE expert_applications SET status = 'accepted' WHERE user_id = ?", [userId]);
+  if (!(await storage.hasBadge(userId, "expert"))) await storage.createBadge({ userId, badgeType: "expert" });
+}
+
 export async function migrateExperts() {
   await storage.sqlRun(`CREATE TABLE IF NOT EXISTS word_experts (
     user_id TEXT PRIMARY KEY,
     added_by TEXT NOT NULL,
     added_at TEXT NOT NULL
+  )`);
+  await storage.sqlRun(`CREATE TABLE IF NOT EXISTS expert_vouches (
+    applicant_id TEXT NOT NULL,
+    expert_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (applicant_id, expert_id)
   )`);
   await storage.sqlRun(`CREATE TABLE IF NOT EXISTS expert_applications (
     user_id TEXT PRIMARY KEY,
@@ -195,12 +216,46 @@ export function registerExpertRoutes(app: Express, { requireAuth, requireModerat
     if (!username) return res.status(400).json({ error: "Укажите имя пользователя" });
     const rows = await storage.sqlAll("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", [username]);
     if (!rows[0]) return res.status(404).json({ error: "Нет такого пользователя" });
-    await storage.sqlRun(
-      "INSERT INTO word_experts (user_id, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING",
-      [rows[0].id, req.session.userId!, new Date().toISOString()]);
-    await storage.sqlRun("UPDATE expert_applications SET status = 'accepted' WHERE user_id = ?", [rows[0].id]);
-    if (!(await storage.hasBadge(rows[0].id, "expert"))) await storage.createBadge({ userId: rows[0].id, badgeType: "expert" });
+    await makeExpert(rows[0].id, req.session.userId!);
     return res.json({ success: true, userId: rows[0].id });
+  });
+
+  // Experts see applications and vouch for people they trust; enough vouches make a new expert
+  app.get("/api/experts/applications", requireAuth, async (req, res) => {
+    const me = req.session.userId!;
+    if (!(await isExpert(me))) return res.status(403).json({ error: "Только для экспертов" });
+    const enabled = (await expertCount()) >= VOUCH.minExperts;
+    if (!enabled) return res.json({ enabled, needed: VOUCH.needed, minExperts: VOUCH.minExperts, applications: [] });
+    const rows = await storage.sqlAll(
+      `SELECT u.id, u.username, u.hometown, u.speaker_level, a.note, a.created_at,
+              (SELECT COUNT(*) FROM expert_vouches v WHERE v.applicant_id = u.id) AS vouches,
+              (SELECT COUNT(*) FROM expert_vouches v WHERE v.applicant_id = u.id AND v.expert_id = ?) AS mine
+       FROM expert_applications a JOIN users u ON u.id = a.user_id
+       WHERE a.status = 'new' AND u.id <> ? AND u.id NOT IN (SELECT user_id FROM word_experts) ORDER BY a.created_at`, [me, me]);
+    return res.json({
+      enabled, needed: VOUCH.needed, minExperts: VOUCH.minExperts,
+      applications: rows.map((r: any) => ({
+        id: r.id, username: r.username, hometown: r.hometown || "", native: r.speaker_level === "native",
+        note: r.note, vouches: num(r.vouches), mine: num(r.mine) > 0,
+      })),
+    });
+  });
+
+  app.post("/api/experts/applications/:userId/vouch", requireAuth, async (req, res) => {
+    const me = req.session.userId!;
+    const applicant = String(req.params.userId);
+    if (!(await isExpert(me))) return res.status(403).json({ error: "Только для экспертов" });
+    if (applicant === me) return res.status(400).json({ error: "За себя поручиться нельзя 🙂" });
+    if ((await expertCount()) < VOUCH.minExperts) return res.status(409).json({ error: "Пока экспертов принимает модератор" });
+    const app_ = (await storage.sqlAll("SELECT status FROM expert_applications WHERE user_id = ?", [applicant]))[0];
+    if (!app_ || app_.status !== "new") return res.status(404).json({ error: "Заявки нет" });
+    await storage.sqlRun(
+      "INSERT INTO expert_vouches (applicant_id, expert_id, created_at) VALUES (?, ?, ?) ON CONFLICT (applicant_id, expert_id) DO NOTHING",
+      [applicant, me, new Date().toISOString()]);
+    const vouches = num((await storage.sqlAll("SELECT COUNT(*) AS c FROM expert_vouches WHERE applicant_id = ?", [applicant]))[0]?.c);
+    const accepted = vouches >= VOUCH.needed;
+    if (accepted) await makeExpert(applicant, "vouched");
+    return res.json({ vouches, accepted });
   });
 
   app.post("/api/admin/experts/applications/:userId/decline", requireModerator, async (req, res) => {

@@ -24,6 +24,8 @@ import {
 import { endUserSessions } from "./sessions";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
 import { migrateExperts, registerExpertRoutes } from "./experts";
+import { migrateSources, registerSourceRoutes, startSourceLookups, dictForm } from "./sources";
+import { migrateWordSystem, registerWordSystemRoutes, startFormSettling, suggestionKind, markVariant, applyVariant, DOWN_REASONS } from "./wordSystem";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -142,6 +144,14 @@ async function applySuggestion(id: number, { byModerator = false } = {}) {
 
 async function applyClaimedSuggestion(id: number, byModerator: boolean) {
   const suggestion = await storage.getSuggestionById(id);
+  // Another spelling of the word: it joins the word, nothing is replaced
+  if (suggestion && (await suggestionKind(id)) === "variant") {
+    const author = await applyVariant(id);
+    await storage.sqlRun("UPDATE word_suggestions SET status = 'approved' WHERE id = ?", [id]);
+    const w = await storage.getWordById(suggestion.wordId);
+    if (author) await awardXp(author, SUGGESTION_APPROVED_XP, "word_suggestion", `Другое написание принято: ${suggestion.latinPamiri} (${w?.latinPamiri ?? ""})`);
+    return;
+  }
   // A community vote never replaces a dictionary form by itself: it waits in
   // the moderator's "Спорные" list, and the dictionary form is kept either way
   if (!byModerator && suggestion && (await mainIsDictionary(suggestion.wordId))) {
@@ -207,9 +217,11 @@ export async function registerRoutes(
   await migrateVersions();
   await fillMissingTajik();
   await migrateDurability();
+  await migrateExperts();
+  await migrateSources();
+  await migrateWordSystem();
   // A correction the server was applying when it stopped: decide it again
   await recoverInterruptedCorrections((id) => settleSuggestion(id, () => applySuggestion(id)));
-  await migrateExperts();
   // The vote bar was lowered (30 -> 10, 9 Dec 2026): accept what already has
   // enough votes. Only acceptances here; a word is turned down only after a new vote.
   await settleWaitingList();
@@ -220,6 +232,15 @@ export async function registerRoutes(
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   registerEmojiRoutes(app, { requireModerator });
   registerExpertRoutes(app, { requireAuth, requireModerator });
+  registerSourceRoutes(app);
+  registerWordSystemRoutes(app, { requireAuth });
+  // A word found in the dictionaries has more evidence: decide it again
+  startSourceLookups(async (latin) => {
+    const key = dictForm(latin);
+    const waiting = await storage.sqlAll("SELECT id, latin_pamiri FROM words WHERE verified = 0 AND source = 'community'");
+    for (const w of waiting) if (dictForm(w.latin_pamiri) === key) await settleWord(Number(w.id), rewardApprovedWord, { approveOnly: true });
+  });
+  startFormSettling();
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
   startTelegramBot();
@@ -671,6 +692,7 @@ export async function registerRoutes(
 
       const wordBefore = await storage.getWordById(parsed.wordId);
       if (!wordBefore) return res.status(404).json({ error: "Word not found" });
+      if (wordBefore.source === "rejected") return res.status(409).json({ error: "Голосование по этому слову закончено" });
       if (wordBefore.addedByUserId === userId) {
         return res.status(400).json({ error: "Нельзя голосовать за своё слово" });
       }
@@ -685,6 +707,20 @@ export async function registerRoutes(
       const isFirstVote = !existingVotes.some(v => v.userId === userId);
 
       const vote = await storage.createVote(parsed);
+      // 👎 says why. "Пишется иначе" is not a no: it proposes the spelling instead
+      const reason = parsed.voteType === "down" && (DOWN_REASONS as readonly string[]).includes(req.body?.reason) ? String(req.body.reason) : null;
+      const fix = reason === "spelling" && typeof req.body?.fix === "string" ? req.body.fix.trim().slice(0, 60) : "";
+      await storage.sqlRun("UPDATE word_votes SET reason = ?, fix = ? WHERE word_id = ? AND user_id = ?",
+        [reason, fix || null, parsed.wordId, userId]);
+      let proposedSpelling: number | null = null;
+      if (fix && foldText(fix) !== foldText(wordBefore.latinPamiri) && !isSuggestLimited(userId)) {
+        const sug = await storage.createSuggestion({
+          wordId: parsed.wordId, userId, latinPamiri: fix, cyrillicPamiri: "",
+          english: wordBefore.english, russian: wordBefore.russian,
+        });
+        await saveSuggestionExtras(sug.id, undefined, "Пишется иначе (из голосования)");
+        proposedSpelling = sug.id;
+      }
 
       // The vote itself earns nothing: XP comes when the community decides the
       // way you voted (settleVoters), so random votes never pay. It still
@@ -700,7 +736,7 @@ export async function registerRoutes(
       const word = await storage.getWordById(parsed.wordId);
       const { required } = await requiredVotes();
       return res.json({
-        vote, word: word ?? null, xpEarned, decision, required,
+        vote, word: word ?? null, xpEarned, decision, required, reason, proposedSpelling,
         autoApproved: isUnverifiedReview && decision === "approved",
         autoRejected: isUnverifiedReview && decision === "rejected",
       });
@@ -756,6 +792,7 @@ export async function registerRoutes(
       const tajik = typeof req.body.tajik === "string" ? req.body.tajik.trim().slice(0, 200) : undefined;
       const note = typeof req.body.note === "string" ? req.body.note.trim().slice(0, 300) : "";
       await saveSuggestionExtras(suggestion.id, tajik !== undefined && tajik !== (word.tajik || "") ? tajik : undefined, note);
+      if (req.body.kind === "variant") await markVariant(suggestion.id);
       await touchStreak(userId);
 
       // XP is awarded when a moderator approves the correction
@@ -1169,7 +1206,8 @@ export async function registerRoutes(
   });
 
   app.get("/api/admin/words", requireModerator, async (_req, res) => {
-    const words = await storage.getAllWords();
+    // Turned-down words are kept for the record ("Мои", reasons) but are not dictionary words
+    const words = (await storage.getAllWords()).filter((w) => w.source !== "rejected");
     return res.json(words);
   });
 

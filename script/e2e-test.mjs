@@ -434,6 +434,76 @@ if (phase === "main") {
   check((await mod.c.req("POST", `/api/admin/experts/applications/${decl.id}/decline`)).status === 200, "moderator can say not now");
   check(!(await mod.c.req("GET", "/api/admin/experts")).data.applications.some((a) => a.id === decl.id), "declined application leaves the list");
 
+  section("Old dictionaries count as evidence (source_checks.json)");
+  const srcW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: "Joga", russian: "посуда" });
+  const srcInfo = await anon.req("GET", `/api/words/${srcW.data.id}/sources`);
+  check(srcInfo.status === 200 && srcInfo.data.summary?.status === "karamshoev" && srcInfo.data.summary.points === 6, "a word found in Karamshoev's dictionary gets 6 points", srcInfo.data);
+  const srcFeed = await users[14].c.req("GET", "/api/feed?tab=new");
+  const srcItem = (srcFeed.data.items ?? []).find((w) => w.id === srcW.data.id);
+  check(srcItem?.dictCheck?.status === "karamshoev", "the word card shows the dictionary match", srcItem?.dictCheck);
+  const srcVote = await users[14].c.req("POST", `/api/words/${srcW.data.id}/vote`, { voteType: "up" });
+  check(srcVote.data?.decision === "approved", "the dictionary counts as someone who knows: one 👍 is enough", srcVote.data);
+
+  section("👎 says what is wrong; a different spelling becomes a correction");
+  const rsW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `rsn${rand(5)}` });
+  const rsBad = await users[14].c.req("POST", `/api/words/${rsW.data.id}/vote`, { voteType: "down", reason: "made_up" });
+  check(rsBad.status === 200 && rsBad.data.reason === null, "an unknown reason is ignored", rsBad.data);
+  const rsMeaning = await users[15].c.req("POST", `/api/words/${rsW.data.id}/vote`, { voteType: "down", reason: "meaning" });
+  check(rsMeaning.data?.reason === "meaning", "reason «Другое значение» is saved", rsMeaning.data);
+  const fixSpelling = `rsf${rand(5)}`;
+  const rsSpell = await users[16].c.req("POST", `/api/words/${rsW.data.id}/vote`, { voteType: "down", reason: "spelling", fix: fixSpelling });
+  check(rsSpell.data?.reason === "spelling" && rsSpell.data.proposedSpelling, "«Пишется иначе» sends the voter's spelling", rsSpell.data);
+  const rsSugs = await anon.req("GET", `/api/words/${rsW.data.id}/suggestions`);
+  check(JSON.stringify(rsSugs.data).includes(fixSpelling), "the spelling waits as a correction for others to vote on", rsSugs.data);
+  check(rsSpell.data?.decision === "pending", "a spelling 👎 does not count against the word itself", rsSpell.data);
+
+  section("Another spelling joins the word; speakers pick which one to show");
+  const fw = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `frm${rand(5)}`, russian: "пробное слово формы" });
+  const fwExpert = users[15];
+  await mod.c.req("POST", "/api/admin/experts", { username: fwExpert.username });
+  await fwExpert.c.req("POST", `/api/words/${fw.data.id}/vote`, { voteType: "up" });
+  await mod.c.req("DELETE", `/api/admin/experts/${fwExpert.id}`);
+  const mm = await anon.req("GET", `/api/words/meaning-match?ru=${encodeURIComponent("пробное слово формы")}&en=`);
+  check(mm.status === 200 && mm.data.some((w) => w.id === fw.data.id), "the add page finds a word with the same meaning", mm.data);
+  const altForm = `alt${rand(5)}`;
+  const vs = await users[14].c.req("POST", `/api/words/${fw.data.id}/suggest`, { kind: "variant", latinPamiri: altForm, english: newWord.english, russian: "пробное слово формы" });
+  check(vs.status === 200, "another spelling is sent", vs.data);
+  await mod.c.req("POST", `/api/suggestions/${vs.data.suggestion.id}/approve`);
+  const fp0 = await anon.req("GET", `/api/words/${fw.data.id}/forms`);
+  check(fp0.data?.forms?.length === 2 && fp0.data.forms.some((f) => f.latinPamiri === altForm && !f.main), "the new spelling joins as «также говорят», nothing is replaced", fp0.data);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === fw.data.id)?.latinPamiri !== altForm, "the word keeps its spelling for now");
+  const alt = fp0.data.forms.find((f) => f.latinPamiri === altForm);
+  check((await users[17].c.req("POST", `/api/words/${fw.data.id}/forms/pick`, { versionId: alt.id })).status === 403, "a learner cannot pick spellings");
+  await setLevel(users[17], "native");
+  const pk1 = await users[17].c.req("POST", `/api/words/${fw.data.id}/forms/pick`, { versionId: alt.id });
+  check(pk1.status === 200 && pk1.data.xpEarned === 2, "a speaker picks a spelling, +2 XP", pk1.data);
+  check(pk1.data.forms[0].latinPamiri === altForm && pk1.data.forms[0].mine && pk1.data.forms[0].main, "the favourite spelling is shown first", pk1.data.forms);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === fw.data.id)?.latinPamiri === altForm, "the dictionary shows the favourite");
+  const pk2 = await users[17].c.req("POST", `/api/words/${fw.data.id}/forms/pick`, { versionId: alt.id });
+  check(pk2.data?.xpEarned === 0, "picking again gives no more XP", pk2.data);
+  check(pk1.data.settled === null && pk1.data.rule.minPickers === 15, "one pick does not settle the spelling", pk1.data);
+  await setLevel(users[17], null);
+
+  section("Experts welcome new experts once there are three");
+  const vEx = [users[15], users[16], users[17]];
+  const newbie = users[19];
+  await newbie.c.req("POST", "/api/me/expert/apply", { note: "Говорю с детства, из Хорога" });
+  check((await newbie.c.req("GET", "/api/experts/applications")).status === 403, "only experts see who wants to join");
+  await mod.c.req("POST", "/api/admin/experts", { username: vEx[0].username });
+  const v1 = await vEx[0].c.req("GET", "/api/experts/applications");
+  check(v1.data?.enabled === false, "with one expert the moderator still decides", v1.data);
+  for (const e of vEx.slice(1)) await mod.c.req("POST", "/api/admin/experts", { username: e.username });
+  const v2 = await vEx[0].c.req("GET", "/api/experts/applications");
+  check(v2.data?.enabled === true && v2.data.applications.some((a) => a.id === newbie.id), "three experts see the application", v2.data);
+  const vo1 = await vEx[0].c.req("POST", `/api/experts/applications/${newbie.id}/vouch`);
+  check(vo1.data?.vouches === 1 && vo1.data.accepted === false, "one vouch is not enough", vo1.data);
+  await vEx[0].c.req("POST", `/api/experts/applications/${newbie.id}/vouch`);
+  check((await newbie.c.req("GET", "/api/me/expert")).data?.expert === false, "the same expert cannot vouch twice");
+  const vo2 = await vEx[1].c.req("POST", `/api/experts/applications/${newbie.id}/vouch`);
+  check(vo2.data?.accepted === true, "two vouches make a new expert", vo2.data);
+  check((await newbie.c.req("GET", "/api/me/expert")).data?.expert === true, "the new expert knows it");
+  for (const e of [...vEx, newbie]) await mod.c.req("DELETE", `/api/admin/experts/${e.id}`);
+
   section("Community rejects a wrong word");
   const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });
   const req2 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
@@ -446,6 +516,8 @@ if (phase === "main") {
   }
   check(rejectedAt === req2, `rejected when ${req2} "wrong" votes are in (got ${rejectedAt})`);
   await setLevel(lastNo, null);
+  check(!(await anon.req("GET", "/api/words")).data.some((w) => w.id === badW.data.id), "a turned-down word leaves the dictionary list");
+  check((await users[19].c.req("POST", `/api/words/${badW.data.id}/vote`, { voteType: "up" })).status === 409, "a turned-down word is kept, but closed for votes");
   check(!(await mod.c.req("GET", "/api/admin/words")).data.some((w) => w.id === badW.data.id), "rejected word removed");
   const badChk = await users[14].c.req("GET", "/api/me/checking");
   check(badChk.data.unseen.items.some((it) => it.id === badW.data.id && it.matched), "voters who said wrong were right when the word was removed", badChk.data);

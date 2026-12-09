@@ -109,6 +109,44 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
     staleTime: 10_000,
   });
 
+  // Same meaning already in the dictionary? Then this may be another spelling of that word
+  const [debouncedMeaning, setDebouncedMeaning] = useState({ ru: "", en: "" });
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedMeaning({ ru: russian.trim(), en: english.trim() }), 600);
+    return () => clearTimeout(timer);
+  }, [russian, english]);
+  const [variantOf, setVariantOf] = useState<number | null>(null);
+  const [notVariant, setNotVariant] = useState<number[]>([]);
+  const { data: meaningMatches } = useQuery<{ id: number; latinPamiri: string; russian: string; english: string }[]>({
+    queryKey: ["/api/words/meaning-match", debouncedMeaning.ru, debouncedMeaning.en],
+    queryFn: async () => (await apiRequest("GET", `/api/words/meaning-match?ru=${encodeURIComponent(debouncedMeaning.ru)}&en=${encodeURIComponent(debouncedMeaning.en)}`)).json(),
+    enabled: debouncedMeaning.ru.length > 1 || debouncedMeaning.en.length > 1,
+    staleTime: 30_000,
+  });
+  const sameMeaning = (meaningMatches ?? []).filter(
+    (m) => !notVariant.includes(m.id) && m.latinPamiri.toLowerCase() !== latinPamiri.trim().toLowerCase(),
+  )[0];
+
+  const variantMutation = useMutation({
+    mutationFn: async (target: { id: number; russian: string; english: string }) => {
+      setVariantOf(target.id);
+      const res = await apiRequest("POST", `/api/words/${target.id}/suggest`, {
+        kind: "variant", latinPamiri, cyrillicPamiri, russian: target.russian, english: target.english,
+        note: "Другое написание этого слова",
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      setSubmitted(true);
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+      setTimeout(() => {
+        setSubmitted(false); setVariantOf(null);
+        setLatinPamiri(""); setCyrillicPamiri(""); setEnglish(""); setRussian(""); setTajik(""); setCategory("");
+      }, 2500);
+    },
+    onError: () => setVariantOf(null),
+  });
+
   const submitMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/words", {
@@ -173,7 +211,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
               <span>{t("add.xpOnApproval")}</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              {t("add.sentForReview")}
+              {variantOf ? "Ваше написание появится рядом со словом, когда его проверят. Потом все выберут, как писать 🏁" : t("add.sentForReview")}
             </p>
           </motion.div>
         ) : (
@@ -308,6 +346,23 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   </div>
                 </CardContent>
               </Card>
+            )}
+
+            {latinPamiri.trim() && sameMeaning && (
+              <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 space-y-2" data-testid="meaning-match">
+                <p className="text-sm">
+                  🤔 В словаре уже есть <b className="word-text">{cap(sameMeaning.latinPamiri)}</b> — «{sameMeaning.russian}».
+                  {" "}<b>{cap(latinPamiri.trim())}</b> это другое написание того же слова?
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" className="h-8" disabled={variantMutation.isPending} onClick={() => variantMutation.mutate(sameMeaning)} data-testid="button-is-variant">
+                    Да, пишу так ✍️
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-8" onClick={() => setNotVariant((v) => [...v, sameMeaning.id])} data-testid="button-not-variant">
+                    Нет, другое слово
+                  </Button>
+                </div>
+              </div>
             )}
 
             <button

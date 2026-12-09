@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users } from "lucide-react";
+import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,7 +47,15 @@ interface FeedItem {
   alsoForms: string[];
   awaitingModerator: boolean;
   hasHistory: boolean;
+  dictCheck?: DictCheck;
+  settled?: boolean;
 }
+interface DictCheck {
+  status: "karamshoev" | "zarubin" | "editors" | "other_meaning" | "not_found" | "pending" | "skipped";
+  match?: "exact" | "vowels" | "spelling"; head?: string; senses?: string; points: number;
+}
+type DownReason = "not_shugni" | "meaning" | "spelling" | "other";
+interface VoteInput { voteType: "up" | "down"; reason?: DownReason; fix?: string }
 interface FeedPage { items: FeedItem[]; total: number; nextOffset: number | null }
 interface Comment { id: string; body: string; createdAt: string; author: string; native: boolean; moderator: boolean; mine: boolean }
 interface Correction {
@@ -174,6 +182,7 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
     return (
       <div className="rounded-xl bg-primary/10 px-3 py-2 text-xs" data-testid="text-expert-note">
         <b>🏅 Эксперт словаря.</b> Ваш голос решающий: один 👍, и слово в словаре! Сомневаетесь? Смело листайте дальше.
+        <div className="mt-2"><ExpertVouches /></div>
       </div>
     );
   }
@@ -355,7 +364,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   const { user } = useUser();
   const { lang } = useLanguage();
   const { toast } = useToast();
-  const [open, setOpen] = useState<"comments" | "fix" | "history" | null>(null);
+  const [open, setOpen] = useState<"comments" | "fix" | "history" | "forms" | "why" | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [myVote, setMyVote] = useState(word.myVote);
   const [counts, setCounts] = useState({ up: word.up, down: word.down });
@@ -363,9 +372,9 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   const isAuthor = word.ownWord;
 
   const vote = useMutation({
-    mutationFn: async (voteType: "up" | "down") =>
-      (await apiRequest("POST", `/api/words/${word.id}/vote`, { voteType })).json(),
-    onMutate: (voteType) => {
+    mutationFn: async (input: VoteInput) =>
+      (await apiRequest("POST", `/api/words/${word.id}/vote`, input)).json(),
+    onMutate: ({ voteType }) => {
       const prev = { myVote, counts };
       setCounts((c) => {
         const n = { ...c };
@@ -385,6 +394,8 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
         toast({ title: "Сообщество решило: слово не прошло проверку." });
       }
       if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
+      if (data.proposedSpelling) toast({ title: "✏️ Ваше написание отправлено", description: "Его увидят другие и проголосуют. Спасибо!" });
+      if (open === "why") setOpen(null);
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
     },
@@ -415,8 +426,9 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           <span
             className={`shrink-0 text-[10px] ${status === "approved" ? "text-success" : "text-primary"}`}
             title={status === "approved" ? "В словаре" : "На проверке"}
+            data-testid="word-status"
           >
-            {status === "approved" ? "● в словаре" : "● на проверке"}
+            {word.settled ? "🏁 все согласны" : status === "approved" ? "● в словаре" : "● на проверке"}
           </span>
         </div>
         <p className="text-sm">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span>{word.tajik && <span className="text-muted-foreground" data-testid="word-tajik"> · {word.tajik}</span>}</p>
@@ -427,6 +439,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
             {word.awaitingModerator && <span className="text-primary">· ждёт решения модератора</span>}
           </p>
         )}
+        {word.dictCheck && <DictLine check={word.dictCheck} />}
       </button>
 
       {showDetails && (
@@ -455,17 +468,17 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           active={myVote === "up"}
           activeClass="text-success"
           disabled={isAuthor || vote.isPending}
-          onClick={() => vote.mutate("up")}
+          onClick={() => vote.mutate({ voteType: "up" })}
           title={status === "pending" ? "Верно" : "Нравится"}
         >
           <ThumbsUp size={17} /> {counts.up || ""}
         </ActionButton>
         <ActionButton
           testId="vote-down"
-          active={myVote === "down"}
+          active={myVote === "down" || open === "why"}
           activeClass="text-destructive"
           disabled={isAuthor || vote.isPending}
-          onClick={() => vote.mutate("down")}
+          onClick={() => setOpen(open === "why" ? null : "why")}
           title={status === "pending" ? "Неверно" : "Есть ошибка"}
         >
           <ThumbsDown size={17} /> {counts.down || ""}
@@ -476,6 +489,11 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
         <ActionButton testId="open-fix" active={open === "fix"} activeClass="text-primary" onClick={() => setOpen(open === "fix" ? null : "fix")} title="Исправить">
           <Edit3 size={17} /> {word.corrections || ""}
         </ActionButton>
+        {status === "approved" && (
+          <ActionButton testId="open-forms" active={open === "forms"} activeClass="text-primary" onClick={() => setOpen(open === "forms" ? null : "forms")} title="Как пишете вы?">
+            <PenLine size={17} />
+          </ActionButton>
+        )}
         {word.hasHistory && (
           <ActionButton testId="open-history" active={open === "history"} activeClass="text-primary" onClick={() => setOpen(open === "history" ? null : "history")} title="История слова">
             <History size={17} />
@@ -484,9 +502,188 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
         {isAuthor && <span className="ml-auto text-[10px] text-muted-foreground pr-2">ваше слово</span>}
       </div>
 
+      {open === "why" && (
+        <DownReasons
+          word={word.latinPamiri}
+          pending={vote.isPending}
+          onPick={(reason, fix) => vote.mutate({ voteType: "down", reason, fix })}
+          onSkip={() => { setOpen(null); toast({ title: "Правильно! 🙂 Не знаете — листайте дальше, это не стоит очков." }); }}
+        />
+      )}
+      {open === "forms" && <FormsPoll wordId={word.id} />}
       {open === "comments" && <Comments wordId={word.id} />}
       {open === "fix" && <Corrections word={word} />}
       {open === "history" && <Versions wordId={word.id} />}
+    </div>
+  );
+}
+
+const SOURCE_NAMES: Record<string, string> = {
+  karamshoev: "словаре Карамшоева", zarubin: "словаре Зарубина", editors: "словаре pamiri.online", starting_list: "стартовом списке Deve",
+};
+const HEAD_START_NAMES: Record<string, string> = {
+  karamshoev: "словарь Карамшоева", zarubin: "словарь Зарубина", editors: "pamiri.online", starting_list: "стартовый список",
+};
+
+/** What the old dictionaries say about this word: a friendly hint, never a verdict */
+function DictLine({ check }: { check: DictCheck }) {
+  const { status, head, senses, match } = check;
+  if (status === "pending" || status === "skipped") return null;
+  let text: React.ReactNode;
+  if (status === "other_meaning") {
+    const s = senses ?? "";
+    text = <>📙 В словарях есть <b className="text-foreground">{head}</b>, но там это «{s.slice(0, 60)}{s.length > 60 ? "…" : ""}»</>;
+  } else if (status === "not_found") {
+    text = <>🔍 В старых словарях не нашли. Тут слово за носителями!</>;
+  } else {
+    text = (
+      <>
+        📗 Есть в {SOURCE_NAMES[status]}
+        {head && match && match !== "exact" ? <> (там пишут <b className="text-foreground">{head}</b>)</> : null}
+        {" · "}<span className="text-success">+{check.points} к «верно»</span>
+      </>
+    );
+  }
+  return <p className="text-xs text-muted-foreground mt-0.5" data-testid="word-dict-check" data-status={status}>{text}</p>;
+}
+
+/** 👎 asks what is wrong, so the author and the dictionary learn from it */
+function DownReasons({ word, pending, onPick, onSkip }: {
+  word: string; pending: boolean; onPick: (reason: DownReason, fix?: string) => void; onSkip: () => void;
+}) {
+  const [spelling, setSpelling] = useState(false);
+  const [fix, setFix] = useState("");
+  const ref = useRef<HTMLInputElement>(null);
+  const pick = (reason: DownReason) => { if (!pending) onPick(reason); };
+  const chip = "rounded-full border border-border px-3 py-1.5 text-xs hover:bg-muted transition-colors disabled:opacity-50";
+  return (
+    <div className="rounded-xl bg-muted/50 px-3 py-2.5 space-y-2" data-testid="down-reasons">
+      <p className="text-xs font-medium">Что не так? 🤔</p>
+      <div className="flex flex-wrap gap-1.5">
+        <button className={chip} disabled={pending} onClick={() => pick("not_shugni")} data-testid="reason-not_shugni">🚫 Нет такого слова</button>
+        <button className={chip} disabled={pending} onClick={() => pick("meaning")} data-testid="reason-meaning">🔀 Другое значение</button>
+        <button className={chip} disabled={pending} onClick={() => { setSpelling(true); setFix(word); setTimeout(() => ref.current?.focus(), 0); }} data-testid="reason-spelling">✏️ Пишется иначе</button>
+        <button className={chip} disabled={pending} onClick={() => pick("other")} data-testid="reason-other">🤷 Другое</button>
+        <button className={`${chip} text-muted-foreground`} onClick={onSkip} data-testid="reason-skip">🙂 Не знаю</button>
+      </div>
+      {spelling && (
+        <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (fix.trim()) onPick("spelling", fix.trim()); }}>
+          <p className="text-xs text-muted-foreground">Как пишете вы? Ваш вариант уйдёт на голосование, а слово не потеряется.</p>
+          <div className="flex gap-2">
+            <Input ref={ref} value={fix} onChange={(e) => setFix(e.target.value)} maxLength={60} className="h-9 word-text" data-testid="input-spelling-fix" />
+            <Button type="submit" size="sm" className="h-9 shrink-0" disabled={pending || !fix.trim()} data-testid="button-send-spelling">Отправить</Button>
+          </div>
+          <PamiriKeyboard script="latin" onKeyPress={(c) => insertAtCursor(ref.current, fix, c, setFix)} />
+        </form>
+      )}
+    </div>
+  );
+}
+
+interface FormChoice {
+  id: string; latinPamiri: string; cyrillicPamiri: string; picks: number; headStart: number; headStartFrom: string | null;
+  share: number; main: boolean; settled: boolean; region: string | null; mine: boolean;
+}
+interface FormPollData {
+  forms: FormChoice[]; pickers: number; settled: { id: string; at: string } | null; canPick: boolean;
+  rule: { share: number; minPickers: number; days: number };
+}
+
+/** "Как пишете вы?": speakers pick the spelling; the favourite is shown first and settles over time */
+function FormsPoll({ wordId }: { wordId: number }) {
+  const { user } = useUser();
+  const { toast } = useToast();
+  const key = [`/api/words/${wordId}/forms`];
+  const { data } = useQuery<FormPollData>({ queryKey: key });
+  const pick = useMutation({
+    mutationFn: async (versionId: string) => (await apiRequest("POST", `/api/words/${wordId}/forms/pick`, { versionId })).json(),
+    onSuccess: (d) => {
+      queryClient.setQueryData(key, d);
+      queryClient.invalidateQueries({ queryKey: ["/api/words"] });
+      toast({ title: d.xpEarned ? `✍️ +${d.xpEarned} XP — ваш голос за написание учтён!` : "✍️ Выбор обновлён" });
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+  if (!data) return <Skeleton className="h-16 w-full" />;
+  const left = Math.max(0, data.rule.minPickers - data.pickers);
+  return (
+    <div className="rounded-xl bg-muted/50 px-3 py-2.5 space-y-2" data-testid="forms-poll">
+      <p className="text-xs font-medium">✍️ Как пишете вы?</p>
+      {data.forms.length < 2 && <p className="text-xs text-muted-foreground">Пока одно написание. Пишете иначе? Нажмите ✏️ и предложите своё.</p>}
+      <div className="space-y-1.5">
+        {data.forms.map((f) => (
+          <button
+            key={f.id}
+            disabled={!user || !data.canPick || pick.isPending}
+            onClick={() => pick.mutate(f.id)}
+            className={`relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left text-sm disabled:cursor-default ${f.mine ? "border-primary" : "border-border"}`}
+            data-testid={`form-choice-${f.latinPamiri}`}
+          >
+            <span className="absolute inset-y-0 left-0 bg-primary/10" style={{ width: `${Math.round(f.share * 100)}%` }} />
+            <span className="relative flex items-center justify-between gap-2">
+              <span className="font-semibold word-text">
+                {f.mine && "✓ "}{cap(f.latinPamiri)}
+                {f.settled && <span className="ml-1.5 text-[10px] font-normal text-success" data-testid="form-settled">🏁 принято</span>}
+              </span>
+              <span className="text-xs text-muted-foreground shrink-0">{f.picks} 🙋</span>
+            </span>
+            {(f.headStart > 0 || f.region) && (
+              <span className="relative block text-[11px] text-muted-foreground">
+                {f.headStart > 0 && f.headStartFrom && <>📗 +{f.headStart} за {HEAD_START_NAMES[f.headStartFrom] ?? "словарь"} </>}
+                {f.region && <>· также говорят: {f.region}</>}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {!user ? (
+        <p className="text-xs text-muted-foreground">Войдите, чтобы выбрать.</p>
+      ) : !data.canPick ? (
+        <p className="text-xs text-muted-foreground" data-testid="forms-cant-pick">Выбирают носители и те, кто понимает шугнанский. Отметьте это в профиле 🙂</p>
+      ) : data.settled ? (
+        <p className="text-xs text-muted-foreground">🏁 Сообщество договорилось! Передумали? Выбор можно поменять.</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {left > 0 ? `Ещё ${left} 🙋, и написание может стать общим 🏁` : `Если лидер продержится ${data.rule.days} дней, написание станет общим 🏁`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface VouchList {
+  enabled: boolean; needed: number; minExperts: number;
+  applications: { id: string; username: string; hometown: string; native: boolean; note: string; vouches: number; mine: boolean }[];
+}
+
+/** Experts welcome new experts: two vouches and the newcomer is in */
+function ExpertVouches() {
+  const { toast } = useToast();
+  const { data } = useQuery<VouchList>({ queryKey: ["/api/experts/applications"] });
+  const vouch = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("POST", `/api/experts/applications/${id}/vouch`, {})).json(),
+    onSuccess: (d) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/experts/applications"] });
+      toast({ title: d.accepted ? "🎉 Новый эксперт в команде!" : "🤝 Вы поручились! Ждём ещё одного эксперта." });
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+  if (!data?.enabled || data.applications.length === 0) return null;
+  return (
+    <div className="rounded-xl border border-dashed px-3 py-2.5 space-y-2" data-testid="expert-vouches">
+      <p className="text-xs font-medium">🤝 Хотят в эксперты. Знаете человека и его шугнанский? Поручитесь!</p>
+      {data.applications.map((a) => (
+        <div key={a.id} className="flex items-start justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <p><b>{a.username}</b>{a.native && " · носитель"}{a.hometown && ` · ${a.hometown}`}</p>
+            {a.note && <p className="text-muted-foreground break-words">«{a.note}»</p>}
+            <p className="text-muted-foreground">{a.vouches} из {data.needed} 🤝</p>
+          </div>
+          <Button size="sm" variant="outline" className="h-7 shrink-0" disabled={a.mine || vouch.isPending} onClick={() => vouch.mutate(a.id)} data-testid={`button-vouch-${a.username}`}>
+            {a.mine ? "✓ Вы поручились" : "Поручиться 🤝"}
+          </Button>
+        </div>
+      ))}
     </div>
   );
 }

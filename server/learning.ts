@@ -6,6 +6,7 @@
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
 import { expertVerdict, voteWeightSql, knowsSql, isTrusted, TRUSTED } from "./experts";
+import { sourceSummary } from "./sources";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -468,13 +469,17 @@ async function withExperts(
 export async function settleWord(wordId: number, onApproved: (w: Word) => Promise<void>, opts: SettleOptions = {}): Promise<Decision> {
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
+  if (word.source === "rejected") return "rejected";
   const votes = await storage.sqlAll(
     `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c,
             SUM(CASE WHEN ${knowsSql()} THEN 1 ELSE 0 END) AS k
-     FROM word_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.word_id = ? GROUP BY v.vote_type`, [wordId]);
-  const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
+     FROM word_votes v LEFT JOIN users u ON u.id = v.user_id
+     WHERE v.word_id = ? AND (v.reason IS NULL OR v.reason <> 'spelling') GROUP BY v.vote_type`, [wordId]);
+  // A dictionary match is evidence too: it adds points and counts as someone who knows
+  const source = await sourceSummary(word.latinPamiri, word.russian);
+  const up = num(votes.find((v: any) => v.vote_type === "up")?.c) + source.points;
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
-  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
+  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k) + (source.points > 0 ? 1 : 0), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
   const decision = await withExperts(needsKnower(decide(up, down, required), knowers), "word_votes", "word_id", wordId, opts);
   if (decision === "approved") {
@@ -485,10 +490,11 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
     }
   } else if (decision === "rejected") {
     // Reward first, then remove the word and its votes
+    // Kept as "not confirmed" (owner plan, 9 Dec 2026): hidden from lessons and
+    // the waiting list, but not deleted, so it can come back with new evidence
     const stillThere = await storage.sqlRun("UPDATE words SET source = 'rejected' WHERE id = ? AND verified = 0 AND source <> 'rejected'", [wordId]);
     if (stillThere === 1) {
       await settleVoters("word_votes", "word_id", wordId, "down", "word", word.latinPamiri);
-      await storage.deleteWord(wordId);
     }
   }
   return decision;
@@ -500,10 +506,13 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const votes = await storage.sqlAll(
     `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c,
             SUM(CASE WHEN ${knowsSql()} THEN 1 ELSE 0 END) AS k
-     FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.suggestion_id = ? GROUP BY v.vote_type`, [suggestionId]);
-  const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
+     FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id
+     WHERE v.suggestion_id = ? AND (v.reason IS NULL OR v.reason <> 'spelling') GROUP BY v.vote_type`, [suggestionId]);
+  // A dictionary match is evidence too: it adds points and counts as someone who knows
+  const source = await sourceSummary(s.latinPamiri, s.russian);
+  const up = num(votes.find((v: any) => v.vote_type === "up")?.c) + source.points;
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
-  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
+  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k) + (source.points > 0 ? 1 : 0), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
   const decision = await withExperts(needsKnower(decide(up, down, required), knowers), "suggestion_votes", "suggestion_id", suggestionId, opts);
   if (decision === "approved") {

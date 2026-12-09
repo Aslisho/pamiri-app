@@ -60,7 +60,7 @@ const SOURCE_LABEL: Record<string, string> = {
   community: "Добавлено участником",
 };
 
-async function insertVersion(v: Omit<WordVersion, "id" | "createdAt" | "decidedAt"> & { createdAt?: string }): Promise<string> {
+export async function insertVersion(v: Omit<WordVersion, "id" | "createdAt" | "decidedAt"> & { createdAt?: string }): Promise<string> {
   const id = randomUUID();
   await storage.sqlRun(
     `INSERT INTO word_versions (id, word_id, latin_pamiri, cyrillic_pamiri, english, russian, tajik, origin, source, status, suggestion_id, created_by, created_at)
@@ -142,7 +142,7 @@ export async function proposeCorrection(suggestionId: number) {
 }
 
 /** Put a version's text into the words table (the form lessons use) */
-async function showVersion(v: WordVersion) {
+export async function showVersion(v: WordVersion) {
   await storage.sqlRun(
     "UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, tajik = ?, edited_at = ? WHERE id = ?",
     [v.latinPamiri, v.cyrillicPamiri, v.english, v.russian, v.tajik, nowIso(), v.wordId]);

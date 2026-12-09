@@ -705,7 +705,7 @@ export class PostgresStorage implements IStorage {
   }
 
   async getUnverifiedWords(): Promise<Word[]> {
-    const { rows } = await this.pool.query("SELECT * FROM words WHERE verified = 0");
+    const { rows } = await this.pool.query("SELECT * FROM words WHERE verified = 0 AND source <> 'rejected'");
     return rows.map(r => this.rowToWord(r));
   }
 
@@ -1306,7 +1306,7 @@ if (process.env.DATABASE_URL) {
     async getLeaderboard(): Promise<User[]> { const rows = this.db.prepare("SELECT * FROM users WHERE role != 'moderator' ORDER BY total_xp DESC LIMIT 20").all() as any[]; return rows.map(r => this.rowToUser(r)); }
     async getAllVerifiedWords(): Promise<Word[]> { const rows = this.db.prepare("SELECT * FROM words WHERE verified = 1").all() as any[]; return rows.map(r => this.rowToWord(r)); }
     async getWordsByCategory(category: string): Promise<Word[]> { const rows = this.db.prepare("SELECT * FROM words WHERE verified = 1 AND category = ?").all(category) as any[]; return rows.map(r => this.rowToWord(r)); }
-    async getUnverifiedWords(): Promise<Word[]> { const rows = this.db.prepare("SELECT * FROM words WHERE verified = 0").all() as any[]; return rows.map(r => this.rowToWord(r)); }
+    async getUnverifiedWords(): Promise<Word[]> { const rows = this.db.prepare("SELECT * FROM words WHERE verified = 0 AND source <> 'rejected'").all() as any[]; return rows.map(r => this.rowToWord(r)); }
     async getWordById(id: number): Promise<Word | undefined> { const row = this.db.prepare("SELECT * FROM words WHERE id = ?").get(id) as any; return row ? this.rowToWord(row) : undefined; }
     async createWord(insert: InsertWord): Promise<Word> { const now = new Date().toISOString(); const result = this.db.prepare(`INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, added_by_user_id, verified, upvotes_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`).run(insert.latinPamiri, insert.cyrillicPamiri || "", insert.english, insert.russian, (insert as any).tajik || "", insert.category, insert.source || "community", insert.addedByUserId || null, now); return (await this.getWordById(Number(result.lastInsertRowid)))!; }
     async approveWord(id: number): Promise<Word | undefined> { this.db.prepare("UPDATE words SET verified = 1 WHERE id = ?").run(id); return this.getWordById(id); }
