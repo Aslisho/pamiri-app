@@ -10,6 +10,7 @@ import { useUser } from "@/contexts/UserContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 import { ReviewQueue } from "@/pages/add";
+import { ReasonPicker } from "@/components/MyWords";
 import type { Word, User, WordSuggestion } from "@shared/schema";
 
 type Tab = "review" | "suggestions" | "disputed" | "emoji" | "users" | "reports";
@@ -291,12 +292,15 @@ function SuggestionsTab() {
     },
   });
 
+  // Turning a correction down asks why: its author sees the reason in "Мои"
+  const [rejecting, setRejecting] = useState<number | null>(null);
   const rejectMutation = useMutation({
-    mutationFn: async (suggestionId: number) => {
-      const res = await apiRequest("POST", `/api/suggestions/${suggestionId}/reject`);
+    mutationFn: async ({ id, reason, note }: { id: number; reason: string | null; note: string }) => {
+      const res = await apiRequest("POST", `/api/suggestions/${id}/reject`, { reason, note });
       return res.json();
     },
     onSuccess: () => {
+      setRejecting(null);
       queryClient.invalidateQueries({ queryKey: ["/api/admin/suggestions"] });
     },
   });
@@ -405,13 +409,22 @@ function SuggestionsTab() {
                     variant="destructive"
                     size="sm"
                     className="h-7 px-3 text-xs"
-                    onClick={() => rejectMutation.mutate(s.id)}
+                    onClick={() => setRejecting(rejecting === s.id ? null : s.id)}
                     disabled={rejectMutation.isPending}
                   >
                     <X size={12} className="mr-0.5" /> Отклонить
                   </Button>
                 </div>
               </div>
+              {rejecting === s.id && (
+                <ReasonPicker
+                  mode="moderator"
+                  submitLabel="Отклонить"
+                  busy={rejectMutation.isPending}
+                  onCancel={() => setRejecting(null)}
+                  onSubmit={(reason, note) => rejectMutation.mutate({ id: s.id, reason, note })}
+                />
+              )}
             </CardContent>
           </Card>
         );

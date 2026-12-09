@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
+import { ReasonPicker, ADD_PREFILL_KEY } from "@/components/MyWords";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -79,13 +80,21 @@ export default function AddPage() {
 function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"]> }) {
   const { setUser } = useUser();
   const { t } = useLanguage();
-  const [latinPamiri, setLatinPamiri] = useState("");
-  const [cyrillicPamiri, setCyrillicPamiri] = useState("");
-  const [english, setEnglish] = useState("");
-  const [russian, setRussian] = useState("");
-  const [tajik, setTajik] = useState("");
-  const [category, setCategory] = useState("");
-  const [showMore, setShowMore] = useState(false);
+  // "Исправить и отправить снова" in "Мои" opens the form filled with the turned-down word
+  const [prefill] = useState<Record<string, string> | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(ADD_PREFILL_KEY);
+      sessionStorage.removeItem(ADD_PREFILL_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  });
+  const [latinPamiri, setLatinPamiri] = useState(prefill?.latinPamiri ?? "");
+  const [cyrillicPamiri, setCyrillicPamiri] = useState(prefill?.cyrillicPamiri ?? "");
+  const [english, setEnglish] = useState(prefill?.english ?? "");
+  const [russian, setRussian] = useState(prefill?.russian ?? "");
+  const [tajik, setTajik] = useState(prefill?.tajik ?? "");
+  const [category, setCategory] = useState(prefill?.category && prefill.category in CATEGORY_UNLOCKS ? prefill.category : "");
+  const [showMore, setShowMore] = useState(!!(prefill?.cyrillicPamiri || prefill?.tajik));
   const [focusedField, setFocusedField] = useState<"latin" | "cyrillic" | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [debouncedLatin, setDebouncedLatin] = useState("");
@@ -175,9 +184,15 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <p className="text-xs text-muted-foreground">
               {t("add.sentForReview")}
             </p>
+            <p className="text-xs text-muted-foreground">Что стало со словом, видно в «Слова» → «Мои».</p>
           </motion.div>
         ) : (
           <motion.div initial={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
+            {prefill && (
+              <div className="rounded-lg bg-destructive/10 border border-destructive/20 px-3 py-2 text-xs" data-testid="resend-hint">
+                Это слово не приняли{prefill.hint ? <>: <b>{prefill.hint}</b></> : ""}. Исправьте его и отправьте снова.
+              </div>
+            )}
             <Card>
               <CardContent className="pt-4 pb-4 space-y-3">
                 <div className="space-y-1">
@@ -386,10 +401,12 @@ export function ReviewQueue({ user, isModerator = false }: {
   });
 
   const voteMutation = useMutation({
-    mutationFn: async ({ wordId, voteType }: { wordId: number; voteType: "up" | "down" }) => {
+    mutationFn: async ({ wordId, voteType, reason, fix }: { wordId: number; voteType: "up" | "down"; reason?: string | null; fix?: string }) => {
       const res = await apiRequest("POST", `/api/words/${wordId}/vote`, {
         userId: user.id,
         voteType,
+        reason,
+        fix,
       });
       if (!res.ok) {
         const err = await res.json();
@@ -417,6 +434,20 @@ export function ReviewQueue({ user, isModerator = false }: {
         setVoteFeedback(null);
         markHandled(vars.wordId);
       }, 1200);
+    },
+  });
+
+  // "Что не так?" after "Неверно", and the moderator's "Не добавлять" with a reason
+  const [askWhy, setAskWhy] = useState<number | null>(null);
+  const [modReject, setModReject] = useState<number | null>(null);
+  const rejectMutation = useMutation({
+    mutationFn: async ({ wordId, reason, note }: { wordId: number; reason: string | null; note: string }) =>
+      (await apiRequest("POST", `/api/words/${wordId}/reject`, { reason, note })).json(),
+    onSuccess: (_data, vars) => {
+      setModReject(null);
+      markHandled(vars.wordId);
+      queryClient.invalidateQueries({ queryKey: ["/api/words/pending-review"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/words/pending"] });
     },
   });
 
@@ -640,14 +671,25 @@ export function ReviewQueue({ user, isModerator = false }: {
         {t("add.isCorrect")}
       </p>
 
+      {askWhy === word.id && (
+        <ReasonPicker
+          mode="vote"
+          withFix
+          busy={isVoting}
+          onCancel={() => setAskWhy(null)}
+          onSubmit={(reason, fix) => { setAskWhy(null); voteMutation.mutate({ wordId: word.id, voteType: "down", reason, fix }); }}
+        />
+      )}
+
       {/* Vote buttons */}
-      {!alreadyVoted && (
+      {!alreadyVoted && askWhy !== word.id && (
         <div className="grid grid-cols-2 gap-3">
           <Button
             variant="outline"
             className="h-12 text-sm font-semibold border-destructive/40 text-destructive hover:bg-destructive/10"
             disabled={isVoting}
-            onClick={() => voteMutation.mutate({ wordId: word.id, voteType: "down" })}
+            data-testid="button-vote-down"
+            onClick={() => setAskWhy(word.id)}
           >
             <ThumbsDown size={16} className="mr-2" />
             {t("add.incorrect")}
@@ -663,16 +705,34 @@ export function ReviewQueue({ user, isModerator = false }: {
         </div>
       )}
 
-      {/* Mod: approve button */}
+      {/* Mod: approve, or turn down with a reason the author sees */}
       {isModerator && (
-        <Button
-          className="w-full h-10 text-sm font-semibold"
-          disabled={approveMutation.isPending}
-          onClick={() => approveMutation.mutate(word.id)}
-        >
-          <Check size={16} className="mr-2" />
-          {t("add.markReady")}
-        </Button>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <Button
+            className="h-10 text-sm font-semibold"
+            disabled={approveMutation.isPending}
+            onClick={() => approveMutation.mutate(word.id)}
+          >
+            <Check size={16} className="mr-2" />
+            {t("add.markReady")}
+          </Button>
+          <Button
+            variant="outline"
+            className="h-10 text-sm border-destructive/40 text-destructive"
+            data-testid="button-mod-reject"
+            onClick={() => setModReject(modReject === word.id ? null : word.id)}
+          >
+            Не добавлять
+          </Button>
+        </div>
+      )}
+      {isModerator && modReject === word.id && (
+        <ReasonPicker
+          mode="moderator"
+          busy={rejectMutation.isPending}
+          onCancel={() => setModReject(null)}
+          onSubmit={(reason, note) => rejectMutation.mutate({ wordId: word.id, reason, note })}
+        />
       )}
 
       {/* Not sure: move on without voting (asked for on 6 Dec 2026), or skip a word a moderator already voted on */}

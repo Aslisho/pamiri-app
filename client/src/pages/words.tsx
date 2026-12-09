@@ -16,6 +16,7 @@ import { getCategoryName } from "@shared/schema";
 import { useAbout } from "@/components/AboutYouDialog";
 import { HelpTip } from "@/components/HelpTip";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
+import { MyWords, MyWordsNews, ReasonPicker, useMyWordsSummary, WORDS_TAB_KEY } from "@/components/MyWords";
 
 // "Слова": the community words page. People scroll words like a social feed,
 // vote "верно / неверно", comment, and propose corrections. Pending words are
@@ -59,7 +60,7 @@ const TABS: { id: Tab; label: string; empty: string }[] = [
   { id: "new", label: "Новые", empty: "Новых слов пока нет. Добавьте своё!" },
   { id: "discuss", label: "Обсуждают", empty: "Пока никто не сомневается ни в одном слове." },
   { id: "all", label: "Все", empty: "Ничего не нашлось." },
-  { id: "mine", label: "Мои", empty: "Здесь будут слова, которые вы добавили или исправили." },
+  { id: "mine", label: "Мои", empty: "" },
 ];
 
 export function timeAgo(iso: string | null | undefined): string {
@@ -142,7 +143,16 @@ function CheckingResults() {
 
 export default function WordsPage() {
   const { user } = useUser();
-  const [tab, setTab] = useState<Tab>("new");
+  const [tab, setTab] = useState<Tab>(() => {
+    // Profile's "Мои слова" opens this page on the "Мои" tab
+    try {
+      const t = sessionStorage.getItem(WORDS_TAB_KEY);
+      sessionStorage.removeItem(WORDS_TAB_KEY);
+      if (t === "mine") return "mine";
+    } catch { /* storage blocked */ }
+    return "new";
+  });
+  const { data: mySummary } = useMyWordsSummary(!!user);
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const q = useDeferredValue(search.trim());
@@ -159,6 +169,7 @@ export default function WordsPage() {
     queryFn: async ({ pageParam }) =>
       (await apiRequest("GET", `/api/feed?tab=${tab}&offset=${pageParam}&q=${encodeURIComponent(q)}`)).json(),
     getNextPageParam: (last) => last.nextOffset ?? undefined,
+    enabled: tab !== "mine",
   });
   const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
   const tabInfo = TABS.find((t) => t.id === tab)!;
@@ -188,6 +199,7 @@ export default function WordsPage() {
       </div>
 
       {user && <CheckingResults />}
+      {user && tab !== "mine" && <MyWordsNews onOpen={() => setTab("mine")} />}
 
       {showSearch && (
         <Input
@@ -210,6 +222,9 @@ export default function WordsPage() {
             }`}
           >
             {t.label}
+            {t.id === "mine" && tab !== "mine" && (mySummary?.unseen ?? 0) > 0 && (
+              <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" data-testid="mine-dot" />
+            )}
           </button>
         ))}
       </div>
@@ -218,7 +233,9 @@ export default function WordsPage() {
         <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
       )}
 
-      {feed.isLoading ? (
+      {tab === "mine" ? (
+        <MyWords />
+      ) : feed.isLoading ? (
         <div className="space-y-3">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
         </div>
@@ -250,6 +267,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   const { lang } = useLanguage();
   const { toast } = useToast();
   const [open, setOpen] = useState<"comments" | "fix" | "history" | null>(null);
+  const [askWhy, setAskWhy] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [myVote, setMyVote] = useState(word.myVote);
   const [counts, setCounts] = useState({ up: word.up, down: word.down });
@@ -257,9 +275,9 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   const isAuthor = word.ownWord;
 
   const vote = useMutation({
-    mutationFn: async (voteType: "up" | "down") =>
-      (await apiRequest("POST", `/api/words/${word.id}/vote`, { voteType })).json(),
-    onMutate: (voteType) => {
+    mutationFn: async ({ voteType, reason, fix }: { voteType: "up" | "down"; reason?: string | null; fix?: string }) =>
+      (await apiRequest("POST", `/api/words/${word.id}/vote`, { voteType, reason, fix })).json(),
+    onMutate: ({ voteType }) => {
       const prev = { myVote, counts };
       setCounts((c) => {
         const n = { ...c };
@@ -281,6 +299,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
       if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/words"] });
     },
     onError: (e, _v, prev) => {
       if (prev) { setMyVote(prev.myVote); setCounts(prev.counts); }
@@ -349,7 +368,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           active={myVote === "up"}
           activeClass="text-success"
           disabled={isAuthor || vote.isPending}
-          onClick={() => vote.mutate("up")}
+          onClick={() => { setAskWhy(false); vote.mutate({ voteType: "up" }); }}
           title={status === "pending" ? "Верно" : "Нравится"}
         >
           <ThumbsUp size={17} /> {counts.up || ""}
@@ -359,7 +378,8 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           active={myVote === "down"}
           activeClass="text-destructive"
           disabled={isAuthor || vote.isPending}
-          onClick={() => vote.mutate("down")}
+          // For a waiting word, ask what is wrong: the author sees it
+          onClick={() => (status === "pending" && myVote !== "down" ? setAskWhy((v) => !v) : vote.mutate({ voteType: "down" }))}
           title={status === "pending" ? "Неверно" : "Есть ошибка"}
         >
           <ThumbsDown size={17} /> {counts.down || ""}
@@ -378,6 +398,15 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
         {isAuthor && <span className="ml-auto text-[10px] text-muted-foreground pr-2">ваше слово</span>}
       </div>
 
+      {askWhy && (
+        <ReasonPicker
+          mode="vote"
+          withFix
+          busy={vote.isPending}
+          onCancel={() => setAskWhy(false)}
+          onSubmit={(reason, fix) => { setAskWhy(false); vote.mutate({ voteType: "down", reason, fix }); }}
+        />
+      )}
       {open === "comments" && <Comments wordId={word.id} />}
       {open === "fix" && <Corrections word={word} />}
       {open === "history" && <Versions wordId={word.id} />}
@@ -537,19 +566,21 @@ function Comments({ wordId }: { wordId: number }) {
 function Corrections({ word }: { word: FeedItem }) {
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
+  const [askWhy, setAskWhy] = useState<number | null>(null);
   const key = ["/api/words", word.id, "suggestions"];
   const { data: list } = useQuery<Correction[]>({
     queryKey: key,
     queryFn: async () => (await apiRequest("GET", `/api/words/${word.id}/suggestions`)).json(),
   });
   const vote = useMutation({
-    mutationFn: async ({ id, voteType }: { id: number; voteType: "up" | "down" }) =>
-      (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType })).json(),
+    mutationFn: async ({ id, voteType, reason }: { id: number; voteType: "up" | "down"; reason?: string | null }) =>
+      (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType, reason })).json(),
     onSuccess: (data) => {
       if (data.decision === "approved") toast({ title: "Сообщество согласно — слово исправлено!" });
       if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
       queryClient.invalidateQueries({ queryKey: key });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
     },
@@ -591,12 +622,21 @@ function Corrections({ word }: { word: FeedItem }) {
                   size="sm" variant="ghost"
                   className={`h-7 px-2 gap-1 text-[11px] ${s.userVoteType === "down" ? "text-destructive bg-destructive/15" : ""}`}
                   disabled={s.mine || vote.isPending}
-                  onClick={() => vote.mutate({ id: s.id, voteType: "down" })}
+                  onClick={() => (s.userVoteType === "down" ? vote.mutate({ id: s.id, voteType: "down" }) : setAskWhy(askWhy === s.id ? null : s.id))}
                 >
                   <ThumbsDown size={12} /> Нет · {s.downVotes}
                 </Button>
                 {s.mine && <span className="text-[10px] text-muted-foreground">ваше исправление</span>}
               </div>
+              {askWhy === s.id && (
+                <ReasonPicker
+                  mode="vote"
+                  busy={vote.isPending}
+                  submitLabel="Не согласен"
+                  onCancel={() => setAskWhy(null)}
+                  onSubmit={(reason) => { setAskWhy(null); vote.mutate({ id: s.id, voteType: "down", reason }); }}
+                />
+              )}
             </div>
           ))}
         </div>

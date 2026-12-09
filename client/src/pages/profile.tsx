@@ -15,6 +15,7 @@ import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
 import { FeedbackButton } from "@/components/FeedbackDialog";
 import { AboutYouDialog, useAbout, SPEAKER_OPTIONS } from "@/components/AboutYouDialog";
+import { useMyWordsSummary, WORDS_TAB_KEY } from "@/components/MyWords";
 
 const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string }> = {
   "1":  { ru: "Начинающий",           sgh: "Shurukkon",           tj: "Шурӯъкунанда" },
@@ -189,6 +190,11 @@ export default function ProfilePage() {
         </div>
       )}
 
+      <MyWordsRow onOpen={() => {
+        try { sessionStorage.setItem(WORDS_TAB_KEY, "mine"); } catch { /* storage blocked */ }
+        navigate("/words");
+      }} />
+
       {/* Badges and recent actions: folded */}
       <details className="group rounded-xl border border-border px-4 py-3">
         <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
@@ -323,5 +329,28 @@ function AboutYouEntry() {
       </button>
       {open && <AboutYouDialog initial={about} onDone={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** "Мои слова": how many of your words are waiting, in the dictionary, or not added */
+function MyWordsRow({ onOpen }: { onOpen: () => void }) {
+  const { data } = useMyWordsSummary();
+  if (!data || data.pending + data.approved + data.rejected === 0) return null;
+  return (
+    <button
+      onClick={onOpen}
+      className="w-full rounded-xl border border-border px-4 py-3 text-left flex items-center justify-between gap-2"
+      data-testid="profile-my-words"
+    >
+      <span>
+        <span className="text-sm font-semibold block">
+          Мои слова{data.unseen > 0 && <span className="ml-1.5 text-[10px] font-bold text-primary">● {data.unseen} новых решений</span>}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          ⏳ на проверке {data.pending} · ✅ в словаре {data.approved} · ✗ не принято {data.rejected}
+        </span>
+      </span>
+      <span className="text-muted-foreground text-xs shrink-0">открыть</span>
+    </button>
   );
 }

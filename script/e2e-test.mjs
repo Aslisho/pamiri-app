@@ -348,7 +348,7 @@ if (phase === "main") {
   await mod.c.req("POST", `/api/words/${w2.data.id}/approve`);
   const x1 = (await users[9].c.req("GET", "/api/auth/me")).data.totalXp;
   check(x1 - x0 === 50, `approving twice still gives +50 only once (got ${x1 - x0})`);
-  check((await mod.c.req("POST", `/api/words/${w3.data.id}/reject`)).status === 200, "moderator rejects");
+  check((await mod.c.req("POST", `/api/words/${w3.data.id}/reject`, { reason: "not_shugni", note: "Это таджикское слово" })).status === 200, "moderator rejects with a reason");
   const dict3 = await anon.req("GET", "/api/words");
   check(!dict3.data.some((w) => w.id === w3.data.id), "rejected word is not in the dictionary");
 
@@ -386,6 +386,40 @@ if (phase === "main") {
   }
   check(lastMix?.data?.decision === "pending", "50/50 votes: no decision yet", lastMix?.data);
 
+  section("My words: status and what was wrong");
+  check((await anon.req("GET", "/api/me/words")).status === 401, "my words need sign-in");
+  const mine9 = (await users[9].c.req("GET", "/api/me/words")).data;
+  const it2 = mine9.items.find((i) => i.key === `word-${w2.data.id}`);
+  const it3 = mine9.items.find((i) => i.key === `word-${w3.data.id}`);
+  check(it2?.status === "approved" && it2.decidedBy === "moderator", "approved word shows as in the dictionary", it2);
+  check(it3?.status === "rejected" && it3.reason === "not_shugni" && it3.note === "Это таджикское слово" && it3.decidedBy === "moderator",
+    "turned-down word stays visible with the moderator's reason and note", it3);
+  check(mine9.summary.unseenRejected >= 1 && mine9.summary.unseenApproved >= 1, "new decisions are counted as unseen", mine9.summary);
+  check(!(await users[10].c.req("GET", "/api/me/words")).data.items.some((i) => i.key === `word-${w3.data.id}`), "other people's words are not in my list");
+  check((await users[9].c.req("POST", "/api/me/words/seen")).status === 200, "decisions marked as seen");
+  check((await users[9].c.req("GET", "/api/me/words/summary")).data.unseen === 0, "seen decisions are not new any more");
+
+  const whyW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `why${rand(5)}` });
+  const fixText = `fx${rand(4)}`;
+  const v1 = await users[14].c.req("POST", `/api/words/${whyW.data.id}/vote`, { voteType: "down", reason: "spelling", fix: fixText });
+  check(v1.status === 200 && v1.data.decision === "pending", "vote with a reason accepted", v1.data);
+  await users[19].c.req("POST", `/api/words/${whyW.data.id}/comments`, { body: "Пишется через ẋ" });
+  const whyEarly = (await users[13].c.req("GET", "/api/me/words")).data.items.find((i) => i.key === `word-${whyW.data.id}`);
+  check(whyEarly?.status === "pending" && whyEarly.feedback.reasons.some((r) => r.reason === "spelling") && whyEarly.feedback.fixes.some((f) => f.text === fixText),
+    "author sees doubts while the word still waits", whyEarly);
+  const reqW = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
+  let whyRejected = false;
+  for (let i = 1; i < reqW + 2 && !whyRejected; i++) {
+    const r = await users[14 + (i % 6)].c.req("POST", `/api/words/${whyW.data.id}/vote`, { voteType: "down", reason: i % 3 === 0 ? "meaning" : "spelling", fix: i === 1 ? fixText : "" });
+    if (r.data?.autoRejected) whyRejected = true;
+  }
+  check(whyRejected, "community turns the word down");
+  const whyAfter = (await users[13].c.req("GET", "/api/me/words")).data.items.find((i) => i.key === `word-${whyW.data.id}`);
+  check(whyAfter?.status === "rejected" && whyAfter.decidedBy === "community" && whyAfter.reason === "spelling", "turned-down word shows the voters' main reason", whyAfter);
+  check(whyAfter?.feedback.fixes.some((f) => f.text === fixText && f.count >= 2), "the spelling voters proposed is kept", whyAfter?.feedback);
+  check(whyAfter?.feedback.comments.some((c) => c.body === "Пишется через ẋ"), "comments are kept with the decision", whyAfter?.feedback);
+  check(whyAfter?.down >= 1 && whyAfter?.isNew === true, "vote counts kept and marked new", whyAfter);
+
   section("Corrections (suggestions)");
   const target = dict3.data.find((w) => w.id === wid);
   const sugU = users[10];
@@ -402,6 +436,15 @@ if (phase === "main") {
   await mod.c.req("POST", `/api/suggestions/${sid}/approve`);
   const sx1 = (await sugU.c.req("GET", "/api/auth/me")).data.totalXp;
   check(sx1 - sx0 === 10, `suggestion author +10 XP once (got ${sx1 - sx0})`);
+  const myFix = (await sugU.c.req("GET", "/api/me/words")).data.items.find((i) => i.key === `correction-${sid}`);
+  check(myFix?.status === "approved" && myFix.decidedBy === "moderator", "approved correction shows in my words", myFix);
+  const badSug = await sugU.c.req("POST", `/api/words/${target.id}/suggest`, { latinPamiri: target.latinPamiri, english: "wrong english", russian: "неверно" });
+  const badSid = badSug.data?.suggestion?.id;
+  check((await users[11].c.req("POST", `/api/suggestions/${badSid}/vote`, { voteType: "down", reason: "meaning" })).status === 200, "vote against a correction with a reason");
+  check((await mod.c.req("POST", `/api/suggestions/${badSid}/reject`, { reason: "meaning", note: "Значение другое" })).status === 200, "moderator turns a correction down with a reason");
+  const myBad = (await sugU.c.req("GET", "/api/me/words")).data.items.find((i) => i.key === `correction-${badSid}`);
+  check(myBad?.status === "rejected" && myBad.reason === "meaning" && myBad.note === "Значение другое" && myBad.wordLatin === target.latinPamiri,
+    "turned-down correction shows the reason and the word it was for", myBad);
 
   section("Community applies a correction by vote");
   const sug2 = await users[15].c.req("POST", `/api/words/${target.id}/suggest`, { latinPamiri: target.latinPamiri, english: "community english", russian: "решение сообщества" });
