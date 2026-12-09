@@ -15,6 +15,10 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // With injectRegister: false the plugin no longer adds these, so a new
+        // release would wait until every tab is closed. Take over at once instead.
+        skipWaiting: true,
+        clientsClaim: true,
         // Daily reminders: the push handler lives in public/push-sw.js
         importScripts: ["push-sw.js"],
         runtimeCaching: [
