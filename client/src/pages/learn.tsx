@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
+import { Link } from "wouter";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -49,6 +50,8 @@ const BADGE_NAMES: Record<string, string> = {
   checker_10: "Проверяющий",
   checker_50: "Зоркий глаз",
   checker_150: "Опора словаря",
+  trusted_checker: "Знаток языка",
+  expert: "Эксперт словаря",
 };
 
 // A small celebration for answers in a row
@@ -623,6 +626,8 @@ export default function LearnPage() {
   // ── Results ──────────────────────────────────────────────────────
   if (view === "results") {
     const xp = quizResult?.xpEarned ?? 0;
+    // The lesson's chapter: the chosen topic, or the topic most of the path lesson's words came from
+    const lessonTopic = selectedCategory ?? mostCommon(gameMode === "match" ? matchWords.map((w) => w.category) : questions.map((q) => q.category));
     const pct = resultTotal ? Math.round((resultScore / resultTotal) * 100) : 0;
     const [titleA, titleB] = pct === 100 ? ["Без единой", "ошибки!"] : pct >= 70 ? ["Отличный", "подъём!"] : ["Каждый шаг", "ведёт вверх"];
     const unlocks: string[] = quizResult?.newUnlocks || [];
@@ -676,6 +681,7 @@ export default function LearnPage() {
                 ))}
               </div>
             )}
+            {lessonTopic && <ClimbInvite topic={lessonTopic} lang={lang} />}
           </div>
         </div>
         <div className="border-t-2 border-border bg-card">
@@ -784,6 +790,38 @@ function Bubble({ mood, children }: { mood: Mood; children: ReactNode }) {
         {children}
       </div>
     </div>
+  );
+}
+
+function mostCommon(items: (string | undefined)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const i of items) if (i) counts.set(i, (counts.get(i) ?? 0) + 1);
+  let best: string | null = null, n = 0;
+  counts.forEach((c, k) => { if (c > n) { best = k; n = c; } });
+  return best;
+}
+
+/** After a lesson: play the games with the same chapter's words */
+function ClimbInvite({ topic, lang }: { topic: string; lang: any }) {
+  const { data } = useQuery<{ waitingForYou: number }>({
+    queryKey: ["/api/patrol/stats", topic],
+    queryFn: async () => (await apiRequest("GET", `/api/patrol/stats?topic=${encodeURIComponent(topic)}`)).json(),
+  });
+  return (
+    <Link href={`/games/${encodeURIComponent(topic)}`}>
+      <button className="mt-6 w-full tile p-3 flex items-center gap-3 text-left border-2 !border-primary/50" data-testid="games-invite">
+        <span className="text-3xl" aria-hidden="true">🎮</span>
+        <span className="flex-1">
+          <span className="block font-bold">Сыграйте словами темы: {getCategoryName(topic, lang)}</span>
+          <span className="block text-xs text-muted-foreground">
+            {data && data.waitingForYou > 0
+              ? `Полёт и восхождение Барсика. ${data.waitingForYou} новых слов ждут проверки ✨`
+              : "Полёт и восхождение Барсика с этими словами"}
+          </span>
+        </span>
+        <span className="text-primary font-bold" aria-hidden="true">▶</span>
+      </button>
+    </Link>
   );
 }
 
@@ -1026,6 +1064,11 @@ function Trail(props: {
                     <p>Проверьте, что уже знаете</p>
                     <p>Соедините слово и перевод</p>
                   </div>
+                  <Link href={`/games/${encodeURIComponent(sheetCamp.category)}`}>
+                    <button className="btn-3d btn-snow w-full h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 3} data-testid="button-games-topic">
+                      <span aria-hidden="true">🎮</span> Игры с этими словами
+                    </button>
+                  </Link>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl bg-muted p-4">

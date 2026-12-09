@@ -842,16 +842,27 @@ export class PostgresStorage implements IStorage {
   }
 
   private async recalcVotes(wordId: number) {
-    const { rows: ups } = await this.pool.query(
-      "SELECT COUNT(*) as c FROM word_votes WHERE word_id = $1 AND vote_type = 'up'", [wordId]
-    );
-    const { rows: downs } = await this.pool.query(
-      "SELECT COUNT(*) as c FROM word_votes WHERE word_id = $1 AND vote_type = 'down'", [wordId]
-    );
-    await this.pool.query(
-      "UPDATE words SET upvotes_count = $1 WHERE id = $2",
-      [parseInt(ups[0].c) - parseInt(downs[0].c), wordId]
-    );
+    // Lock the word row first, so votes arriving at the same moment recount one
+    // after another and the last recount sees every committed vote. Counting
+    // without the lock let an older count overwrite a newer one under load.
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT id FROM words WHERE id = $1 FOR UPDATE", [wordId]);
+      await client.query(
+        `UPDATE words SET upvotes_count =
+           (SELECT COUNT(*) FROM word_votes WHERE word_id = $1 AND vote_type = 'up') -
+           (SELECT COUNT(*) FROM word_votes WHERE word_id = $1 AND vote_type = 'down')
+         WHERE id = $1`,
+        [wordId],
+      );
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 
   async getVotesForWord(wordId: number): Promise<WordVote[]> {
@@ -948,6 +959,7 @@ export class PostgresStorage implements IStorage {
     await this.pool.query("DELETE FROM xp_logs WHERE user_id = $1", [id]);
     await this.pool.query("DELETE FROM badges WHERE user_id = $1", [id]);
     await this.pool.query("DELETE FROM vote_outcomes WHERE user_id = $1", [id]).catch(() => {});
+    await this.pool.query("DELETE FROM patrol_rounds WHERE user_id = $1", [id]).catch(() => {});
     const result = await this.pool.query("DELETE FROM users WHERE id = $1", [id]);
     return (result.rowCount ?? 0) > 0;
   }
@@ -1331,7 +1343,7 @@ if (process.env.DATABASE_URL) {
     async getBadgesForUser(userId: string): Promise<Badge[]> { const rows = this.db.prepare("SELECT * FROM badges WHERE user_id = ?").all(userId) as any[]; return rows.map(r => this.rowToBadge(r)); }
     async hasBadge(userId: string, badgeType: string): Promise<boolean> { const row = this.db.prepare("SELECT 1 FROM badges WHERE user_id = ? AND badge_type = ?").get(userId, badgeType); return !!row; }
     async getAllUsers(): Promise<User[]> { const rows = this.db.prepare("SELECT * FROM users ORDER BY created_at DESC").all() as any[]; return rows.map(r => this.rowToUser(r)); }
-    async deleteUser(id: string): Promise<boolean> { this.db.prepare("DELETE FROM user_progress WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM word_votes WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM suggestion_votes WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM word_suggestions WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM xp_logs WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM badges WHERE user_id = ?").run(id); try { this.db.prepare("DELETE FROM vote_outcomes WHERE user_id = ?").run(id); } catch { /* table not made yet */ } const result = this.db.prepare("DELETE FROM users WHERE id = ?").run(id); return result.changes > 0; }
+    async deleteUser(id: string): Promise<boolean> { this.db.prepare("DELETE FROM user_progress WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM word_votes WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM suggestion_votes WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM word_suggestions WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM xp_logs WHERE user_id = ?").run(id); this.db.prepare("DELETE FROM badges WHERE user_id = ?").run(id); try { this.db.prepare("DELETE FROM vote_outcomes WHERE user_id = ?").run(id); } catch { /* table not made yet */ } try { this.db.prepare("DELETE FROM patrol_rounds WHERE user_id = ?").run(id); } catch { /* table not made yet */ } const result = this.db.prepare("DELETE FROM users WHERE id = ?").run(id); return result.changes > 0; }
     async getAllWords(): Promise<Word[]> { const rows = this.db.prepare("SELECT * FROM words ORDER BY created_at DESC").all() as any[]; return rows.map(r => this.rowToWord(r)); }
     async deleteWord(id: number): Promise<boolean> { this.db.prepare("DELETE FROM user_progress WHERE word_id = ?").run(id); this.db.prepare("DELETE FROM word_votes WHERE word_id = ?").run(id); this.db.prepare("DELETE FROM suggestion_votes WHERE suggestion_id IN (SELECT id FROM word_suggestions WHERE word_id = ?)").run(id); this.db.prepare("DELETE FROM word_suggestions WHERE word_id = ?").run(id); const result = this.db.prepare("DELETE FROM words WHERE id = ?").run(id); return result.changes > 0; }
     async createNews(news: InsertNews): Promise<NewsItem> { const now = new Date().toISOString(); const result = this.db.prepare(`INSERT INTO news (title, content, author_id, created_at) VALUES (?, ?, ?, ?)`).run(news.title, news.content, news.authorId, now); const row = this.db.prepare("SELECT * FROM news WHERE id = ?").get(Number(result.lastInsertRowid)) as any; return this.rowToNews(row); }

@@ -9,6 +9,7 @@ const translations = {
   "nav.home": { ru: "Главная", sgh: "Pêroyak", tj: "Асосӣ" },
   "nav.learn": { ru: "Учить", sgh: "Ẋeydo", tj: "Омӯзиш" },
   "nav.words": { ru: "Слова", sgh: "", tj: "Калимаҳо" },
+  "nav.games": { ru: "Игры", sgh: "", tj: "Бозиҳо" },
   "nav.add": { ru: "Добавить", sgh: "Naw", tj: "Илова" },
   "nav.dictionary": { ru: "Словарь", sgh: "Luɣat", tj: "Луғат" },
   "nav.ranks": { ru: "Рейтинг", sgh: "Fāmchin", tj: "Рейтинг" },
