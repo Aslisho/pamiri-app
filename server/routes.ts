@@ -23,6 +23,8 @@ import {
 } from "./security";
 import { endUserSessions } from "./sessions";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
+import { registerCyrillicRoutes, autoCyrillicOn } from "./cyrillic";
+import { shugniFor } from "@shared/cyrillic";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -195,6 +197,7 @@ export async function registerRoutes(
   });
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   registerEmojiRoutes(app, { requireModerator });
+  registerCyrillicRoutes(app, { requireModerator });
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
   startTelegramBot();
@@ -886,7 +889,8 @@ export async function registerRoutes(
     const quizWords = picks.map((p) => p.word);
 
     const emojiOf = await emojiResolver();
-    const shugniOf = (w: Word) => (script === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri);
+    const autoCyrillic = await autoCyrillicOn();
+    const shugniOf = (w: Word) => shugniFor(w, script, autoCyrillic);
     const meaningOf = (w: Word) => ({ russian: w.russian, tajik: w.tajik, english: w.english });
     const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
     const withPicture = pool.filter((w) => emojiOf(w));

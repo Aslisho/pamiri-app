@@ -478,6 +478,45 @@ if (phase === "main") {
   const mine = await users[13].c.req("GET", "/api/feed?tab=mine");
   check(mine.data.items.some((w) => w.id === cWord.id), "corrected word shows in Мои");
 
+  section("Cyrillic: off until a native speaker approves the letter table");
+  {
+    const script0 = await anon.req("GET", "/api/script");
+    check(script0.status === 200 && script0.data.autoCyrillic === false, "automatic Cyrillic is off by default", script0.data);
+    const cyr = await newUser("cyr");
+    const pref = await cyr.c.req("PUT", "/api/users/preferences", { preferredLanguage: "ru", preferredScript: "cyrillic" });
+    check(pref.status === 200 && pref.data.preferredScript === "cyrillic", "learner switches to Cyrillic", pref.data);
+    const byId = new Map((await anon.req("GET", "/api/words")).data.map((w) => [w.id, w]));
+    const hasCyr = (t) => /[\u0400-\u04ff]/.test(t || "");
+    const q1 = await cyr.c.req("GET", `/api/quiz/${cyr.id}`);
+    check(q1.status === 200 && q1.data.every((q) => { const w = byId.get(q.wordId); return !w || w.cyrillicPamiri || q.shugni === w.latinPamiri; }),
+      "while it is off, Cyrillic learners see the Latin spelling", q1.data?.map((q) => q.shugni));
+    for (const q of q1.data || []) await cyr.c.req("POST", "/api/progress", { wordId: q.wordId, correct: true, answer: q.correctAnswer });
+    await cyr.c.req("POST", "/api/quiz/complete", {});
+    check((await cyr.c.req("PUT", "/api/mod/cyrillic", { on: true, approvedBy: "x" })).status === 403, "only moderators switch Cyrillic on");
+    check((await mod.c.req("PUT", "/api/mod/cyrillic", { on: true })).status === 400, "switching on needs the name of who approved the table");
+    const on = await mod.c.req("PUT", "/api/mod/cyrillic", { on: true, approvedBy: "Test speaker" });
+    check(on.status === 200 && on.data.active === true && on.data.approvedBy === "Test speaker", "moderator switches Cyrillic on", on.data);
+    check((await anon.req("GET", "/api/script")).data?.autoCyrillic === true, "everyone sees that Cyrillic is on");
+    const q2 = await cyr.c.req("GET", `/api/quiz/${cyr.id}`);
+    check(q2.status === 200 && q2.data.every((q) => { const w = byId.get(q.wordId); return !w || w.cyrillicPamiri || (hasCyr(q.shugni) && !/[a-zāēīōūč]/i.test(q.shugni.replace(/w/gi, ""))); }),
+      "once on, words are shown in Cyrillic", q2.data?.map((q) => q.shugni));
+    let right = 0;
+    for (const q of q2.data || []) {
+      const p = await cyr.c.req("POST", "/api/progress", { wordId: q.wordId, correct: true, answer: q.correctAnswer });
+      if (p.status === 200) right++;
+    }
+    const done = await cyr.c.req("POST", "/api/quiz/complete", {});
+    check(done.status === 200 && done.data?.score === q2.data.length, "Cyrillic answers are graded right", done.data);
+    const latinUser = await newUser("lat");
+    const q3 = await latinUser.c.req("GET", `/api/quiz/${latinUser.id}`);
+    check(q3.status === 200 && q3.data.every((q) => { const w = byId.get(q.wordId); return !w || q.shugni === w.latinPamiri; }), "Latin learners still see Latin", q3.data?.map((q) => q.shugni));
+    for (const q of q3.data || []) await latinUser.c.req("POST", "/api/progress", { wordId: q.wordId, correct: true, answer: q.correctAnswer });
+    await latinUser.c.req("POST", "/api/quiz/complete", {});
+    const off = await mod.c.req("PUT", "/api/mod/cyrillic", { on: false });
+    check(off.status === 200 && off.data.active === false, "moderator switches Cyrillic off again", off.data);
+    check((await anon.req("GET", "/api/script")).data?.autoCyrillic === false, "off again for everyone");
+  }
+
   section("Dictionary word: a community vote waits for the moderator, nothing is lost");
   const dWord = (await anon.req("GET", "/api/words")).data.find((w) => w.source === "zarubin" && w.id !== seedWord.id && w.id !== cWord.id);
   const dFix = { latinPamiri: `${dWord.latinPamiri}e2e`, english: dWord.english, russian: dWord.russian, note: "так говорят у нас" };

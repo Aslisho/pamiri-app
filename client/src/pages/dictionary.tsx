@@ -15,6 +15,7 @@ import { cap } from "@/lib/utils";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
 import { CATEGORY_UNLOCKS, getCategoryName, type Word, type WordSuggestion } from "@shared/schema";
 import { foldedIncludes } from "@shared/text";
+import { useShugni } from "@/hooks/use-shugni";
 
 export default function DictionaryPage() {
   const { user } = useUser();
@@ -34,7 +35,7 @@ export default function DictionaryPage() {
     },
   });
 
-  const script = user?.preferredScript || "latin";
+  const shugni = useShugni();
   const categories = useMemo(() => Object.keys(CATEGORY_UNLOCKS), []);
 
   // Word of the Day — from unlocked words only (for logged-in users)
@@ -63,7 +64,7 @@ export default function DictionaryPage() {
           if (!matchesCategory) return false;
           if (!q) return true;
           // Accent-insensitive: "salomolek" finds "Salōmolek", "zord" finds "zorδ"
-          return foldedIncludes(q, w.latinPamiri, w.cyrillicPamiri, w.english, w.russian, w.tajik);
+          return foldedIncludes(q, w.latinPamiri, w.cyrillicPamiri, shugni.cyrillicOf(w), w.english, w.russian, w.tajik);
         })
       : words;
 
@@ -114,9 +115,7 @@ export default function DictionaryPage() {
               {!wordFlipped ? (
                 <>
                   <p className="text-xl lang-sh word-text">
-                    {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                      ? wordOfTheDay.cyrillicPamiri
-                      : wordOfTheDay.latinPamiri)}
+                    {cap(shugni.show(wordOfTheDay))}
                   </p>
                   <p className="text-[11px] leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
                 </>
@@ -127,9 +126,7 @@ export default function DictionaryPage() {
                   </p>
                   {wordOfTheDay.tajik && <p className="text-sm text-muted-foreground">{cap(wordOfTheDay.tajik)}</p>}
                   <p className="text-xs text-muted-foreground">
-                    {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                      ? wordOfTheDay.cyrillicPamiri
-                      : wordOfTheDay.latinPamiri)}
+                    {cap(shugni.show(wordOfTheDay))}
                   </p>
                 </>
               )}
@@ -225,9 +222,7 @@ export default function DictionaryPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex-1 min-w-0">
                       <p className="text-lg lang-sh leading-tight word-text">
-                        {cap(script === "cyrillic" && word.cyrillicPamiri
-                          ? word.cyrillicPamiri
-                          : word.latinPamiri)}
+                        {cap(shugni.show(word))}
                       </p>
                       <p className="text-sm truncate">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}{word.tajik && ` · ${word.tajik}`}</span></p>
                     </div>
@@ -240,7 +235,7 @@ export default function DictionaryPage() {
                     <div className="mt-3 pt-3 border-t border-border space-y-3" onClick={e => e.stopPropagation()}>
                       <div className="space-y-0.5 text-xs">
                         <p><span className="text-muted-foreground">{t("dict.latin")}: </span>{cap(word.latinPamiri)}</p>
-                        {word.cyrillicPamiri && <p><span className="text-muted-foreground">{t("dict.cyrillic")}: </span>{cap(word.cyrillicPamiri)}</p>}
+                        {shugni.cyrillicOf(word) && <p><span className="text-muted-foreground">{t("dict.cyrillic")}: </span>{cap(shugni.cyrillicOf(word))}</p>}
                         {word.tajik && <p><span className="text-muted-foreground">Тоҷикӣ: </span>{cap(word.tajik)}</p>}
                         <p className="text-muted-foreground">
                           {getCategoryName(word.category, lang)} · {t("dict.source")}: {word.source === "community" ? t("dict.sourceCommunity") : word.source === "zarubin" ? t("dict.sourceZarubin") : t("dict.sourceDictionary")}
