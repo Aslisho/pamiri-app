@@ -377,6 +377,29 @@ if (phase === "main") {
   const exAfterVote = await expertU.c.req("POST", `/api/words/${exAfter.data.id}/vote`, { voteType: "up" });
   check(exAfterVote.data?.decision === "pending", "a former expert's vote counts like anyone's", exAfterVote.data);
 
+  section("Anyone can apply to be an expert; trusted checkers need no one");
+  const applicant = users[17];
+  const st0 = await applicant.c.req("GET", "/api/me/expert");
+  check(st0.data?.expert === false && st0.data?.trusted === false && st0.data?.trustedWeight === 5 && st0.data?.application === null, "new user: not an expert, not trusted yet", st0.data);
+  check((await anon.req("POST", "/api/me/expert/apply", { note: "native speaker" })).status === 401, "applying needs sign-in");
+  check((await applicant.c.req("POST", "/api/me/expert/apply", { note: "a" })).status === 400, "an empty application is refused");
+  check((await applicant.c.req("POST", "/api/me/expert/apply", { note: "Из Хорога, говорю с детства" })).status === 200, "user applies to be an expert");
+  check((await applicant.c.req("GET", "/api/me/expert")).data?.application === "new", "the app shows the application was sent");
+  await new Promise((r) => setTimeout(r, 300));
+  const apps = await mod.c.req("GET", "/api/admin/experts");
+  check(apps.data.applications?.some((a) => a.id === applicant.id && a.note.includes("Хорога")), "moderator sees the application", apps.data.applications);
+  check(Array.isArray(apps.data.trusted) && apps.data.trustedRule?.weight === 5, "moderator sees the trusted checkers rule");
+  const inbox = await mod.c.req("GET", "/api/admin/events?kind=feedback&limit=20");
+  check(JSON.stringify(inbox.data).includes("хочет стать экспертом"), "the application reaches the owner's inbox and Telegram");
+  check((await mod.c.req("POST", "/api/admin/experts", { username: applicant.username })).status === 200, "one tap accepts the application");
+  check((await applicant.c.req("GET", "/api/me/expert")).data?.expert === true, "accepted applicant is an expert");
+  check(!(await mod.c.req("GET", "/api/admin/experts")).data.applications.some((a) => a.id === applicant.id), "accepted application leaves the list");
+  await mod.c.req("DELETE", `/api/admin/experts/${applicant.id}`);
+  const decl = users[18];
+  await decl.c.req("POST", "/api/me/expert/apply", { note: "Хочу помочь со словами" });
+  check((await mod.c.req("POST", `/api/admin/experts/applications/${decl.id}/decline`)).status === 200, "moderator can say not now");
+  check(!(await mod.c.req("GET", "/api/admin/experts")).data.applications.some((a) => a.id === decl.id), "declined application leaves the list");
+
   section("Community rejects a wrong word");
   const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });
   const req2 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;

@@ -112,11 +112,15 @@ function CommunitySummary() {
 /* ===== TRUSTED EXPERTS: their vote decides a word at once ===== */
 interface ExpertRow { id: string; username: string; displayName: string; hometown: string }
 interface CandidateRow extends ExpertRow { votes: number; decided: number; matched: number }
+interface ApplicationRow extends CandidateRow { note: string; native: boolean }
 
 function ExpertsCard() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const { data } = useQuery<{ experts: (ExpertRow & { addedAt: string })[]; candidates: CandidateRow[] }>({
+  const { data } = useQuery<{
+    experts: (ExpertRow & { addedAt: string })[]; candidates: CandidateRow[]; applications: ApplicationRow[]; trusted: ExpertRow[];
+    trustedRule: { weight: number; native: { decided: number; matchedPercent: number }; other: { decided: number; matchedPercent: number } };
+  }>({
     queryKey: ["/api/admin/experts"],
     queryFn: async () => (await apiRequest("GET", "/api/admin/experts")).json(),
   });
@@ -130,6 +134,10 @@ function ExpertsCard() {
     mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/admin/experts/${id}`)).json(),
     onSuccess: refresh,
   });
+  const decline = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("POST", `/api/admin/experts/applications/${id}/decline`)).json(),
+    onSuccess: refresh,
+  });
   if (!data) return null;
   return (
     <Card data-testid="experts-card">
@@ -137,9 +145,31 @@ function ExpertsCard() {
         <div>
           <p className="font-semibold">Эксперты</p>
           <p className="text-xs text-muted-foreground">
-            Голос эксперта решает сразу: 👍 добавляет новое слово или исправление, 👎 убирает его. Выбирайте носителей, которым доверяете.
+            Голос эксперта решает сразу: 👍 добавляет новое слово или исправление, 👎 убирает его. Люди подают заявку сами в «Слова»; вам остаётся нажать «Принять».
           </p>
         </div>
+        {data.applications.length > 0 && (
+          <div className="space-y-2" data-testid="expert-applications">
+            <p className="text-xs font-semibold">Заявки ({data.applications.length})</p>
+            {data.applications.map((a) => (
+              <div key={a.id} className="rounded-lg bg-muted p-2 space-y-1">
+                <p className="text-xs">
+                  <b>{a.username}</b>{a.native && " · носитель"}{a.hometown && ` · ${a.hometown}`}
+                  <span className="text-muted-foreground"> · голосов {a.votes}{a.decided > 0 && `, совпало ${a.matched} из ${a.decided}`}</span>
+                </p>
+                <p className="text-xs text-muted-foreground whitespace-pre-wrap">{a.note}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" className="h-7 px-3 text-xs" disabled={add.isPending} onClick={() => add.mutate(a.username)} data-testid={`accept-expert-${a.username}`}>
+                    Принять
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-3 text-xs" disabled={decline.isPending} onClick={() => decline.mutate(a.id)}>
+                    Не сейчас
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         {data.experts.length === 0 ? (
           <p className="text-xs text-muted-foreground">Пока нет экспертов.</p>
         ) : (
@@ -166,6 +196,18 @@ function ExpertsCard() {
           <Button type="submit" size="sm" disabled={add.isPending || !name.trim()} data-testid="button-add-expert">Добавить</Button>
         </form>
         {error && <p className="text-xs text-destructive">{error}</p>}
+        <div className="space-y-1">
+          <p className="text-xs font-semibold">Надёжные проверяющие (выбираются сами)</p>
+          <p className="text-[11px] text-muted-foreground">
+            Носители, у которых не меньше {data.trustedRule.native.decided} решённых слов и {data.trustedRule.native.matchedPercent}% совпадений с решением (остальные: {data.trustedRule.other.decided} слов и {data.trustedRule.other.matchedPercent}%).
+            Их голос считается за {data.trustedRule.weight}. Ничего делать не нужно.
+          </p>
+          {data.trusted.length === 0
+            ? <p className="text-xs text-muted-foreground">Пока никого: появятся, когда слова начнут решаться.</p>
+            : <div className="flex flex-wrap gap-1">{data.trusted.map((t) => (
+                <span key={t.id} className="text-[11px] bg-muted rounded-full px-2 py-0.5">{t.username}</span>
+              ))}</div>}
+        </div>
         {data.candidates.length > 0 && (
           <div className="space-y-1">
             <p className="text-xs font-semibold">Носители, которые проверяют больше всех</p>

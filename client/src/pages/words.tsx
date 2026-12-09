@@ -140,6 +140,70 @@ function CheckingResults() {
   );
 }
 
+interface ExpertStatus { expert: boolean; trusted: boolean; trustedWeight: number; application: "new" | "accepted" | "declined" | null }
+
+/** Tells experts and trusted checkers what their vote does, and invites others to apply */
+function ExpertNote({ status, native }: { status: ExpertStatus; native: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const { toast } = useToast();
+  const apply = useMutation({
+    mutationFn: async () => (await apiRequest("POST", "/api/me/expert/apply", { note })).json(),
+    onSuccess: () => {
+      setOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/me/expert"] });
+      toast({ title: "Заявка отправлена", description: "Спасибо! Мы напишем, когда её примут." });
+    },
+    onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
+  });
+  if (status.expert) {
+    return (
+      <p className="text-xs text-muted-foreground" data-testid="text-expert-note">
+        Вы эксперт: ваш 👍 сразу добавляет слово в словарь, а 👎 убирает его. Не уверены — пропустите.
+      </p>
+    );
+  }
+  const weight = status.trusted
+    ? <p className="text-xs text-muted-foreground" data-testid="text-trusted-note">Вы часто решаете так же, как сообщество, — ваш голос считается за {status.trustedWeight}.</p>
+    : native ? <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p> : null;
+  if (status.application === "new") {
+    return <>{weight}<p className="text-xs text-muted-foreground" data-testid="text-expert-applied">Ваша заявка в эксперты отправлена.</p></>;
+  }
+  return (
+    <>
+      {weight}
+      <Card className="border-dashed">
+        <CardContent className="pt-3 pb-3 space-y-2 text-sm">
+          {!open ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">Хорошо знаете шугнанский? Помогите решать, какие слова попадут в словарь.</p>
+              <Button size="sm" variant="outline" className="shrink-0" onClick={() => setOpen(true)} data-testid="button-become-expert">
+                Стать экспертом
+              </Button>
+            </div>
+          ) : (
+            <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); apply.mutate(); }}>
+              <p className="text-xs text-muted-foreground">Расскажите коротко о себе: откуда вы, говорите ли на шугнанском с детства, пишете ли на нём.</p>
+              <textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={500}
+                rows={3}
+                className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
+                data-testid="input-expert-note"
+              />
+              <div className="flex gap-2 justify-end">
+                <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Отмена</Button>
+                <Button type="submit" size="sm" disabled={apply.isPending || note.trim().length < 3} data-testid="button-send-expert">Отправить</Button>
+              </div>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
 export default function WordsPage() {
   const { user } = useUser();
   const [tab, setTab] = useState<Tab>("new");
@@ -147,7 +211,7 @@ export default function WordsPage() {
   const [showSearch, setShowSearch] = useState(false);
   const q = useDeferredValue(search.trim());
   const { data: about } = useAbout(!!user);
-  const { data: expert } = useQuery<{ expert: boolean }>({
+  const { data: expert } = useQuery<ExpertStatus>({
     queryKey: ["/api/me/expert"],
     queryFn: async () => (await apiRequest("GET", "/api/me/expert")).json(),
     enabled: !!user,
@@ -220,14 +284,7 @@ export default function WordsPage() {
         ))}
       </div>
 
-      {expert?.expert && tab === "new" && (
-        <p className="text-xs text-muted-foreground" data-testid="text-expert-note">
-          Вы эксперт: ваш 👍 сразу добавляет слово в словарь, а 👎 убирает его. Не уверены — пропустите.
-        </p>
-      )}
-      {!expert?.expert && about?.speakerLevel === "native" && tab === "new" && (
-        <p className="text-xs text-muted-foreground">Вы носитель — ваш голос считается за два.</p>
-      )}
+      {user && tab === "new" && expert && <ExpertNote status={expert} native={about?.speakerLevel === "native"} />}
 
       {feed.isLoading ? (
         <div className="space-y-3">

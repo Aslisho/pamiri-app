@@ -5,7 +5,7 @@
 // same on SQLite and PostgreSQL.
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
-import { expertVerdict } from "./experts";
+import { expertVerdict, voteWeightSql } from "./experts";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -448,7 +448,7 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
   const votes = await storage.sqlAll(
-    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
+    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c
      FROM word_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.word_id = ? GROUP BY v.vote_type`, [wordId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
@@ -475,7 +475,7 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const s = await storage.getSuggestionById(suggestionId);
   if (!s || s.status !== "pending") return "pending";
   const votes = await storage.sqlAll(
-    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
+    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c
      FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.suggestion_id = ? GROUP BY v.vote_type`, [suggestionId]);
   const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
