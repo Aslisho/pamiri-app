@@ -38,6 +38,13 @@ export const PATROL = {
   /** XP for each known card recognised, and for a round with every known card right */
   knownXp: 1,
   perfectXp: 5,
+  /** Barsik's climb (owner's pick, 9 Dec 2026): a 2D runner. Each step shows a
+   *  meaning and 3 stones with Shugni words; mystery stones are waiting words. */
+  climb: {
+    steps: 12,
+    options: 3,
+    mystery: { native: 5, understand: 4, other: 3, learner: 2 } as Record<string, number>,
+  },
   /** Unfinished rounds are forgotten after this long */
   roundTtlMs: 2 * 60 * 60 * 1000,
 };
@@ -46,8 +53,14 @@ export const PATROL = {
 const KNOWN_SQL = "verified = 1 AND source IN ('zarubin', 'manual')";
 
 type Answer = "yes" | "no" | "skip";
+type Mode = "cards" | "climb";
 interface Card {
   kind: "known" | "waiting";
+  /** Climb: stones to jump on (word ids) and which one is right */
+  options?: number[];
+  target?: number;
+  /** Known cards: was the answer right (null for "не знаю") */
+  right?: boolean | null;
   wordId: number;
   /** For known cards: is the meaning shown the word's own? */
   truth?: boolean;
@@ -71,6 +84,7 @@ export async function migratePatrol() {
     known_right INTEGER NOT NULL DEFAULT 0,
     votes_counted INTEGER NOT NULL DEFAULT 0
   )`);
+  try { await storage.sqlRun("ALTER TABLE patrol_rounds ADD COLUMN mode TEXT NOT NULL DEFAULT 'cards'"); } catch { /* already there */ }
   try { await storage.sqlRun("CREATE INDEX IF NOT EXISTS idx_patrol_rounds_user ON patrol_rounds(user_id, finished_at)"); } catch { /* exists */ }
 }
 
@@ -136,10 +150,58 @@ async function pickKnown(userId: string, pool: Word[], count: number, topic?: st
   return shuffle(ordered.slice(0, count));
 }
 
-export async function startRound(userId: string, topic?: string) {
+/** Stones for a climb step: the word and two others with clearly different meanings, from the same chapter when possible */
+function stonesFor(word: Word, pool: Word[], topic?: string): number[] {
+  const differs = (w: Word) => w.id !== word.id && norm(w.latinPamiri) !== norm(word.latinPamiri) &&
+    norm(w.russian) !== norm(word.russian) && norm(w.english) !== norm(word.english);
+  const near = shuffle(pool.filter((w) => differs(w) && w.category === (topic ?? word.category)));
+  const far = shuffle(pool.filter((w) => differs(w) && w.category !== (topic ?? word.category)));
+  const others: Word[] = [];
+  for (const w of [...near, ...far]) {
+    if (others.length >= PATROL.climb.options - 1) break;
+    if (others.some((o) => norm(o.latinPamiri) === norm(w.latinPamiri) || norm(o.russian) === norm(w.russian))) continue;
+    others.push(w);
+  }
+  return shuffle([word.id, ...others.map((o) => o.id)]);
+}
+
+async function startClimb(userId: string, topic: string | undefined, voter: boolean, level: string, pool: Word[]) {
+  const mysteryCount = voter ? (PATROL.climb.mystery[level] ?? PATROL.climb.mystery.other) : 0;
+  const waiting = await waitingWords(userId, mysteryCount, topic);
+  const known = await pickKnown(userId, pool, Math.min(pool.length, PATROL.climb.steps), topic);
+  const steps: Card[] = known.map((w) => {
+    const options = stonesFor(w, pool, topic);
+    return { kind: "known", wordId: w.id, truth: true, meaningOf: w.id, options, target: options.indexOf(w.id) };
+  });
+  // Mystery stones appear between steps, never first: the climb starts with known words
+  for (const w of waiting) {
+    const at = 2 + Math.floor(Math.random() * Math.max(1, steps.length - 1));
+    steps.splice(Math.min(at, steps.length), 0, { kind: "waiting", wordId: w.id, meaningOf: w.id });
+  }
+  const id = randomBytes(12).toString("hex");
+  await storage.sqlRun("INSERT INTO patrol_rounds (id, user_id, cards, created_at, mode) VALUES (?, ?, ?, ?, 'climb')",
+    [id, userId, JSON.stringify(steps), new Date().toISOString()]);
+  const emoji = await emojiResolver();
+  const byId = new Map(pool.map((w) => [w.id, w]));
+  for (const w of waiting) byId.set(w.id, w);
+  const stone = (w: Word) => ({ latinPamiri: w.latinPamiri, cyrillicPamiri: w.cyrillicPamiri });
+  const meaning = (w: Word) => ({ russian: w.russian, english: w.english, tajik: w.tajik, emoji: emoji(w) });
+  return {
+    roundId: id, mode: "climb" as const, topic: topic ?? null, votesCount: voter, waiting: waiting.length,
+    steps: steps.map((c) => {
+      const w = byId.get(c.wordId)!;
+      return c.kind === "known"
+        ? { kind: "known" as const, meaning: meaning(w), stones: c.options!.map((o) => stone(byId.get(o)!)) }
+        : { kind: "mystery" as const, word: stone(w), meaning: meaning(w) };
+    }),
+  };
+}
+
+export async function startRound(userId: string, topic?: string, mode: Mode = "cards") {
   const voter = await canVote(userId);
   const level = await speakerLevel(userId);
   const pool = await knownWords();
+  if (mode === "climb") return startClimb(userId, topic, voter, level, pool);
   // Without a finished lesson votes can't count yet: the round is all known words (practice)
   let knownCount = voter ? (PATROL.known[level] ?? PATROL.known.other) : PATROL.size;
   const waiting = await waitingWords(userId, PATROL.size - knownCount, topic);
@@ -185,17 +247,24 @@ async function loadRound(id: string, userId: string) {
   const r = rows[0];
   if (!r) return undefined;
   const cards: Card[] = JSON.parse(r.cards);
-  return { raw: r.cards as string, cards, finished: !!r.finished_at, old: Date.now() - Date.parse(r.created_at) > PATROL.roundTtlMs };
+  return { raw: r.cards as string, cards, mode: (r.mode || "cards") as Mode, finished: !!r.finished_at, old: Date.now() - Date.parse(r.created_at) > PATROL.roundTtlMs };
 }
 
-export async function answerCard(userId: string, roundId: string, index: number, answer: Answer) {
+export async function answerCard(userId: string, roundId: string, index: number, answer: Answer, pick?: number) {
   const round = await loadRound(roundId, userId);
   if (!round || round.old) return { error: "Раунд закончился — начните новый", status: 404 };
   if (round.finished) return { error: "Раунд уже завершён", status: 409 };
   const card = round.cards[index];
   if (!card) return { error: "Нет такой карточки", status: 400 };
   if (card.answer) return { error: "Вы уже ответили на эту карточку", status: 409 };
+  const climbStep = card.kind === "known" && card.options !== undefined;
+  if (climbStep && answer !== "skip" && !(Number.isInteger(pick) && pick! >= 0 && pick! < card.options!.length)) {
+    return { error: "Выберите камень", status: 400 };
+  }
   card.answer = answer;
+  if (card.kind === "known") {
+    card.right = answer === "skip" ? null : climbStep ? pick === card.target : (answer === "yes") === card.truth;
+  }
   // Only the first answer to a card counts, even when two requests race
   const saved = await storage.sqlRun("UPDATE patrol_rounds SET cards = ? WHERE id = ? AND cards = ? AND finished_at IS NULL",
     [JSON.stringify(round.cards), roundId, round.raw]);
@@ -203,10 +272,10 @@ export async function answerCard(userId: string, roundId: string, index: number,
 
   if (card.kind === "waiting") return { kind: "waiting" as const };
   const word = await storage.getWordById(card.wordId);
-  const right = answer === "skip" ? null : (answer === "yes") === card.truth;
   return {
     kind: "known" as const,
-    right,
+    right: card.right ?? null,
+    correctIndex: climbStep ? card.target : undefined,
     shownWasRight: !!card.truth,
     // What the word really means, so every known card teaches something
     meaning: word ? { russian: word.russian, english: word.english, tajik: word.tajik } : null,
@@ -226,7 +295,7 @@ export async function finishRound(userId: string, roundId: string, onApproved: (
   if (claimed !== 1) return { error: "Раунд уже завершён", status: 409 };
 
   const known = round.cards.filter((c) => c.kind === "known" && c.answer && c.answer !== "skip");
-  const knownRight = known.filter((c) => (c.answer === "yes") === c.truth).length;
+  const knownRight = known.filter((c) => c.right === true).length;
   const knownTotal = round.cards.filter((c) => c.kind === "known").length;
   const waitingAnswered = round.cards.filter((c) => c.kind === "waiting" && (c.answer === "yes" || c.answer === "no"));
   const voter = await canVote(userId);
@@ -252,7 +321,9 @@ export async function finishRound(userId: string, roundId: string, onApproved: (
   let xp = knownRight * PATROL.knownXp;
   const perfect = knownTotal >= PATROL.passAnswered && knownRight === knownTotal;
   if (perfect) xp += PATROL.perfectXp;
-  await awardXp(userId, xp, "patrol", `Словарный патруль: ${knownRight} из ${knownTotal} знакомых слов`);
+  await awardXp(userId, xp, "patrol", round.mode === "climb"
+    ? `Восхождение Барсика: ${knownRight} из ${knownTotal} камней`
+    : `Словарный патруль: ${knownRight} из ${knownTotal} знакомых слов`);
   if (known.length || waitingAnswered.length) await touchStreak(userId);
   await storage.sqlRun("UPDATE patrol_rounds SET known_answered = ?, known_right = ?, votes_counted = ? WHERE id = ?",
     [known.length, knownRight, votesCounted, roundId]);
@@ -271,7 +342,9 @@ export async function patrolStats(userId: string) {
     `SELECT COUNT(*) AS rounds, SUM(known_answered) AS answered, SUM(known_right) AS rightc, SUM(votes_counted) AS votes
      FROM patrol_rounds WHERE user_id = ? AND finished_at IS NOT NULL`, [userId]);
   const answered = num(rows[0]?.answered), right = num(rows[0]?.rightc);
-  return { rounds: num(rows[0]?.rounds), votes: num(rows[0]?.votes), accuracy: answered ? right / answered : null };
+  const best = await storage.sqlAll(
+    "SELECT MAX(known_right) AS best FROM patrol_rounds WHERE user_id = ? AND finished_at IS NOT NULL AND mode = 'climb'", [userId]);
+  return { rounds: num(rows[0]?.rounds), votes: num(rows[0]?.votes), accuracy: answered ? right / answered : null, bestClimb: num(best[0]?.best) };
 }
 
 const isStartLimited = makeRateLimiter(40, 60 * 60_000);
@@ -296,8 +369,8 @@ export function registerPatrolRoutes(app: Express, { requireAuth, onApproved }: 
       // Forget this player's old unfinished rounds
       await storage.sqlRun("DELETE FROM patrol_rounds WHERE user_id = ? AND finished_at IS NULL AND created_at < ?",
         [userId, new Date(Date.now() - PATROL.roundTtlMs).toISOString()]);
-      const round = await startRound(userId, asTopic(req.body?.topic));
-      if (round.cards.length === 0) return res.status(503).json({ error: "Пока нет слов для патруля" });
+      const round = await startRound(userId, asTopic(req.body?.topic), req.body?.mode === "climb" ? "climb" : "cards");
+      if (("cards" in round ? round.cards : round.steps).length === 0) return res.status(503).json({ error: "Пока нет слов для патруля" });
       return res.json(round);
     } catch (e) { return sendError(res, e, 500); }
   });
@@ -308,7 +381,8 @@ export function registerPatrolRoutes(app: Express, { requireAuth, onApproved }: 
       if (isAnswerLimited(userId)) return res.status(429).json({ error: "Слишком быстро — помедленнее" });
       const answer = req.body?.answer;
       if (answer !== "yes" && answer !== "no" && answer !== "skip") return res.status(400).json({ error: "Ответ: yes, no или skip" });
-      const r = await answerCard(userId, String(req.params.roundId), Number(req.body?.index), answer);
+      const pick = req.body?.pick === undefined ? undefined : Number(req.body.pick);
+      const r = await answerCard(userId, String(req.params.roundId), Number(req.body?.index), answer, pick);
       if ("error" in r) return res.status(r.status!).json({ error: r.error });
       return res.json(r);
     } catch (e) { return sendError(res, e, 400); }

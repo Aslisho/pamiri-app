@@ -684,6 +684,46 @@ if (phase === "main") {
     const badTopic = await users[15].c.req("POST", "/api/patrol/start", { topic: "Not a topic" });
     check(badTopic.status === 200 && badTopic.data.topic === null, "an unknown chapter falls back to all words", badTopic.data?.topic);
 
+    // Barsik's climb: a 2D runner on the same rules
+    async function playClimb(u, { knowsWords = true, topic: t } = {}) {
+      const start = await u.c.req("POST", "/api/patrol/start", { mode: "climb", ...(t ? { topic: t } : {}) });
+      if (!check(start.status === 200 && Array.isArray(start.data.steps), `${u.username}: climb started`, start.data)) return null;
+      let picks = 0, mystery = 0;
+      for (const [i, st] of start.data.steps.entries()) {
+        if (st.kind === "known") {
+          check(st.stones.length === 3 && new Set(st.stones.map((x) => x.latinPamiri.toLowerCase())).size === 3, "three different stones", st.stones);
+          const rightIdx = st.stones.findIndex((x) => meanings.get(x.latinPamiri.toLowerCase())?.has(st.meaning.russian.toLowerCase()));
+          const pick = knowsWords ? rightIdx : (rightIdx + 1) % 3;
+          if (i === 0) {
+            const noPick = await u.c.req("POST", `/api/patrol/${start.data.roundId}/answer`, { index: 0, answer: "yes" });
+            check(noPick.status === 400, "a climb step needs a stone", noPick.data);
+          }
+          const r = await u.c.req("POST", `/api/patrol/${start.data.roundId}/answer`, { index: i, answer: "yes", pick });
+          check(r.status === 200 && r.data.correctIndex === rightIdx && r.data.right === knowsWords, `climb step ${i}`, { r: r.data, rightIdx });
+          picks++;
+        } else {
+          check(st.kind === "mystery" && st.word?.latinPamiri && st.meaning?.russian, "a mystery stone shows a waiting word and its meaning", st);
+          const r = await u.c.req("POST", `/api/patrol/${start.data.roundId}/answer`, { index: i, answer: "yes" });
+          check(r.status === 200 && r.data.kind === "waiting", "mystery stone answered", r.data);
+          mystery++;
+        }
+      }
+      const fin = await u.c.req("POST", `/api/patrol/${start.data.roundId}/finish`);
+      check(fin.status === 200, "climb finished", fin.data);
+      return { start: start.data, fin: fin.data, picks, mystery };
+    }
+    for (let i = 0; i < 4; i++) {
+      await users[3].c.req("POST", "/api/words", { latinPamiri: `clb${rand(6)}`, cyrillicPamiri: "", english: "climb test", russian: `подъём ${i}`, tajik: "", category: topic });
+    }
+    const climber = await playClimb(users[14], { topic });
+    check(climber?.picks === 12, "a climb has 12 stone steps", climber?.picks);
+    check(climber?.start.steps[0].kind === "known", "a climb starts with a known word");
+    check(climber?.mystery >= 1 && climber?.fin.counted === true && climber?.fin.votesCounted >= 1, "stones right: mystery answers become votes", climber?.fin);
+    check(climber?.fin.perfect === true && climber?.fin.xp === 12 + 5, "all stones right: +1 XP each and +5", climber?.fin);
+    check(climber?.fin.stats.bestClimb === 12, "best climb is remembered", climber?.fin.stats);
+    const slipper = await playClimb(users[13], { knowsWords: false, topic });
+    check(slipper?.fin.counted === false && slipper?.fin.votesCounted === 0 && slipper?.fin.xp === 0, "wrong stones: mystery answers stay practice", slipper?.fin);
+
     const skipper = await playPatrol(users[16], { waitingAnswer: "skip" });
     check(skipper?.fin.votesCounted === 0 && skipper?.fin.waitingAnswered === 0, "«Не знаю» on waiting words casts no vote", skipper?.fin);
   }
