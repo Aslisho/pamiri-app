@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useParams } from "wouter";
 import { Check, X, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/contexts/UserContext";
@@ -10,6 +10,9 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 import { Barsik, type Mood } from "@/components/Barsik";
 import { HelpTip } from "@/components/HelpTip";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { getCategoryName } from "@shared/schema";
+import { CATEGORY_ICON } from "@/lib/climb";
 
 // Словарный патруль: 10 quick cards. "Знакомые" cards are words the dictionary
 // already confirmed and score at once; the rest are waiting community words.
@@ -34,6 +37,12 @@ export interface PatrolStats { rounds: number; votes: number; accuracy: number |
 const CHEERS = ["Отлично!", "В точку!", "Так держать!", "Зоркий глаз!", "Браво!"];
 
 export default function PatrolPage() {
+  // /patrol/<chapter>: a round with the words of one chapter of the learning path
+  const params = useParams<{ topic?: string }>();
+  const topic = params.topic ? decodeURIComponent(params.topic) : null;
+  const { lang } = useLanguage();
+  const topicName = topic ? getCategoryName(topic, lang) : null;
+  const backHref = topic ? "/learn" : "/words";
   const { user, setUser } = useUser();
   const { toast } = useToast();
   const [round, setRound] = useState<Round | null>(null);
@@ -45,13 +54,13 @@ export default function PatrolPage() {
   const [result, setResult] = useState<Result | null>(null);
 
   const { data: stats } = useQuery<PatrolStats>({
-    queryKey: ["/api/patrol/stats"],
-    queryFn: async () => (await apiRequest("GET", "/api/patrol/stats")).json(),
+    queryKey: ["/api/patrol/stats", topic],
+    queryFn: async () => (await apiRequest("GET", `/api/patrol/stats${topic ? `?topic=${encodeURIComponent(topic)}` : ""}`)).json(),
     enabled: !!user,
   });
 
   const start = useMutation({
-    mutationFn: async () => (await apiRequest("POST", "/api/patrol/start")).json() as Promise<Round>,
+    mutationFn: async () => (await apiRequest("POST", "/api/patrol/start", topic ? { topic } : {})).json() as Promise<Round>,
     onSuccess: (r) => {
       setRound(r); setIndex(0); setFeedback(null); setCombo(0); setBestCombo(0); setMarks([]); setResult(null);
     },
@@ -99,9 +108,14 @@ export default function PatrolPage() {
   if (!round) {
     return (
       <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-5" data-testid="patrol-start">
-        <BackToWords />
+        <BackToWords href={backHref} />
         <div className="text-center space-y-3 pt-2">
           <Barsik mood="cheer" size={110} className="mx-auto" />
+          {topic && (
+            <p className="text-sm font-bold text-primary" data-testid="patrol-topic">
+              {CATEGORY_ICON[topic] ?? "⛺"} {topicName}
+            </p>
+          )}
           <h2 className="text-2xl font-bold flex items-center justify-center gap-1">
             🛡️ Словарный патруль
             <HelpTip title="Как играть">
@@ -111,7 +125,9 @@ export default function PatrolPage() {
               <p className="mt-1">Не уверены — жмите «Не знаю». Это никогда не снимает очков.</p>
             </HelpTip>
           </h2>
-          <p className="text-sm text-muted-foreground">Помогите словарю: 10 карточек, около минуты.<br />Узнавайте слова — и ваш голос решает, какие новые слова войдут в словарь.</p>
+          <p className="text-sm text-muted-foreground">
+            {topic ? <>Слова этой темы: 10 карточек, около минуты.<br />Узнавайте знакомые слова — и ваш голос решает, какие новые слова темы войдут в словарь.</> : <>Помогите словарю: 10 карточек, около минуты.<br />Узнавайте слова — и ваш голос решает, какие новые слова войдут в словарь.</>}
+          </p>
         </div>
         {stats && (
           <div className="grid grid-cols-3 gap-2 text-center" data-testid="patrol-stats">
@@ -121,7 +137,7 @@ export default function PatrolPage() {
           </div>
         )}
         {stats && stats.waitingForYou > 0 && (
-          <p className="text-center text-sm">Вас ждут <b>{stats.waitingForYou}</b> новых слов 👀</p>
+          <p className="text-center text-sm">{topic ? "В этой теме вас ждут" : "Вас ждут"} <b>{stats.waitingForYou}</b> новых слов 👀</p>
         )}
         <Button className="w-full h-12 text-base rounded-2xl" onClick={() => start.mutate()} disabled={start.isPending} data-testid="patrol-go">
           {start.isPending ? "Готовим карточки…" : "В патруль!"}
@@ -131,7 +147,7 @@ export default function PatrolPage() {
   }
 
   // ── Results ──
-  if (result) return <Results result={result} bestCombo={bestCombo} onAgain={() => start.mutate()} again={start.isPending} />;
+  if (result) return <Results result={result} bestCombo={bestCombo} onAgain={() => start.mutate()} again={start.isPending} backHref={backHref} />;
 
   const card = round.cards[index];
   const primary = user?.preferredScript === "cyrillic" && card.cyrillicPamiri ? card.cyrillicPamiri : card.latinPamiri;
@@ -140,7 +156,7 @@ export default function PatrolPage() {
   return (
     <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-4" data-testid="patrol-play">
       <div className="flex items-center gap-3 pt-2">
-        <BackToWords compact />
+        <BackToWords compact href={backHref} />
         <div className="flex-1 flex gap-1" aria-label={`Карточка ${index + 1} из ${round.cards.length}`}>
           {round.cards.map((_, i) => (
             <div key={i} className={`h-2 flex-1 rounded-full ${
@@ -191,11 +207,12 @@ export default function PatrolPage() {
   );
 }
 
-function BackToWords({ compact = false }: { compact?: boolean }) {
+function BackToWords({ compact = false, href }: { compact?: boolean; href: string }) {
+  const label = href === "/learn" ? "К урокам" : "Слова";
   return (
-    <Link href="/words">
-      <button className="flex items-center gap-1 text-sm text-muted-foreground" aria-label="К словам">
-        <ArrowLeft size={16} /> {!compact && "Слова"}
+    <Link href={href}>
+      <button className="flex items-center gap-1 text-sm text-muted-foreground" aria-label={label}>
+        <ArrowLeft size={16} /> {!compact && label}
       </button>
     </Link>
   );
@@ -266,7 +283,7 @@ function FeedbackPanel({ feedback, combo, onNext, last, finishing }: { feedback:
   );
 }
 
-function Results({ result, bestCombo, onAgain, again }: { result: Result; bestCombo: number; onAgain: () => void; again: boolean }) {
+function Results({ result, bestCombo, onAgain, again, backHref }: { result: Result; bestCombo: number; onAgain: () => void; again: boolean; backHref: string }) {
   const r = result;
   const accepted = r.decided.filter((d) => d.decision === "approved");
   const mood: Mood = r.counted || r.perfect ? "cheer" : "happy";
@@ -309,7 +326,7 @@ function Results({ result, bestCombo, onAgain, again }: { result: Result; bestCo
       <Button className="w-full h-12 text-base rounded-2xl" onClick={onAgain} disabled={again} data-testid="patrol-again">
         {again ? "Готовим карточки…" : "Ещё раунд"}
       </Button>
-      <Link href="/words"><Button variant="ghost" className="w-full">К словам</Button></Link>
+      <Link href={backHref}><Button variant="ghost" className="w-full">{backHref === "/learn" ? "К урокам" : "К словам"}</Button></Link>
     </div>
   );
 }

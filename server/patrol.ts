@@ -21,7 +21,7 @@ import { storage } from "./storage";
 import { sendError, makeRateLimiter, safeUser } from "./security";
 import { emojiResolver } from "./emoji";
 import { awardXp, canVote, settleWord, touchStreak, type Decision } from "./learning";
-import type { Word } from "@shared/schema";
+import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 type Mw = (req: Request, res: Response, next: NextFunction) => unknown;
 
@@ -81,14 +81,22 @@ const toWord = (r: any): Word => ({
 } as Word);
 
 /** Waiting community words this player can still vote on, those nearest a decision first */
-async function waitingWords(userId: string, limit: number): Promise<Word[]> {
+const WAITING_FOR = `w.verified = 0 AND w.source = 'community'
+       AND (w.added_by_user_id IS NULL OR w.added_by_user_id <> ?)
+       AND NOT EXISTS (SELECT 1 FROM word_votes v WHERE v.word_id = w.id AND v.user_id = ?)`;
+
+/** A chapter (topic) of the learning path, or undefined for any topic */
+export function asTopic(t: unknown): string | undefined {
+  return typeof t === "string" && t in CATEGORY_UNLOCKS ? t : undefined;
+}
+
+/** Waiting community words this player can still vote on, those nearest a decision first */
+async function waitingWords(userId: string, limit: number, topic?: string): Promise<Word[]> {
   if (limit <= 0) return [];
   const rows = await storage.sqlAll(
     `SELECT w.*, (SELECT COUNT(*) FROM word_votes v WHERE v.word_id = w.id) AS votes FROM words w
-     WHERE w.verified = 0 AND w.source = 'community'
-       AND (w.added_by_user_id IS NULL OR w.added_by_user_id <> ?)
-       AND NOT EXISTS (SELECT 1 FROM word_votes v WHERE v.word_id = w.id AND v.user_id = ?)
-     ORDER BY votes DESC, w.id ASC LIMIT 60`, [userId, userId]);
+     WHERE ${WAITING_FOR}${topic ? " AND w.category = ?" : ""}
+     ORDER BY votes DESC, w.id ASC LIMIT 60`, topic ? [userId, userId, topic] : [userId, userId]);
   // Mostly the words nearest a decision, with a little variety so players don't all see the same ten
   const near = rows.slice(0, Math.max(limit * 2, 12));
   return shuffle(near).slice(0, limit).map(toWord);
@@ -111,16 +119,33 @@ async function speakerLevel(userId: string): Promise<string> {
   return (rows[0]?.speaker_level as string) || "other";
 }
 
-export async function startRound(userId: string) {
+/**
+ * Known cards for a round. In a chapter of the learning path (owner, 9 Dec 2026)
+ * they come from that chapter, words the player already met first, then other
+ * chapters if the chapter is small.
+ */
+async function pickKnown(userId: string, pool: Word[], count: number, topic?: string): Promise<Word[]> {
+  if (!topic) return shuffle(pool).slice(0, count);
+  const seen = new Set((await storage.sqlAll("SELECT word_id FROM user_progress WHERE user_id = ?", [userId])).map((r: any) => num(r.word_id)));
+  const inTopic = pool.filter((w) => w.category === topic);
+  const ordered = [
+    ...shuffle(inTopic.filter((w) => seen.has(w.id))),
+    ...shuffle(inTopic.filter((w) => !seen.has(w.id))),
+    ...shuffle(pool.filter((w) => w.category !== topic)),
+  ];
+  return shuffle(ordered.slice(0, count));
+}
+
+export async function startRound(userId: string, topic?: string) {
   const voter = await canVote(userId);
   const level = await speakerLevel(userId);
   const pool = await knownWords();
   // Without a finished lesson votes can't count yet: the round is all known words (practice)
   let knownCount = voter ? (PATROL.known[level] ?? PATROL.known.other) : PATROL.size;
-  const waiting = await waitingWords(userId, PATROL.size - knownCount);
+  const waiting = await waitingWords(userId, PATROL.size - knownCount, topic);
   knownCount = Math.min(pool.length, PATROL.size - waiting.length);
 
-  const known = shuffle(pool).slice(0, knownCount);
+  const known = await pickKnown(userId, pool, knownCount, topic);
   const cards: Card[] = [];
   for (const w of known) {
     const decoy = Math.random() < PATROL.decoyShare ? decoyFor(w, pool) : undefined;
@@ -141,6 +166,7 @@ export async function startRound(userId: string) {
   for (const w of waiting) byId.set(w.id, w);
   return {
     roundId: id,
+    topic: topic ?? null,
     votesCount: voter,
     waiting: waiting.length,
     cards: order.map((c) => {
@@ -255,10 +281,10 @@ export function registerPatrolRoutes(app: Express, { requireAuth, onApproved }: 
   app.get("/api/patrol/stats", requireAuth, async (req, res) => {
     try {
       const userId = req.session.userId!;
+      const topic = asTopic(req.query.topic);
       const waiting = await storage.sqlAll(
-        `SELECT COUNT(*) AS c FROM words w WHERE w.verified = 0 AND w.source = 'community'
-           AND (w.added_by_user_id IS NULL OR w.added_by_user_id <> ?)
-           AND NOT EXISTS (SELECT 1 FROM word_votes v WHERE v.word_id = w.id AND v.user_id = ?)`, [userId, userId]);
+        `SELECT COUNT(*) AS c FROM words w WHERE ${WAITING_FOR}${topic ? " AND w.category = ?" : ""}`,
+        topic ? [userId, userId, topic] : [userId, userId]);
       return res.json({ ...(await patrolStats(userId)), waitingForYou: num(waiting[0]?.c) });
     } catch (e) { return sendError(res, e, 500); }
   });
@@ -270,7 +296,7 @@ export function registerPatrolRoutes(app: Express, { requireAuth, onApproved }: 
       // Forget this player's old unfinished rounds
       await storage.sqlRun("DELETE FROM patrol_rounds WHERE user_id = ? AND finished_at IS NULL AND created_at < ?",
         [userId, new Date(Date.now() - PATROL.roundTtlMs).toISOString()]);
-      const round = await startRound(userId);
+      const round = await startRound(userId, asTopic(req.body?.topic));
       if (round.cards.length === 0) return res.status(503).json({ error: "Пока нет слов для патруля" });
       return res.json(round);
     } catch (e) { return sendError(res, e, 500); }

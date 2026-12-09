@@ -98,6 +98,7 @@ function AppRouter() {
         <Route path="/add" component={Add} />
         <Route path="/words" component={Words} />
         <Route path="/patrol" component={Patrol} />
+        <Route path="/patrol/:topic" component={Patrol} />
         <Route path="/dictionary" component={Dictionary} />
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />

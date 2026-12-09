@@ -670,6 +670,20 @@ if (phase === "main") {
     check(bad?.fin.counted === false && bad?.fin.votesCounted === 0, "known words missed: answers on waiting words don't become votes", bad?.fin);
     check(bad?.fin.xp === 0, "no XP for missing known words", bad?.fin);
 
+    // A chapter of the learning path: its own words, and waiting words of that topic
+    const topic = "Greetings and Basics";
+    const topicLatin = new Set(dict.filter((w) => w.category === topic).map((w) => w.latinPamiri.toLowerCase()));
+    const tStats = (await users[15].c.req("GET", `/api/patrol/stats?topic=${encodeURIComponent(topic)}`)).data;
+    check(tStats.waitingForYou >= 1, "chapter stats count the topic's waiting words", tStats);
+    const tRound = await users[15].c.req("POST", "/api/patrol/start", { topic });
+    check(tRound.status === 200 && tRound.data.topic === topic, "a patrol round for one chapter", tRound.data);
+    const strays = (tRound.data.cards || []).filter((c) => meanings.has(c.latinPamiri.toLowerCase()) && !topicLatin.has(c.latinPamiri.toLowerCase()));
+    check(topicLatin.size < 10 || strays.length === 0, "a chapter round uses that chapter's dictionary words", strays.map((c) => c.latinPamiri));
+    const waitingInRound = (tRound.data.cards || []).filter((c) => !meanings.has(c.latinPamiri.toLowerCase()));
+    check(waitingInRound.length >= 1 && waitingInRound.every((c) => c.english === "patrol test" || c.russian.length > 0), "a chapter round includes the topic's waiting words", waitingInRound.length);
+    const badTopic = await users[15].c.req("POST", "/api/patrol/start", { topic: "Not a topic" });
+    check(badTopic.status === 200 && badTopic.data.topic === null, "an unknown chapter falls back to all words", badTopic.data?.topic);
+
     const skipper = await playPatrol(users[16], { waitingAnswer: "skip" });
     check(skipper?.fin.votesCounted === 0 && skipper?.fin.waitingAnswered === 0, "«Не знаю» on waiting words casts no vote", skipper?.fin);
   }
