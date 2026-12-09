@@ -24,6 +24,7 @@ import {
 import { endUserSessions } from "./sessions";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
 import { migrateExperts, registerExpertRoutes } from "./experts";
+import { migratePatrol, registerPatrolRoutes } from "./patrol";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -210,6 +211,7 @@ export async function registerRoutes(
   // A correction the server was applying when it stopped: decide it again
   await recoverInterruptedCorrections((id) => settleSuggestion(id, () => applySuggestion(id)));
   await migrateExperts();
+  await migratePatrol();
   // The vote bar was lowered (30 -> 10, 9 Dec 2026): accept what already has
   // enough votes. Only acceptances here; a word is turned down only after a new vote.
   await settleWaitingList();
@@ -220,6 +222,7 @@ export async function registerRoutes(
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   registerEmojiRoutes(app, { requireModerator });
   registerExpertRoutes(app, { requireAuth, requireModerator });
+  registerPatrolRoutes(app, { requireAuth, onApproved: rewardApprovedWord });
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
   startTelegramBot();

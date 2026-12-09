@@ -609,6 +609,71 @@ if (phase === "main") {
   const dFeed2 = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
   check(dFeed2.data.items.some((w) => w.id === dWord.id), "word still findable after undo");
 
+  section("Word patrol: known words decide whether answers count");
+  {
+    const dict = (await anon.req("GET", "/api/words")).data;
+    const meanings = new Map();
+    for (const w of dict) {
+      const k = w.latinPamiri.toLowerCase();
+      if (!meanings.has(k)) meanings.set(k, new Set());
+      meanings.get(k).add(w.russian.toLowerCase());
+    }
+    // Answer like someone who knows the dictionary; waiting words get `waitingAnswer`
+    async function playPatrol(u, { knowsWords = true, waitingAnswer = "yes" } = {}) {
+      const start = await u.c.req("POST", "/api/patrol/start");
+      if (!check(start.status === 200 && start.data.cards?.length === 10, `${u.username}: patrol round of 10 cards`, start.data)) return null;
+      check(start.data.cards.every((c) => !("kind" in c) && !("truth" in c) && !("wordId" in c)), "cards don't reveal which words are known");
+      let known = 0, waiting = 0;
+      for (const [i, c] of start.data.cards.entries()) {
+        const m = meanings.get(c.latinPamiri.toLowerCase());
+        const isDict = !!m;
+        const right = isDict && m.has(c.russian.toLowerCase());
+        const a = isDict ? ((right === knowsWords) ? "yes" : "no") : waitingAnswer;
+        const r = await u.c.req("POST", `/api/patrol/${start.data.roundId}/answer`, { index: i, answer: a });
+        check(r.status === 200, `patrol answer ${i}`, r.data);
+        if (r.data?.kind === "known") known++; else waiting++;
+        if (i === 0) {
+          check(r.data?.kind === "known", "the first card is a known word (instant feedback)", r.data);
+          const again = await u.c.req("POST", `/api/patrol/${start.data.roundId}/answer`, { index: 0, answer: "yes" });
+          check(again.status === 409, "a card can be answered only once", again.data);
+        }
+      }
+      const fin = await u.c.req("POST", `/api/patrol/${start.data.roundId}/finish`);
+      check(fin.status === 200, "patrol round finished", fin.data);
+      check(fin.data?.user && !("password" in fin.data.user), "patrol result hides password hash");
+      const twice = await u.c.req("POST", `/api/patrol/${start.data.roundId}/finish`);
+      check(twice.status === 409, "a round is finished only once");
+      return { start: start.data, fin: fin.data, known, waiting };
+    }
+
+    // A newcomer without a lesson: practice only, all known words
+    const fresh = await newUser("patrolnew");
+    const practice = await playPatrol(fresh);
+    check(practice?.start.votesCount === false && practice?.start.waiting === 0 && practice?.known === 10, "before a first lesson the patrol is practice with known words only", practice?.start);
+    check(practice?.fin.knownRight === 10 && practice?.fin.perfect && practice?.fin.xp === 10 + 5, "every known word right: +1 XP each and +5 for a perfect round", practice?.fin);
+    const other = await users[17].c.req("POST", `/api/patrol/${practice?.start.roundId}/answer`, { index: 1, answer: "yes" });
+    check(other.status === 404, "someone else's round can't be played");
+
+    // Waiting words to check
+    for (let i = 0; i < 4; i++) {
+      await users[2].c.req("POST", "/api/words", { latinPamiri: `ptl${rand(6)}`, cyrillicPamiri: "", english: "patrol test", russian: `патруль ${i}`, tajik: "", category: "Greetings and Basics" });
+    }
+    const knower = users[18];
+    const good = await playPatrol(knower, { knowsWords: true, waitingAnswer: "yes" });
+    check(good && good.waiting > 0, `a voter's round mixes in waiting words (${good?.waiting})`, good?.start);
+    check(good?.fin.counted === true && good?.fin.votesCounted > 0 && good?.fin.votesCounted <= good.waiting, `known words recognised: ${good?.fin.votesCounted} answers became votes`, good?.fin);
+    const stats = (await knower.c.req("GET", "/api/patrol/stats")).data;
+    check(stats.rounds >= 1 && stats.votes >= good?.fin.votesCounted && stats.accuracy > 0.6, "patrol stats count rounds, votes and accuracy", stats);
+
+    const guesser = users[19];
+    const bad = await playPatrol(guesser, { knowsWords: false, waitingAnswer: "no" });
+    check(bad?.fin.counted === false && bad?.fin.votesCounted === 0, "known words missed: answers on waiting words don't become votes", bad?.fin);
+    check(bad?.fin.xp === 0, "no XP for missing known words", bad?.fin);
+
+    const skipper = await playPatrol(users[16], { waitingAnswer: "skip" });
+    check(skipper?.fin.votesCounted === 0 && skipper?.fin.waitingAnswered === 0, "«Не знаю» on waiting words casts no vote", skipper?.fin);
+  }
+
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
   check(Array.isArray(lb.data) && lb.data.length > 0, "leaderboard has users");

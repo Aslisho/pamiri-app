@@ -25,6 +25,7 @@ const RanksPage = lazy(() => import("@/pages/ranks"));
 const ProfilePage = lazy(() => import("@/pages/profile"));
 const ModPage = lazy(() => import("@/pages/mod"));
 const WordsPage = lazy(() => import("@/pages/words"));
+const PatrolPage = lazy(() => import("@/pages/patrol"));
 
 function PageFallback() {
   return (
@@ -53,6 +54,7 @@ const Ranks = lazyWrap(RanksPage);
 const Profile = lazyWrap(ProfilePage);
 const Mod = lazyWrap(ModPage);
 const Words = lazyWrap(WordsPage);
+const Patrol = lazyWrap(PatrolPage);
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
@@ -95,6 +97,7 @@ function AppRouter() {
         <Route path="/learn" component={Learn} />
         <Route path="/add" component={Add} />
         <Route path="/words" component={Words} />
+        <Route path="/patrol" component={Patrol} />
         <Route path="/dictionary" component={Dictionary} />
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />
