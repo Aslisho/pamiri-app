@@ -23,6 +23,8 @@ import {
 } from "./security";
 import { endUserSessions } from "./sessions";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
+import { migrateMyWords, registerMyWordsRoutes, recordWordDecision, recordCorrectionDecision, saveVoteReason } from "./myWords";
+import { isRejectReason } from "@shared/reasons";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
 import {
   insertWordSchema, insertVoteSchema, insertNewsSchema,
@@ -151,6 +153,7 @@ async function applyClaimedSuggestion(id: number, byModerator: boolean) {
   if (suggestion && word) {
     await applySuggestionTajik(id, suggestion.wordId);
     await recordAppliedCorrection(id, byModerator ? "moderator" : "community");
+    await recordCorrectionDecision(id, "approved", byModerator ? "moderator" : "community");
     word = (await storage.getWordById(suggestion.wordId)) ?? word;
     await awardXp(suggestion.userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${word.latinPamiri}`);
   }
@@ -185,6 +188,7 @@ export async function registerRoutes(
   await migrateLearning();
   await migrateCommunity();
   await migrateVersions();
+  await migrateMyWords();
   await fillMissingTajik();
   await migrateDurability();
   // A correction the server was applying when it stopped: decide it again
@@ -194,6 +198,7 @@ export async function registerRoutes(
     onDisputeWon: (userId, latin) => awardXp(userId, SUGGESTION_APPROVED_XP, "word_suggestion", `Correction approved for: ${latin}`).then(() => {}),
   });
   registerCommunityRoutes(app, { requireAuth, requireModerator });
+  registerMyWordsRoutes(app, { requireAuth, required: async () => (await requiredVotes()).required });
   registerEmojiRoutes(app, { requireModerator });
   await initMonitor(storage);
   // Owner commands in Telegram (/status, /today, /errors…): only with TELEGRAM_BOT_TOKEN set
@@ -617,6 +622,7 @@ export async function registerRoutes(
     if (word) {
       await rewardApprovedWord(word);
       await settleVoters("word_votes", "word_id", word.id, "up", "word", word.latinPamiri);
+      await recordWordDecision(word.id, "approved", "moderator");
     }
     return res.json(word);
   });
@@ -624,7 +630,13 @@ export async function registerRoutes(
   app.post("/api/words/:id/reject", requireModerator, async (req, res) => {
     const doomed = await storage.getWordById(Number(req.params.id));
     // Before the word and its votes go: those who voted "неверно" were right
-    if (doomed && !doomed.verified) await settleVoters("word_votes", "word_id", doomed.id, "down", "word", doomed.latinPamiri);
+    if (doomed && !doomed.verified) {
+      await settleVoters("word_votes", "word_id", doomed.id, "down", "word", doomed.latinPamiri);
+      // The author sees the reason in "Мои" (picked by the moderator, or what voters said)
+      const reason = isRejectReason(req.body?.reason) ? req.body.reason : null;
+      const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
+      await recordWordDecision(doomed.id, "rejected", "moderator", reason, note);
+    }
     const deleted = await storage.rejectWord(Number(req.params.id));
     if (!deleted) return res.status(404).json({ error: "Word not found" });
     return res.json({ success: true });
@@ -660,6 +672,8 @@ export async function registerRoutes(
       const isFirstVote = !existingVotes.some(v => v.userId === userId);
 
       const vote = await storage.createVote(parsed);
+      // Why "неверно" (and how to spell it): shown to the author if the word is turned down
+      if (isUnverifiedReview) await saveVoteReason("word", parsed.wordId, userId, parsed.voteType, req.body.reason, req.body.fix);
 
       // The vote itself earns nothing: XP comes when the community decides the
       // way you voted (settleVoters), so random votes never pay. It still
@@ -764,6 +778,7 @@ export async function registerRoutes(
       }
 
       const vote = await storage.createSuggestionVote(parsed);
+      await saveVoteReason("correction", parsed.suggestionId, userId, parsed.voteType, req.body.reason, undefined);
       const decision = await settleSuggestion(parsed.suggestionId, () => applySuggestion(parsed.suggestionId));
       const updated = await storage.getSuggestionById(parsed.suggestionId);
       const xpEarned = decision !== "pending" && (decision === "approved") === (parsed.voteType === "up")
@@ -790,6 +805,11 @@ export async function registerRoutes(
     const rejected = await storage.rejectSuggestion(Number(req.params.id));
     if (!rejected) return res.status(404).json({ error: "Suggestion not found" });
     if (before?.status === "pending") await settleVoters("suggestion_votes", "suggestion_id", before.id, "down", "correction", before.latinPamiri);
+    if (before) {
+      const reason = isRejectReason(req.body?.reason) ? req.body.reason : null;
+      const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
+      await recordCorrectionDecision(before.id, "rejected", "moderator", reason, note);
+    }
     return res.json({ success: true });
   });
 
@@ -1149,6 +1169,8 @@ export async function registerRoutes(
   });
 
   app.delete("/api/admin/words/:id", requireModerator, async (req, res) => {
+    const gone = await storage.getWordById(Number(req.params.id));
+    if (gone && !gone.verified && gone.source === "community") await recordWordDecision(gone.id, "rejected", "moderator");
     const deleted = await storage.deleteWord(Number(req.params.id));
     if (!deleted) return res.status(404).json({ error: "Word not found" });
     return res.json({ success: true });

@@ -20,6 +20,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { randomUUID } from "crypto";
 import { storage, readSeedFile, seedKeyOf } from "./storage";
 import { sendError } from "./security";
+import { recordCorrectionDecision } from "./myWords";
 
 type Mw = (req: Request, res: Response, next: NextFunction) => unknown;
 export type Origin = "dictionary" | "community" | "moderator";
@@ -178,6 +179,9 @@ export async function resolveDispute(suggestionId: number, how: Resolution): Pro
     "UPDATE word_suggestions SET status = ? WHERE id = ? AND status = 'disputed'",
     [how === "dictionary" ? "rejected" : "approved", suggestionId]);
   if (claimed !== 1) return null;
+  await recordCorrectionDecision(suggestionId,
+    how === "community" ? "approved" : how === "both" ? "also" : "kept_dictionary", "moderator",
+    how === "dictionary" ? "dictionary_kept" : null);
   return how === "dictionary" ? null : s.user_id;
 }
 
