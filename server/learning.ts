@@ -417,7 +417,10 @@ export async function settleVoters(
   table: "word_votes" | "suggestion_votes", idCol: string, id: number,
   side: "up" | "down", kind: "word" | "correction", label: string,
 ) {
-  const voters = await storage.sqlAll(`SELECT user_id, vote_type FROM ${table} WHERE ${idCol} = ?`, [id]);
+  // "Пишется иначе" was neither a yes nor a no: it proposed a spelling, which is
+  // decided on its own. It is never counted as a miss (it would hurt accuracy and trust).
+  const voters = await storage.sqlAll(
+    `SELECT user_id, vote_type FROM ${table} WHERE ${idCol} = ? AND (reason IS NULL OR reason <> 'spelling')`, [id]);
   const now = new Date().toISOString();
   for (const v of voters) {
     const matched = v.vote_type === side;
@@ -445,6 +448,14 @@ export function needsKnower(d: Decision, knowers: { up: number; down: number }):
   if (d === "approved" && knowers.up === 0) return "pending";
   if (d === "rejected" && knowers.down === 0) return "pending";
   return d;
+}
+
+/**
+ * Dictionary points are evidence, not a voter: a word or correction is accepted
+ * only when at least one person also said yes.
+ */
+export function needsPerson(d: Decision, peopleUp: number): Decision {
+  return d === "approved" && peopleUp === 0 ? "pending" : d;
 }
 
 export type SettleOptions = {
@@ -481,7 +492,8 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k) + (source.points > 0 ? 1 : 0), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
-  const decision = await withExperts(needsKnower(decide(up, down, required), knowers), "word_votes", "word_id", wordId, opts);
+  const peopleUp = num(votes.find((v: any) => v.vote_type === "up")?.c);
+  const decision = await withExperts(needsPerson(needsKnower(decide(up, down, required), knowers), peopleUp), "word_votes", "word_id", wordId, opts);
   if (decision === "approved") {
     const claimed = await storage.sqlRun("UPDATE words SET verified = 1 WHERE id = ? AND verified = 0", [wordId]);
     if (claimed === 1) {
@@ -495,6 +507,7 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
     const stillThere = await storage.sqlRun("UPDATE words SET source = 'rejected' WHERE id = ? AND verified = 0 AND source <> 'rejected'", [wordId]);
     if (stillThere === 1) {
       await settleVoters("word_votes", "word_id", wordId, "down", "word", word.latinPamiri);
+      await closeCorrectionsOf(wordId);
     }
   }
   return decision;
@@ -514,7 +527,8 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
   const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k) + (source.points > 0 ? 1 : 0), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
-  const decision = await withExperts(needsKnower(decide(up, down, required), knowers), "suggestion_votes", "suggestion_id", suggestionId, opts);
+  const peopleUp = num(votes.find((v: any) => v.vote_type === "up")?.c);
+  const decision = await withExperts(needsPerson(needsKnower(decide(up, down, required), knowers), peopleUp), "suggestion_votes", "suggestion_id", suggestionId, opts);
   if (decision === "approved") {
     await onApproved();
     await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "up", "correction", s.latinPamiri);
@@ -523,6 +537,11 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
     if (claimed === 1) await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "down", "correction", s.latinPamiri);
   }
   return decision;
+}
+
+/** A word that was turned down: its open corrections can't be decided any more */
+export async function closeCorrectionsOf(wordId: number) {
+  await storage.sqlRun("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND status = 'pending'", [wordId]);
 }
 
 /** Mark a suggestion as taken; returns false if someone else already applied it */

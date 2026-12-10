@@ -186,6 +186,12 @@ async function settleWaitingList() {
   }
 }
 
+/** XP a voter really got for this decided word or correction */
+async function outcomeXp(userId: string, kind: "word" | "correction", id: number): Promise<number> {
+  const row = (await storage.sqlAll("SELECT xp FROM vote_outcomes WHERE user_id = ? AND kind = ? AND item_id = ?", [userId, kind, id]))[0];
+  return Number(row?.xp ?? 0) || 0;
+}
+
 async function rewardApprovedWord(word: Word) {
   if (!word.addedByUserId || word.source !== "community") return;
   const authorId = word.addedByUserId;
@@ -730,9 +736,8 @@ export async function registerRoutes(
 
       const decision = isUnverifiedReview ? await settleWord(parsed.wordId, rewardApprovedWord) : "approved";
       // Your vote decided it: show the reward for being right straight away
-      if (isUnverifiedReview && decision !== "pending" && (decision === "approved") === (parsed.voteType === "up")) {
-        xpEarned = CONSENSUS.reviewerAgreementXp;
-      }
+      // (only what was really given: a vote a moment after the decision earns nothing)
+      if (isUnverifiedReview && decision !== "pending") xpEarned = await outcomeXp(userId, "word", parsed.wordId);
       const word = await storage.getWordById(parsed.wordId);
       const { required } = await requiredVotes();
       return res.json({
@@ -787,6 +792,7 @@ export async function registerRoutes(
 
       const word = await storage.getWordById(parsed.wordId);
       if (!word) return res.status(404).json({ error: "Word not found" });
+      if (word.source === "rejected") return res.status(409).json({ error: "Это слово не приняли, исправить его нельзя" });
 
       const suggestion = await storage.createSuggestion(parsed);
       const tajik = typeof req.body.tajik === "string" ? req.body.tajik.trim().slice(0, 200) : undefined;
@@ -818,7 +824,8 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Нельзя голосовать за своё исправление" });
       }
 
-      if (suggestion.status !== "pending") {
+      const ofWord = await storage.getWordById(suggestion.wordId);
+      if (suggestion.status !== "pending" || !ofWord || ofWord.source === "rejected") {
         return res.status(409).json({ error: "Голосование по этому исправлению уже закончено" });
       }
       if (!(await canVote(userId))) {
@@ -828,8 +835,8 @@ export async function registerRoutes(
       const vote = await storage.createSuggestionVote(parsed);
       const decision = await settleSuggestion(parsed.suggestionId, () => applySuggestion(parsed.suggestionId));
       const updated = await storage.getSuggestionById(parsed.suggestionId);
-      const xpEarned = decision !== "pending" && (decision === "approved") === (parsed.voteType === "up")
-        ? CONSENSUS.reviewerAgreementXp : 0;
+      // Only what was really given (a vote that arrives a moment after the decision earns nothing)
+      const xpEarned = decision === "pending" ? 0 : await outcomeXp(userId, "correction", parsed.suggestionId);
       return res.json({ vote, suggestion: updated, decision, xpEarned });
     } catch (e: any) {
       return sendError(res, e, 400);

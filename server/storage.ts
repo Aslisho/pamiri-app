@@ -735,13 +735,20 @@ export class PostgresStorage implements IStorage {
   }
 
   async approveWord(id: number): Promise<Word | undefined> {
-    await this.pool.query("UPDATE words SET verified = 1 WHERE id = $1", [id]);
+    // A word the community had turned down can still be accepted by the moderator
+    await this.pool.query("UPDATE words SET verified = 1, source = CASE WHEN source = 'rejected' THEN 'community' ELSE source END WHERE id = $1", [id]);
     return this.getWordById(id);
   }
 
   async rejectWord(id: number): Promise<boolean> {
-    const result = await this.pool.query("DELETE FROM words WHERE id = $1", [id]);
-    return (result.rowCount ?? 0) > 0;
+    // A waiting word is kept as "not confirmed", like a word the community turns down;
+    // its open corrections close with it
+    const soft = await this.pool.query("UPDATE words SET source = 'rejected' WHERE id = $1 AND verified = 0", [id]);
+    if ((soft.rowCount ?? 0) > 0) {
+      await this.pool.query("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = $1 AND status = 'pending'", [id]);
+      return true;
+    }
+    return this.deleteWord(id);
   }
 
   async getUnlockedWordsForUser(userId: string): Promise<Word[]> {
@@ -1069,8 +1076,9 @@ export class PostgresStorage implements IStorage {
     );
     // Mark suggestion as approved, reject all other pending suggestions for this word
     await this.pool.query("UPDATE word_suggestions SET status = 'approved' WHERE id = $1", [id]);
+    // ("Another spelling" proposals add a form instead of replacing one, so they stay open)
     await this.pool.query(
-      "UPDATE word_suggestions SET status = 'rejected' WHERE word_id = $1 AND id != $2 AND status = 'pending'",
+      "UPDATE word_suggestions SET status = 'rejected' WHERE word_id = $1 AND id != $2 AND status = 'pending' AND kind <> 'variant'",
       [suggestion.wordId, id]
     );
     return this.getWordById(suggestion.wordId);
@@ -1309,8 +1317,8 @@ if (process.env.DATABASE_URL) {
     async getUnverifiedWords(): Promise<Word[]> { const rows = this.db.prepare("SELECT * FROM words WHERE verified = 0 AND source <> 'rejected'").all() as any[]; return rows.map(r => this.rowToWord(r)); }
     async getWordById(id: number): Promise<Word | undefined> { const row = this.db.prepare("SELECT * FROM words WHERE id = ?").get(id) as any; return row ? this.rowToWord(row) : undefined; }
     async createWord(insert: InsertWord): Promise<Word> { const now = new Date().toISOString(); const result = this.db.prepare(`INSERT INTO words (latin_pamiri, cyrillic_pamiri, english, russian, tajik, category, source, added_by_user_id, verified, upvotes_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`).run(insert.latinPamiri, insert.cyrillicPamiri || "", insert.english, insert.russian, (insert as any).tajik || "", insert.category, insert.source || "community", insert.addedByUserId || null, now); return (await this.getWordById(Number(result.lastInsertRowid)))!; }
-    async approveWord(id: number): Promise<Word | undefined> { this.db.prepare("UPDATE words SET verified = 1 WHERE id = ?").run(id); return this.getWordById(id); }
-    async rejectWord(id: number): Promise<boolean> { const result = this.db.prepare("DELETE FROM words WHERE id = ?").run(id); return result.changes > 0; }
+    async approveWord(id: number): Promise<Word | undefined> { this.db.prepare("UPDATE words SET verified = 1, source = CASE WHEN source = 'rejected' THEN 'community' ELSE source END WHERE id = ?").run(id); return this.getWordById(id); }
+    async rejectWord(id: number): Promise<boolean> { const soft = this.db.prepare("UPDATE words SET source = 'rejected' WHERE id = ? AND verified = 0").run(id); if (soft.changes > 0) { this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND status = 'pending'").run(id); return true; } return this.deleteWord(id); }
     async getUnlockedWordsForUser(userId: string): Promise<Word[]> { const user = await this.getUser(userId); if (!user) return []; const allVerified = await this.getAllVerifiedWords(); return allVerified.filter(w => { const unlock = CATEGORY_UNLOCKS[w.category]; return unlock && user.level >= unlock.level; }); }
     async getCategoriesWithUnlockInfo(userId: string): Promise<Array<{ category: string; wordCount: number; unlocked: boolean; level: number; xpRequired: number }>> { const user = await this.getUser(userId); const rows = this.db.prepare("SELECT category, COUNT(*) as cnt FROM words WHERE verified = 1 GROUP BY category").all() as any[]; const categoryCounts: Record<string, number> = {}; for (const r of rows) { categoryCounts[r.category] = r.cnt; } return Object.entries(CATEGORY_UNLOCKS).map(([category, info]) => ({ category, wordCount: categoryCounts[category] || 0, unlocked: user ? user.level >= info.level : false, level: info.level, xpRequired: info.xpRequired })); }
     async getUserProgress(userId: string): Promise<UserProgress[]> { const rows = this.db.prepare("SELECT * FROM user_progress WHERE user_id = ?").all(userId) as any[]; return rows.map(r => this.rowToProgress(r)); }
@@ -1345,7 +1353,7 @@ if (process.env.DATABASE_URL) {
     async createSuggestionVote(vote: InsertSuggestionVote): Promise<SuggestionVote> { const now = new Date().toISOString(); const existing = this.db.prepare("SELECT * FROM suggestion_votes WHERE suggestion_id = ? AND user_id = ?").get(vote.suggestionId, vote.userId) as any; if (existing) { this.db.prepare("UPDATE suggestion_votes SET vote_type = ? WHERE id = ?").run(vote.voteType, existing.id); this.recalcSuggestionVotes(vote.suggestionId); const row = this.db.prepare("SELECT * FROM suggestion_votes WHERE id = ?").get(existing.id) as any; return this.rowToSuggestionVote(row); } const result = this.db.prepare(`INSERT INTO suggestion_votes (suggestion_id, user_id, vote_type, created_at) VALUES (?, ?, ?, ?)`).run(vote.suggestionId, vote.userId, vote.voteType, now); this.recalcSuggestionVotes(vote.suggestionId); const row = this.db.prepare("SELECT * FROM suggestion_votes WHERE id = ?").get(Number(result.lastInsertRowid)) as any; return this.rowToSuggestionVote(row); }
     private recalcSuggestionVotes(suggestionId: number) { const ups = (this.db.prepare("SELECT COUNT(*) as c FROM suggestion_votes WHERE suggestion_id = ? AND vote_type = 'up'").get(suggestionId) as any).c; const downs = (this.db.prepare("SELECT COUNT(*) as c FROM suggestion_votes WHERE suggestion_id = ? AND vote_type = 'down'").get(suggestionId) as any).c; this.db.prepare("UPDATE word_suggestions SET upvotes_count = ? WHERE id = ?").run(ups - downs, suggestionId); }
     async getSuggestionVotesForSuggestion(suggestionId: number): Promise<SuggestionVote[]> { const rows = this.db.prepare("SELECT * FROM suggestion_votes WHERE suggestion_id = ?").all(suggestionId) as any[]; return rows.map(r => this.rowToSuggestionVote(r)); }
-    async approveSuggestion(id: number): Promise<Word | undefined> { const suggestion = await this.getSuggestionById(id); if (!suggestion) return undefined; this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, edited_at = ? WHERE id = ?`).run(suggestion.latinPamiri, suggestion.cyrillicPamiri, suggestion.english, suggestion.russian, new Date().toISOString(), suggestion.wordId); this.db.prepare("UPDATE word_suggestions SET status = 'approved' WHERE id = ?").run(id); this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND id != ? AND status = 'pending'").run(suggestion.wordId, id); return this.getWordById(suggestion.wordId); }
+    async approveSuggestion(id: number): Promise<Word | undefined> { const suggestion = await this.getSuggestionById(id); if (!suggestion) return undefined; this.db.prepare(`UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, edited_at = ? WHERE id = ?`).run(suggestion.latinPamiri, suggestion.cyrillicPamiri, suggestion.english, suggestion.russian, new Date().toISOString(), suggestion.wordId); this.db.prepare("UPDATE word_suggestions SET status = 'approved' WHERE id = ?").run(id); this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND id != ? AND status = 'pending' AND kind <> 'variant'").run(suggestion.wordId, id); return this.getWordById(suggestion.wordId); }
     async rejectSuggestion(id: number): Promise<boolean> { const result = this.db.prepare("UPDATE word_suggestions SET status = 'rejected' WHERE id = ?").run(id); return result.changes > 0; }
     async getAllPendingSuggestions(): Promise<(WordSuggestion & { originalWord?: Word })[]> { const rows = this.db.prepare(`SELECT s.*, w.latin_pamiri AS orig_latin, w.cyrillic_pamiri AS orig_cyrillic, w.english AS orig_english, w.russian AS orig_russian, w.tajik AS orig_tajik, w.category AS orig_category FROM word_suggestions s LEFT JOIN words w ON w.id = s.word_id WHERE s.status = 'pending' ORDER BY s.upvotes_count DESC, s.created_at ASC`).all() as any[]; return rows.map(r => ({ ...this.rowToSuggestion(r), originalWord: r.orig_latin ? { id: r.word_id, latinPamiri: r.orig_latin, cyrillicPamiri: r.orig_cyrillic, english: r.orig_english, russian: r.orig_russian, tajik: r.orig_tajik || "", category: r.orig_category, source: "", addedByUserId: null, verified: true, upvotesCount: 0, createdAt: "" } as Word : undefined })); }
   }

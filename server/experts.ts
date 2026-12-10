@@ -111,7 +111,8 @@ export async function isExpert(userId: string | undefined): Promise<boolean> {
 }
 
 /**
- * What the experts who voted on this item say: "up" or "down" when they agree
+ * What the experts who voted on this item say: "up" or "down" when they agree.
+ * An expert's "пишется иначе" is not a no: it proposes a spelling instead.
  * (or most of them do), null when no expert voted or they are split evenly.
  */
 export async function expertVerdict(
@@ -120,7 +121,7 @@ export async function expertVerdict(
   const rows = await storage.sqlAll(
     `SELECT v.vote_type, COUNT(*) AS c FROM ${table} v
      JOIN word_experts e ON e.user_id = v.user_id
-     WHERE v.${idCol} = ? GROUP BY v.vote_type`, [id]);
+     WHERE v.${idCol} = ? AND (v.reason IS NULL OR v.reason <> 'spelling') GROUP BY v.vote_type`, [id]);
   const up = Number(rows.find((r: any) => r.vote_type === "up")?.c ?? 0);
   const down = Number(rows.find((r: any) => r.vote_type === "down")?.c ?? 0);
   if (up === down) return null;
