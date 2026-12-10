@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { InstallBar } from "@/components/InstallApp";
 import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
@@ -888,6 +889,8 @@ function Trail(props: {
           </button>
         )}
         {newsOpen && latestNews?.content && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line">{latestNews.content}</p>}
+        {/* Put Deve on the phone's home screen */}
+        <InstallBar />
       </div>
 
       {/* Summit */}
