@@ -422,3 +422,42 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* ── Восхождение Барсика (2D word climb) ───────────────────────────── */
+.climb-sky { background: linear-gradient(180deg, #1b2347 0%, #3a3f78 45%, #d98a5b 100%); }
+.climb-mountains {
+  position: absolute; inset: 0; pointer-events: none; opacity: .55;
+  background-repeat: repeat-y; background-size: 100% 520px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 520' preserveAspectRatio='none'%3E%3Cpath d='M0 520 L0 380 L60 300 L110 350 L170 240 L230 330 L290 260 L350 320 L400 280 L400 520 Z' fill='%23262b55'/%3E%3Cpath d='M170 240 L150 268 L162 264 L170 280 L180 262 L192 268 Z' fill='%23eef2ff'/%3E%3Cpath d='M290 260 L274 282 L286 278 L292 290 L300 276 L310 282 Z' fill='%23eef2ff'/%3E%3Cpath d='M0 520 L0 440 L80 380 L150 430 L220 370 L300 420 L400 360 L400 520 Z' fill='%23161a3a'/%3E%3C/svg%3E");
+  transition: background-position-y .6s ease-out;
+}
+@keyframes stone-drop { from { transform: translate(-50%, -140px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@keyframes stone-crumble { 0% { transform: translate(-50%, 0) rotate(0); } 30% { transform: translate(-52%, 0) rotate(-6deg); } 100% { transform: translate(-50%, 160px) rotate(25deg); opacity: 0; } }
+@keyframes climb-timer { from { width: 100%; } to { width: 0%; } }
+@keyframes mystery-glow { 0%, 100% { box-shadow: 0 0 18px rgba(251,191,36,.45); } 50% { box-shadow: 0 0 34px rgba(251,191,36,.8); } }
+.climb-stone {
+  position: absolute; top: 38%; transform: translateX(-50%);
+  min-width: 96px; max-width: 31%; padding: 18px 10px 22px;
+  border-radius: 46% 54% 40% 60% / 60% 55% 45% 40%;
+  background: linear-gradient(180deg, #9aa3b5, #5d6577); border-bottom: 6px solid #3d4351;
+  color: #fff; font-weight: 900; font-size: 18px; line-height: 1.15; text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  animation: stone-drop .45s cubic-bezier(.3,1.4,.5,1) both; transition: filter .2s, opacity .3s;
+  overflow-wrap: anywhere;
+}
+.climb-stone:not(:disabled):active { filter: brightness(1.15); }
+.climb-stone-right { background: linear-gradient(180deg, #4fd18b, #1f8a52); border-bottom-color: #12603a; }
+.climb-stone-crumble { animation: stone-crumble .9s ease-in both; }
+.climb-stone-dim { opacity: .35; }
+.climb-mystery-stone {
+  margin: 0 auto; max-width: 320px; padding: 22px 16px; border-radius: 40% 60% 46% 54% / 40% 40% 60% 60%;
+  background: linear-gradient(180deg, #8b6bd6, #4b3a8f); border-bottom: 6px solid #2e2460;
+  animation: mystery-glow 2s ease-in-out infinite; transition: opacity .3s;
+}
+.climb-ledge {
+  position: absolute; left: 50%; bottom: 3%; width: 150px; height: 26px; transform: translateX(-50%);
+  border-radius: 50%; background: radial-gradient(ellipse at center, #4b5263, #2b303c); pointer-events: none; z-index: -1;
+}
+.climb-timer { animation-name: climb-timer; animation-timing-function: linear; animation-fill-mode: both; }
+@media (prefers-reduced-motion: reduce) {
+  .climb-stone, .climb-stone-crumble, .climb-mystery-stone { animation: none; }
+}

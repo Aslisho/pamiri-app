@@ -74,7 +74,7 @@ function RankRow({ u, isCurrentUser, t }: { u: RankedUser; isCurrentUser: boolea
 
         <div className="text-right shrink-0">
           <p className="text-sm font-bold text-primary">{u.totalXp}</p>
-          <p className="text-[10px] text-muted-foreground">XP</p>
+          <p className="text-xs text-muted-foreground">очков</p>
         </div>
       </CardContent>
     </Card>
@@ -113,8 +113,9 @@ export default function RanksPage() {
 
   return (
     <div className={`pt-16 ${me && !meShown ? "pb-52" : "pb-24"} px-4 max-w-lg mx-auto space-y-4`}>
-      <div className="pt-4 text-center">
-        <h2 className="text-lg font-bold" data-testid="text-ranks-title">{t("ranks.title")}</h2>
+      <button className="text-base font-bold text-muted-foreground h-10 pt-2" onClick={() => history.back()} data-testid="button-ranks-back">← Назад</button>
+      <div className="text-center">
+        <h2 className="text-2xl font-black" data-testid="text-ranks-title">{t("ranks.title")}</h2>
         <p className="text-sm text-muted-foreground">
           {t("ranks.subtitle")}
           {summary && summary.total > 0 && <> · {summary.total} {t("ranks.learners")}</>}
@@ -156,7 +157,7 @@ export default function RanksPage() {
       {me && !meShown && !board.isLoading && (
         <div className="fixed left-0 right-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-40 px-4" data-testid="rank-me">
           <div className="max-w-lg mx-auto">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1 pl-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1 pl-1">
               {t("ranks.yourPlace")}
             </p>
             <div className="shadow-lg rounded-lg bg-background">

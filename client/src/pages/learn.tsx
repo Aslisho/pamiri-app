@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
+import { Link } from "wouter";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -9,7 +10,7 @@ import { useLearning, refreshLearning, AUTOSTART_KEY, errorText } from "@/hooks/
 import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { Barsik, type Mood } from "@/components/Barsik";
 import { Chorkhona } from "@/components/Chorkhona";
-import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
+import { CATEGORY_ICON } from "@/lib/climb";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
 type Meaning = { russian: string; tajik: string; english: string };
@@ -49,6 +50,8 @@ const BADGE_NAMES: Record<string, string> = {
   checker_10: "Проверяющий",
   checker_50: "Зоркий глаз",
   checker_150: "Опора словаря",
+  trusted_checker: "Знаток языка",
+  expert: "Эксперт словаря",
 };
 
 // A small celebration for answers in a row
@@ -623,6 +626,8 @@ export default function LearnPage() {
   // ── Results ──────────────────────────────────────────────────────
   if (view === "results") {
     const xp = quizResult?.xpEarned ?? 0;
+    // The lesson's chapter: the chosen topic, or the topic most of the path lesson's words came from
+    const lessonTopic = selectedCategory ?? mostCommon(gameMode === "match" ? matchWords.map((w) => w.category) : questions.map((q) => q.category));
     const pct = resultTotal ? Math.round((resultScore / resultTotal) * 100) : 0;
     const [titleA, titleB] = pct === 100 ? ["Без единой", "ошибки!"] : pct >= 70 ? ["Отличный", "подъём!"] : ["Каждый шаг", "ведёт вверх"];
     const unlocks: string[] = quizResult?.newUnlocks || [];
@@ -642,22 +647,20 @@ export default function LearnPage() {
             </h1>
             <p className="text-muted-foreground mt-1">{resultScore} из {resultTotal} правильно</p>
 
-            <div className="grid grid-cols-3 gap-3 mt-7">
+            <div className="grid grid-cols-2 gap-3 mt-7">
               {[
-                { label: "Опыт", value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
-                { label: "Подъём", value: `+${metresFromXp(xp)} м`, cls: "border-accent/50", txt: "text-accent", id: "text-metres" },
-                { label: "Точность", value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
+                { label: "Очки", value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
+                { label: "Правильно", value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
               ].map((s) => (
                 <div key={s.label} className={`tile !rounded-2xl border ${s.cls} overflow-hidden`}>
-                  <div className="mono-label pt-3 !tracking-[0.14em]">{s.label}</div>
+                  <div className="pt-3 text-sm font-bold text-muted-foreground">{s.label}</div>
                   <div className={`font-display font-black text-[22px] pt-1 pb-3 animate-scorepop ${s.txt}`} data-testid={s.id}>{s.value}</div>
                 </div>
               ))}
             </div>
 
             <p className="text-sm text-muted-foreground mt-5">
-              Ваша высота: <b className="text-foreground">{formatMetres(altitudeFromXp(user.totalXp))}</b>
-              {learning && <> · цель дня {Math.min(learning.xpToday, learning.dailyGoal)}/{learning.dailyGoal} XP</>}
+              {learning && <>Цель на сегодня: <b className="text-foreground">{Math.min(learning.xpToday, learning.dailyGoal)} из {learning.dailyGoal}</b> очков</>}
             </p>
 
             {(unlocks.length > 0 || badges.length > 0) && (
@@ -665,7 +668,7 @@ export default function LearnPage() {
                 {unlocks.map((c) => (
                   <div key={c} className="tile p-3 flex items-center gap-3 animate-bounce-in">
                     <span className="text-2xl" aria-hidden="true">{CATEGORY_ICON[c] ?? "⛺"}</span>
-                    <span className="font-bold">Новый лагерь: {getCategoryName(c, lang)}</span>
+                    <span className="font-bold">Новая тема открыта: {getCategoryName(c, lang)}</span>
                   </div>
                 ))}
                 {badges.map((b) => (
@@ -676,6 +679,7 @@ export default function LearnPage() {
                 ))}
               </div>
             )}
+            {lessonTopic && <ClimbInvite topic={lessonTopic} lang={lang} />}
           </div>
         </div>
         <div className="border-t-2 border-border bg-card">
@@ -787,6 +791,38 @@ function Bubble({ mood, children }: { mood: Mood; children: ReactNode }) {
   );
 }
 
+function mostCommon(items: (string | undefined)[]): string | null {
+  const counts = new Map<string, number>();
+  for (const i of items) if (i) counts.set(i, (counts.get(i) ?? 0) + 1);
+  let best: string | null = null, n = 0;
+  counts.forEach((c, k) => { if (c > n) { best = k; n = c; } });
+  return best;
+}
+
+/** After a lesson: play the games with the same chapter's words */
+function ClimbInvite({ topic, lang }: { topic: string; lang: any }) {
+  const { data } = useQuery<{ waitingForYou: number }>({
+    queryKey: ["/api/patrol/stats", topic],
+    queryFn: async () => (await apiRequest("GET", `/api/patrol/stats?topic=${encodeURIComponent(topic)}`)).json(),
+  });
+  return (
+    <Link href={`/games/${encodeURIComponent(topic)}`}>
+      <button className="mt-6 w-full tile p-3 flex items-center gap-3 text-left border-2 !border-primary/50" data-testid="games-invite">
+        <span className="text-3xl" aria-hidden="true">🎮</span>
+        <span className="flex-1">
+          <span className="block font-bold">Сыграйте словами темы: {getCategoryName(topic, lang)}</span>
+          <span className="block text-xs text-muted-foreground">
+            {data && data.waitingForYou > 0
+              ? `Полёт и восхождение Барсика. ${data.waitingForYou} новых слов ждут проверки ✨`
+              : "Полёт и восхождение Барсика с этими словами"}
+          </span>
+        </span>
+        <span className="text-primary font-bold" aria-hidden="true">▶</span>
+      </button>
+    </Link>
+  );
+}
+
 // ═════════════════════════════════════════════════════════════════════
 function Confetti() {
   const colors = ["#F29A2E", "#D2353F", "#2B4BA8", "#2E8B57", "#F6C453"];
@@ -894,7 +930,7 @@ function Trail(props: {
       <div className="text-center pt-6 pb-2 px-4">
         <Flag className="mx-auto text-primary glow-text" size={28} />
         <p className="font-display font-black text-base mt-1">Пик Исмоили Сомони</p>
-        <p className="mono-label mt-1">{formatMetres(PEAK_ALTITUDE)} · свободный разговор</p>
+        <p className="text-sm text-muted-foreground font-semibold mt-1">Вершина · свободный разговор</p>
       </div>
 
       {/* The trail */}
@@ -939,9 +975,6 @@ function Trail(props: {
                 <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold font-display ${c.unlocked ? "" : "text-muted-foreground"}`}>
                   {getCategoryName(c.category, lang)}
                 </p>
-                <span className={`absolute top-7 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} mono-label !tracking-[0.08em] whitespace-nowrap ${isCurrent ? "hidden" : ""}`}>
-                  {formatMetres(altitudeFromXp(c.xpRequired))}
-                </span>
                 {isCurrent && (
                   <span className={`absolute top-2 ${altitudeLeft ? "left-[82px]" : "right-[82px]"}`} aria-hidden="true">
                     <Barsik mood="idle" size={58} />
@@ -956,7 +989,7 @@ function Trail(props: {
       {/* Base camp */}
       <div className="text-center pt-4 px-4">
         <p className="font-display font-black text-base">Хорог</p>
-        <p className="mono-label mt-1">{formatMetres(BASE_ALTITUDE)} · начало пути</p>
+        <p className="text-sm text-muted-foreground font-semibold mt-1">Начало пути</p>
       </div>
 
       {/* The main action, in thumb reach */}
@@ -974,17 +1007,17 @@ function Trail(props: {
                 <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(26,13,3,.2)" strokeWidth="5" />
                 <circle cx="22" cy="22" r="18" fill="none" stroke="#1a0d03" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${goalPct * 113} 113`} />
               </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold">
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-extrabold">
                 {learning?.goalReached ? <Check size={16} strokeWidth={3.5} /> : `${learning?.xpToday ?? 0}`}
               </span>
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block font-display font-black text-[17px] leading-tight">{busy ? "Собираем рюкзак…" : "Урок по пути"}</span>
-              <span className="block text-xs font-bold opacity-75 truncate">
+              <span className="block font-display font-black text-[19px] leading-tight">{busy ? "Секунду…" : learning?.goalReached ? "Ещё урок" : "▶ Начать урок"}</span>
+              <span className="block text-sm font-bold opacity-80 truncate">
                 {learning
                   ? learning.goalReached
-                    ? "Цель дня выполнена · можно ещё"
-                    : `${learning.xpToday}/${learning.dailyGoal} XP сегодня${learning.dueReviews ? ` · ${learning.dueReviews} на повтор` : ""}`
+                    ? "Цель на сегодня выполнена! 🎉"
+                    : `Сегодня ${learning.xpToday} из ${learning.dailyGoal} очков · 3 минуты`
                   : "3 минуты"}
               </span>
             </span>
@@ -1002,7 +1035,7 @@ function Trail(props: {
                 <span className="w-16 h-16 rounded-2xl bg-primary/15 flex items-center justify-center text-4xl" aria-hidden="true">{CATEGORY_ICON[sheetCamp.category] ?? "⛺"}</span>
                 <div>
                   <h2 className="font-display font-black text-xl leading-tight">{getCategoryName(sheetCamp.category, lang)}</h2>
-                  <p className="text-sm text-muted-foreground font-semibold">{sheetCamp.wordCount} {wordsWord(sheetCamp.wordCount)} · {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}</p>
+                  <p className="text-base text-muted-foreground font-semibold">{sheetCamp.wordCount} {wordsWord(sheetCamp.wordCount)}</p>
                 </div>
               </div>
               {startError && !busy && (
@@ -1013,25 +1046,34 @@ function Trail(props: {
                   <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => { setPressed("learn"); props.onLearnTopic(sheetCamp.category); }} data-testid="button-learn-topic">
                     {pressed === "learn" ? <><Loader2 size={20} className="animate-spin" /> Загружаем слова…</> : <><BookOpen size={20} /> Учить слова</>}
                   </button>
-                  <p className="text-[11px] text-muted-foreground text-center -mt-1">Новые слова на карточках, потом короткие вопросы</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
-                      {pressed === "quiz" ? <Loader2 size={18} className="animate-spin" /> : <RotateCcw size={18} />} Тест
+                  <p className="text-sm text-muted-foreground text-center -mt-1">Новые слова с картинками, потом простые вопросы</p>
+                  <Link href={`/games/${encodeURIComponent(sheetCamp.category)}`}>
+                    <button className="btn-3d btn-snow w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy || sheetCamp.wordCount < 3} data-testid="button-games-topic">
+                      <span aria-hidden="true">🎮</span> Играть с этими словами
                     </button>
-                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
-                      {pressed === "match" ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />} Пары
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 -mt-1 text-[11px] text-muted-foreground text-center">
-                    <p>Проверьте, что уже знаете</p>
-                    <p>Соедините слово и перевод</p>
-                  </div>
+                  </Link>
+                  {/* Two more exercises, folded so the sheet shows two clear choices */}
+                  <details className="group pt-1">
+                    <summary className="list-none cursor-pointer text-center text-sm font-bold text-muted-foreground py-1" data-testid="button-more-exercises">
+                      Ещё упражнения <span className="group-open:hidden">▾</span><span className="hidden group-open:inline">▴</span>
+                    </summary>
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <button className="btn-3d btn-snow h-14 flex flex-col items-center justify-center leading-tight" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
+                        <span className="flex items-center gap-1.5 font-bold">{pressed === "quiz" ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />} Повторить</span>
+                        <span className="text-xs text-muted-foreground font-semibold">что уже знаю</span>
+                      </button>
+                      <button className="btn-3d btn-snow h-14 flex flex-col items-center justify-center leading-tight" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
+                        <span className="flex items-center gap-1.5 font-bold">{pressed === "match" ? <Loader2 size={16} className="animate-spin" /> : <Shuffle size={16} />} Пары</span>
+                        <span className="text-xs text-muted-foreground font-semibold">слово + перевод</span>
+                      </button>
+                    </div>
+                  </details>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl bg-muted p-4">
                   <Lock className="text-muted-foreground shrink-0" />
                   <p className="text-sm font-semibold">
-                    Лагерь откроется, когда урок по пути дойдёт сюда или вы подниметесь на {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}.
+                    Эта тема пока закрыта. Нажимайте «Начать урок» — и она скоро откроется! 🔓
                   </p>
                 </div>
               )}

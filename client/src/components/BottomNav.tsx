@@ -1,14 +1,16 @@
 import { Link, useLocation } from "wouter";
-import { Mountain, BookOpenText, Plus, Trophy, UserRound } from "lucide-react";
+import { Mountain, BookOpenText, Plus, UserRound, Gamepad2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { TranslationKey } from "@/lib/translations";
 
+// Five tabs, not six (owner, 10 Dec 2026: "simple, like for kids"). The
+// leaderboard lives in Profile and on the games page.
 const tabs: { path: string; icon: typeof Mountain; labelKey: TranslationKey; center?: boolean }[] = [
   { path: "/learn", icon: Mountain, labelKey: "nav.learn" },
   { path: "/dictionary", icon: BookOpenText, labelKey: "nav.dictionary" },
   { path: "/words", icon: Plus, labelKey: "nav.words", center: true },
-  { path: "/ranks", icon: Trophy, labelKey: "nav.ranks" },
+  { path: "/games", icon: Gamepad2, labelKey: "nav.games" },
   { path: "/profile", icon: UserRound, labelKey: "nav.profile" },
 ];
 
@@ -26,7 +28,7 @@ export function BottomNav() {
     >
       <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
         {tabs.map((tab) => {
-          const isActive = location === tab.path;
+          const isActive = location === tab.path || location.startsWith(tab.path + "/") || (tab.path === "/games" && /^\/(flight|climb)/.test(location)) || (tab.path === "/profile" && location === "/ranks") || (tab.path === "/words" && location === "/add");
           const Icon = tab.icon;
           return (
             <Link key={tab.path} href={tab.path}>
@@ -36,19 +38,19 @@ export function BottomNav() {
                 className="w-full h-full flex flex-col items-center justify-center gap-0.5"
               >
                 {tab.center ? (
-                  <span className="btn-3d btn-apricot w-11 h-9 flex items-center justify-center !rounded-xl" aria-hidden="true">
-                    <Icon size={22} strokeWidth={3} />
+                  <span className="btn-3d btn-apricot w-12 h-10 flex items-center justify-center !rounded-xl" aria-hidden="true">
+                    <Icon size={24} strokeWidth={3} />
                   </span>
                 ) : (
                   <span
-                    className={`w-12 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                    className={`w-12 h-9 rounded-xl flex items-center justify-center transition-colors ${
                       isActive ? "bg-primary/15 text-primary shadow-[0_0_18px_rgba(249,115,22,.25)]" : "text-muted-foreground"
                     }`}
                   >
-                    <Icon size={21} strokeWidth={isActive ? 2.6 : 2} />
+                    <Icon size={23} strokeWidth={isActive ? 2.6 : 2} />
                   </span>
                 )}
-                <span className={`text-[11px] ${isActive ? "font-extrabold text-foreground" : "font-semibold text-muted-foreground"}`}>
+                <span className={`text-[13px] leading-none ${isActive ? "font-extrabold text-foreground" : "font-semibold text-muted-foreground"}`}>
                   {t(tab.labelKey)}
                 </span>
               </button>

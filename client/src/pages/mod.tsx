@@ -19,7 +19,7 @@ const TAB_HELP: Record<Tab, string> = {
   suggestions: "Исправления, за которые ещё голосуют. Вы можете принять или отклонить их сразу.",
   disputed: "Сообщество хочет изменить словарное слово. Сравните варианты и решите, что показывать.",
   emoji: "Картинки к словам для уроков. Картинка подбирается по значению слова; здесь её можно заменить или убрать.",
-  users: "Кто в сообществе: носители, откуда люди, и список всех участников.",
+  users: "Кто в сообществе: носители, откуда люди, эксперты и список всех участников.",
   reports: "Ошибки в приложении и сообщения от участников. Отметьте решённые.",
 };
 
@@ -76,7 +76,7 @@ export default function ModPage() {
       {activeTab === "suggestions" && <SuggestionsTab />}
       {activeTab === "disputed" && <DisputedTab />}
       {activeTab === "emoji" && <EmojiTab />}
-      {activeTab === "users" && <><CommunitySummary /><UsersTab /></>}
+      {activeTab === "users" && <><CommunitySummary /><ExpertsCard /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
   );
@@ -101,6 +101,127 @@ function CommunitySummary() {
           <div className="flex flex-wrap gap-1">
             {data.places.map((p) => (
               <span key={p.place} className="text-[11px] bg-muted rounded-full px-2 py-0.5">{p.place} · {p.count}</span>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ===== TRUSTED EXPERTS: their vote decides a word at once ===== */
+interface ExpertRow { id: string; username: string; displayName: string; hometown: string }
+interface CandidateRow extends ExpertRow { votes: number; decided: number; matched: number }
+interface ApplicationRow extends CandidateRow { note: string; native: boolean }
+
+function ExpertsCard() {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const { data } = useQuery<{
+    experts: (ExpertRow & { addedAt: string })[]; candidates: CandidateRow[]; applications: ApplicationRow[]; trusted: ExpertRow[];
+    trustedRule: { weight: number; native: { decided: number; matchedPercent: number }; other: { decided: number; matchedPercent: number } };
+  }>({
+    queryKey: ["/api/admin/experts"],
+    queryFn: async () => (await apiRequest("GET", "/api/admin/experts")).json(),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/admin/experts"] });
+  const add = useMutation({
+    mutationFn: async (username: string) => (await apiRequest("POST", "/api/admin/experts", { username })).json(),
+    onSuccess: () => { setName(""); setError(""); refresh(); },
+    onError: (e: any) => setError(String(e?.message || "Не получилось").replace(/^\d+:\s*/, "")),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/admin/experts/${id}`)).json(),
+    onSuccess: refresh,
+  });
+  const decline = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("POST", `/api/admin/experts/applications/${id}/decline`)).json(),
+    onSuccess: refresh,
+  });
+  if (!data) return null;
+  return (
+    <Card data-testid="experts-card">
+      <CardContent className="pt-4 pb-4 space-y-3 text-sm">
+        <div>
+          <p className="font-semibold">Эксперты</p>
+          <p className="text-xs text-muted-foreground">
+            Голос эксперта решает сразу: 👍 добавляет новое слово или исправление, 👎 убирает его. Люди подают заявку сами в «Слова»; вам остаётся нажать «Принять».
+          </p>
+        </div>
+        {data.applications.length > 0 && (
+          <div className="space-y-2" data-testid="expert-applications">
+            <p className="text-xs font-semibold">Заявки ({data.applications.length})</p>
+            {data.applications.map((a) => (
+              <div key={a.id} className="rounded-lg bg-muted p-2 space-y-1">
+                <p className="text-xs">
+                  <b>{a.username}</b>{a.native && " · носитель"}{a.hometown && ` · ${a.hometown}`}
+                  <span className="text-muted-foreground"> · голосов {a.votes}{a.decided > 0 && `, совпало ${a.matched} из ${a.decided}`}</span>
+                </p>
+                <p className="text-xs text-muted-foreground whitespace-pre-wrap">{a.note}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" className="h-7 px-3 text-xs" disabled={add.isPending} onClick={() => add.mutate(a.username)} data-testid={`accept-expert-${a.username}`}>
+                    Принять
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-3 text-xs" disabled={decline.isPending} onClick={() => decline.mutate(a.id)}>
+                    Не сейчас
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {data.experts.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Пока нет экспертов.</p>
+        ) : (
+          <div className="space-y-1">
+            {data.experts.map((x) => (
+              <div key={x.id} className="flex items-center justify-between gap-2" data-testid={`expert-${x.username}`}>
+                <span className="truncate">{x.username}{x.hometown && <span className="text-muted-foreground text-xs"> · {x.hometown}</span>}</span>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-destructive" disabled={remove.isPending}
+                  onClick={() => { if (confirm(`Убрать ${x.username} из экспертов?`)) remove.mutate(x.id); }}>
+                  Убрать
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate(name.trim()); }}>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Имя пользователя"
+            className="flex-1 min-w-0 rounded-md border border-border bg-background px-2 py-1 text-sm"
+            data-testid="input-expert-username"
+          />
+          <Button type="submit" size="sm" disabled={add.isPending || !name.trim()} data-testid="button-add-expert">Добавить</Button>
+        </form>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <div className="space-y-1">
+          <p className="text-xs font-semibold">Знатоки языка (появляются сами, голос ×5)</p>
+          <p className="text-[11px] text-muted-foreground">
+            Носители, у которых не меньше {data.trustedRule.native.decided} решённых слов и {data.trustedRule.native.matchedPercent}% совпадений с решением (остальные: {data.trustedRule.other.decided} слов и {data.trustedRule.other.matchedPercent}%).
+            Их голос считается за {data.trustedRule.weight}. Ничего делать не нужно.
+          </p>
+          {data.trusted.length === 0
+            ? <p className="text-xs text-muted-foreground">Пока никого: появятся, когда слова начнут решаться.</p>
+            : <div className="flex flex-wrap gap-1">{data.trusted.map((t) => (
+                <span key={t.id} className="text-[11px] bg-muted rounded-full px-2 py-0.5">{t.username}</span>
+              ))}</div>}
+        </div>
+        {data.candidates.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs font-semibold">Носители, которые проверяют больше всех</p>
+            {data.candidates.slice(0, 10).map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate">
+                  {c.username}{c.hometown && <span className="text-muted-foreground"> · {c.hometown}</span>}
+                  <span className="text-muted-foreground"> · голосов {c.votes}{c.decided > 0 && `, совпало ${c.matched} из ${c.decided}`}</span>
+                </span>
+                <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" disabled={add.isPending}
+                  onClick={() => add.mutate(c.username)}>
+                  Сделать экспертом
+                </Button>
+              </div>
             ))}
           </div>
         )}

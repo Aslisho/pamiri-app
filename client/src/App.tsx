@@ -25,6 +25,9 @@ const RanksPage = lazy(() => import("@/pages/ranks"));
 const ProfilePage = lazy(() => import("@/pages/profile"));
 const ModPage = lazy(() => import("@/pages/mod"));
 const WordsPage = lazy(() => import("@/pages/words"));
+const ClimbPage = lazy(() => import("@/pages/climb"));
+const FlightPage = lazy(() => import("@/pages/flight"));
+const GamesPage = lazy(() => import("@/pages/games"));
 
 function PageFallback() {
   return (
@@ -53,6 +56,9 @@ const Ranks = lazyWrap(RanksPage);
 const Profile = lazyWrap(ProfilePage);
 const Mod = lazyWrap(ModPage);
 const Words = lazyWrap(WordsPage);
+const Climb = lazyWrap(ClimbPage);
+const Flight = lazyWrap(FlightPage);
+const Games = lazyWrap(GamesPage);
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
@@ -78,7 +84,8 @@ function AppRouter() {
     return (
       <Switch>
         <Route path="/" component={Landing} />
-        <Route path="/login" component={LoginPage} />
+        <Route path="/login">{() => <LoginPage />}</Route>
+        <Route path="/signup">{() => <LoginPage startMode="register" />}</Route>
         <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={Dictionary} />
         <Route><Redirect to="/" /></Route>
@@ -92,9 +99,17 @@ function AppRouter() {
       <Switch>
         <Route path="/"><Redirect to="/learn" /></Route>
         <Route path="/home"><Redirect to="/learn" /></Route>
+        <Route path="/signup"><Redirect to="/learn" /></Route>
+        <Route path="/login"><Redirect to="/learn" /></Route>
         <Route path="/learn" component={Learn} />
         <Route path="/add" component={Add} />
         <Route path="/words" component={Words} />
+        <Route path="/climb" component={Climb} />
+        <Route path="/climb/:topic" component={Climb} />
+        <Route path="/flight" component={Flight} />
+        <Route path="/flight/:topic" component={Flight} />
+        <Route path="/games" component={Games} />
+        <Route path="/games/:topic" component={Games} />
         <Route path="/dictionary" component={Dictionary} />
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />

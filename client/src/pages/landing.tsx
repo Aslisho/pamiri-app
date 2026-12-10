@@ -39,7 +39,7 @@ export default function LandingPage() {
           <span className="font-display font-black text-lg">Deve</span>
         </span>
         <Link href="/login">
-          <span className="text-sm font-bold text-primary cursor-pointer" data-testid="link-login">Войти</span>
+          <span className="text-base font-bold text-primary cursor-pointer px-3 py-1.5 rounded-full border-2 border-primary/50" data-testid="link-login">Войти</span>
         </Link>
       </header>
 
@@ -72,7 +72,7 @@ export default function LandingPage() {
               style={{ left: `${o.x}%`, top: `${o.y}%` }}
             >
               <span className={`block word-text text-[13px] leading-tight ${i === lit ? "text-flame" : "text-foreground/85"}`}>{o.sgh}</span>
-              {i === lit && <span className="block text-[11px] text-muted-foreground font-medium">{o.ru}</span>}
+              {i === lit && <span className="block text-xs text-muted-foreground font-medium">{o.ru}</span>}
             </div>
           ))}
           <div className="absolute right-0 bottom-[-8px]">
@@ -110,7 +110,7 @@ export default function LandingPage() {
         )}
 
         <div className="mt-auto pt-7 space-y-3">
-          <Link href="/login">
+          <Link href="/signup">
             <button className="btn-3d btn-apricot w-full h-14 text-base font-display font-black" data-testid="button-start">
               Учить шугнанский
             </button>

@@ -1,16 +1,13 @@
 import { Link } from "wouter";
-import { Moon, Sun, Shield, Flame, Mountain } from "lucide-react";
+import { Shield, Flame, Globe } from "lucide-react";
 import { AppIcon } from "./AppIcon";
 import { useUser } from "@/contexts/UserContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useLearning } from "@/hooks/use-learning";
-import { altitudeFromXp, formatMetres } from "@/lib/climb";
 import { Explain } from "./HelpTip";
 
 export function TopBar() {
   const { user } = useUser();
-  const { theme, toggleTheme } = useTheme();
   const { lang, toggleLang } = useLanguage();
   const { data: learning } = useLearning();
 
@@ -30,42 +27,25 @@ export function TopBar() {
 
         <div className="flex items-center gap-1.5">
           <Explain
-            title={`Серия: ${streak} дн.`}
+            title={`${streak} ${daysWord(streak)} подряд`}
             text={studied
-              ? "Сколько дней подряд вы занимаетесь. Сегодня вы уже занимались — огонёк горит."
-              : "Сколько дней подряд вы занимаетесь. Пройдите урок сегодня, чтобы серия не прервалась."}
-            className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold whitespace-nowrap ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
+              ? "Столько дней подряд вы учитесь. Сегодня огонёк уже горит — молодец!"
+              : "Столько дней подряд вы учитесь. Пройдите один урок сегодня, чтобы огонёк загорелся."}
+            className={`flex items-center gap-1 h-9 px-3 rounded-full text-base font-extrabold whitespace-nowrap ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
             testId="text-streak"
           >
-            <Flame size={17} fill={studied ? "currentColor" : "none"} />
+            <Flame size={19} fill={studied ? "currentColor" : "none"} />
             {streak}
           </Explain>
-          <Explain
-            title="Высота — ваш опыт"
-            text="За каждый урок и проверенное слово вы получаете опыт (XP) и поднимаетесь выше по тропе: от Хорога к пику Исмоили Сомони. Новые темы открываются по пути."
-            className="flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold text-accent whitespace-nowrap"
-            testId="text-altitude"
-          >
-            <Mountain size={16} />
-            {formatMetres(altitudeFromXp(user.totalXp))}
-          </Explain>
-
           <button
             onClick={toggleLang}
-            className="h-8 px-2 rounded-full text-xs font-bold text-muted-foreground hover:text-foreground"
+            className="h-9 px-2.5 rounded-full text-sm font-bold text-muted-foreground hover:text-foreground flex items-center gap-1 border border-border"
             data-testid="lang-toggle"
-            title="Язык интерфейса: русский, шугнанский, тоҷикӣ"
-            aria-label="Сменить язык интерфейса"
+            title="Язык: русский, шугнанский, тоҷикӣ"
+            aria-label="Сменить язык"
           >
+            <Globe size={15} />
             {lang === "ru" ? "РУ" : lang === "sgh" ? "ШУ" : "ТҶ"}
-          </button>
-          <button
-            onClick={toggleTheme}
-            className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
-            data-testid="theme-toggle"
-            aria-label={theme === "dark" ? "Дневная тема" : "Ночная тема"}
-          >
-            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           {user.role === "moderator" && (
             <Link href="/mod">
@@ -78,4 +58,12 @@ export function TopBar() {
       </div>
     </header>
   );
+}
+
+/** 1 день, 2 дня, 5 дней */
+function daysWord(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "день";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "дня";
+  return "дней";
 }
