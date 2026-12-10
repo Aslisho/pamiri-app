@@ -156,8 +156,21 @@ export async function makeMain(versionId: string): Promise<WordVersion | null> {
   // The word lessons show comes first, so a stop half way never leaves the
   // word without its new form; then the history catches up.
   await showVersion(v);
+  // Choosing between spellings people use ("также говорят"): the one shown until now
+  // stays one of them. Otherwise (undo, a corrected form) it becomes an old version.
+  const demoteTo = v.status === "also" ? "also" : "old";
   await storage.sqlRun("UPDATE word_versions SET status = 'main', decided_at = ? WHERE id = ?", [nowIso(), v.id]);
-  await storage.sqlRun("UPDATE word_versions SET status = 'old', decided_at = ? WHERE word_id = ? AND status = 'main' AND id <> ?", [nowIso(), v.wordId, v.id]);
+  await storage.sqlRun("UPDATE word_versions SET status = ?, decided_at = ? WHERE word_id = ? AND status = 'main' AND id <> ?", [demoteTo, nowIso(), v.wordId, v.id]);
+  if (v.status === "also") {
+    // The moderator's choice counts as settled: the spelling poll changes it only with a strong, lasting lead
+    const now = nowIso();
+    try {
+      await storage.sqlRun(
+        `INSERT INTO form_state (word_id, leader_id, leader_since, settled_id, settled_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (word_id) DO UPDATE SET settled_id = excluded.settled_id, settled_at = excluded.settled_at`,
+        [v.wordId, v.id, now, v.id, now]);
+    } catch { /* spelling poll not set up yet */ }
+  }
   return { ...v, status: "main" };
 }
 

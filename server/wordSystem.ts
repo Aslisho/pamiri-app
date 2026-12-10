@@ -184,13 +184,21 @@ export async function formPoll(wordId: number, userId?: string): Promise<FormPol
   };
 }
 
-/** Show this form first; the form shown until now stays as "также говорят" */
+/**
+ * Show this form first; the form shown until now stays as "также говорят".
+ * Forms are spellings of one meaning: only the spelling changes, the meaning
+ * stays as it is now (a meaning fixed after the form was added is kept).
+ */
 async function showFirst(versionId: string) {
   const row = (await storage.sqlAll("SELECT * FROM word_versions WHERE id = ?", [versionId]))[0];
   if (!row || row.status === "main") return;
+  const w = (await storage.sqlAll("SELECT english, russian, tajik FROM words WHERE id = ?", [row.word_id]))[0];
+  const meaning = w ? { english: w.english, russian: w.russian, tajik: w.tajik || "" } : { english: row.english, russian: row.russian, tajik: row.tajik || "" };
+  await storage.sqlRun("UPDATE word_versions SET english = ?, russian = ?, tajik = ? WHERE id = ?",
+    [meaning.english, meaning.russian, meaning.tajik, versionId]);
   await showVersion({
     id: row.id, wordId: num(row.word_id), latinPamiri: row.latin_pamiri, cyrillicPamiri: row.cyrillic_pamiri || "",
-    english: row.english, russian: row.russian, tajik: row.tajik || "", origin: row.origin, source: row.source,
+    ...meaning, origin: row.origin, source: row.source,
     status: row.status, suggestionId: row.suggestion_id ?? null, createdBy: row.created_by ?? null, createdAt: row.created_at, decidedAt: row.decided_at ?? null,
   });
   await storage.sqlRun("UPDATE word_versions SET status = 'also', decided_at = ? WHERE word_id = ? AND status = 'main'", [nowIso(), row.word_id]);

@@ -681,6 +681,76 @@ if (phase === "main") {
   const dFeed2 = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
   check(dFeed2.data.items.some((w) => w.id === dWord.id), "word still findable after undo");
 
+  section("Word system audit (10 Dec 2026): fair votes, nothing lost or left open");
+  {
+    const au = [];
+    for (let i = 0; i < 5; i++) { const u = await newUser("aud"); await playQuiz(u); au.push(u); }
+    const [wAuthor, ex, v1, v2, v3] = au;
+    await mod.c.req("POST", "/api/admin/experts", { username: ex.username });
+    const mk = async (extra = {}) => (await wAuthor.c.req("POST", "/api/words", { ...newWord, latinPamiri: `aud${rand(6)}`, russian: `проверка ${rand(4)}`, ...extra })).data;
+
+    // An expert's «пишется иначе» proposes a spelling; it does not turn the word down
+    const a1 = await mk();
+    const sp = await ex.c.req("POST", `/api/words/${a1.id}/vote`, { voteType: "down", reason: "spelling", fix: `audfix${rand(4)}` });
+    check(sp.data?.decision === "pending", "an expert's «пишется иначе» does not turn the word down", sp.data);
+
+    // A «пишется иначе» voter is not counted as wrong when the word is accepted
+    const a2 = await mk();
+    await v1.c.req("POST", `/api/words/${a2.id}/vote`, { voteType: "down", reason: "spelling", fix: `audsp${rand(4)}` });
+    await ex.c.req("POST", `/api/words/${a2.id}/vote`, { voteType: "up" });
+    const c1 = await v1.c.req("GET", "/api/me/checking");
+    check(!c1.data.unseen.items.some((it) => it.kind === "word" && it.id === a2.id), "«пишется иначе» is not marked as a miss", c1.data);
+
+    // Approving a meaning fix leaves another spelling open
+    const a3 = await mk();
+    await ex.c.req("POST", `/api/words/${a3.id}/vote`, { voteType: "up" });
+    const vr = await v1.c.req("POST", `/api/words/${a3.id}/suggest`, { kind: "variant", latinPamiri: `audv${rand(4)}`, english: a3.english, russian: a3.russian });
+    const fx = await v2.c.req("POST", `/api/words/${a3.id}/suggest`, { latinPamiri: a3.latinPamiri, english: a3.english, russian: "новое значение" });
+    await mod.c.req("POST", `/api/suggestions/${fx.data.suggestion.id}/approve`);
+    const sl = await v3.c.req("GET", `/api/words/${a3.id}/suggestions`);
+    check(sl.data.find((s) => s.id === vr.data.suggestion.id)?.status === "pending", "another spelling stays open after a meaning fix", sl.data);
+
+    // The spelling people pick changes only the spelling, never back to an older meaning
+    await mod.c.req("POST", `/api/suggestions/${vr.data.suggestion.id}/approve`);
+    const p3 = await v3.c.req("GET", `/api/words/${a3.id}/forms`);
+    const alt3 = p3.data.forms?.find((f) => f.latinPamiri === vr.data.suggestion.latinPamiri);
+    await setLevel(v3, "native");
+    await v3.c.req("POST", `/api/words/${a3.id}/forms/pick`, { versionId: alt3?.id });
+    await setLevel(v3, null);
+    const w3now = (await anon.req("GET", "/api/words")).data.find((w) => w.id === a3.id);
+    check(w3now?.latinPamiri === alt3?.latinPamiri && w3now?.russian === "новое значение", "picked spelling shown, corrected meaning kept", w3now);
+
+    // The moderator choosing between spellings keeps both, and the choice holds
+    const orig3 = p3.data.forms?.find((f) => f.id !== alt3?.id);
+    check((await mod.c.req("POST", `/api/admin/versions/${orig3?.id}/main`)).status === 200, "moderator picks the spelling to show");
+    const p3b = await v3.c.req("GET", `/api/words/${a3.id}/forms`);
+    check(p3b.data.forms?.length === 2 && p3b.data.forms.find((f) => f.main)?.id === orig3?.id && p3b.data.settled?.id === orig3?.id,
+      "both spellings stay, the moderator's one is shown and settled", p3b.data);
+
+    // A word the moderator turns down closes its open corrections
+    const a4 = await mk();
+    const s4 = await v1.c.req("POST", `/api/words/${a4.id}/suggest`, { latinPamiri: `audc${rand(4)}`, english: a4.english, russian: a4.russian });
+    check((await mod.c.req("POST", `/api/words/${a4.id}/reject`)).status === 200, "moderator turns a word down");
+    check((await v2.c.req("POST", `/api/suggestions/${s4.data.suggestion.id}/vote`, { voteType: "up" })).status === 409, "its corrections are closed for votes");
+    check(!(await mod.c.req("GET", "/api/admin/suggestions")).data.some((s) => s.id === s4.data.suggestion.id), "and leave the moderator's list");
+    check((await v1.c.req("POST", `/api/words/${a4.id}/suggest`, { latinPamiri: `audd${rand(4)}`, english: "x", russian: "икс" })).status === 409, "no new corrections to a turned-down word");
+
+    // …and the moderator can still change their mind: the word comes back and its author is rewarded
+    const ax0 = (await wAuthor.c.req("GET", "/api/auth/me")).data.totalXp;
+    check((await mod.c.req("POST", `/api/words/${a4.id}/approve`)).status === 200, "moderator accepts a turned-down word after all");
+    check((await anon.req("GET", "/api/words")).data.some((w) => w.id === a4.id && w.source === "community"), "it is a normal community word again");
+    check((await wAuthor.c.req("GET", "/api/auth/me")).data.totalXp - ax0 === 50, "its author gets the +50");
+
+    // Dictionary points are evidence, not a voter: a 👎 alone never adds a word
+    const a5 = await mk({ latinPamiri: "Joga", russian: "посуда для еды", english: "dishes for food" });
+    const d5 = await v2.c.req("POST", `/api/words/${a5.id}/vote`, { voteType: "down", reason: "meaning" });
+    check(d5.data?.decision === "pending", "a Karamshoev match with only a 👎 is not accepted", d5.data);
+    const u5 = await v3.c.req("POST", `/api/words/${a5.id}/vote`, { voteType: "up" });
+    check(u5.status === 200, "a person's 👍 can still count with the dictionary", u5.data);
+
+    await mod.c.req("DELETE", `/api/admin/experts/${ex.id}`);
+  }
+
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
   check(Array.isArray(lb.data) && lb.data.length > 0, "leaderboard has users");
