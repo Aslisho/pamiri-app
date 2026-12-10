@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { reportClientError, isStaleChunkError, reloadForNewVersion } from "@/lib/monitor";
+import { reportClientError, isStaleChunkError, recoverFromStaleVersion, hardRefresh } from "@/lib/monitor";
 
 interface Props {
   children: ReactNode;
@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // A new version was deployed while this tab was open: just load it
-    if (isStaleChunkError(error) && reloadForNewVersion()) return;
+    if (isStaleChunkError(error) && recoverFromStaleVersion()) return;
     reportClientError(error.message, `${error.stack || ""}\n\nComponent:${info.componentStack || ""}`);
   }
 
@@ -44,7 +44,9 @@ export class ErrorBoundary extends Component<Props, State> {
             className="w-full h-11 rounded-lg bg-primary text-primary-foreground font-semibold"
             onClick={() => {
               window.location.hash = "#/";
-              window.location.reload();
+              // Not a plain reload: a phone stuck on an old saved version
+              // would just get the same broken version again
+              hardRefresh();
             }}
             data-testid="button-error-reload"
           >

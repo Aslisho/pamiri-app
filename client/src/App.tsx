@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState, useEffect, type ComponentType } from "react";
+import { Suspense, useState, useEffect, type ComponentType } from "react";
+import { lazyPage } from "@/lib/lazyPage";
 import { Switch, Route, Router, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -17,14 +18,15 @@ import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
 
-const LandingPage = lazy(() => import("@/pages/landing"));
-const LearnPage = lazy(() => import("@/pages/learn"));
-const AddPage = lazy(() => import("@/pages/add"));
-const DictionaryPage = lazy(() => import("@/pages/dictionary"));
-const RanksPage = lazy(() => import("@/pages/ranks"));
-const ProfilePage = lazy(() => import("@/pages/profile"));
-const ModPage = lazy(() => import("@/pages/mod"));
-const WordsPage = lazy(() => import("@/pages/words"));
+// lazyPage, not React.lazy: after a new release it reloads instead of crashing
+const LandingPage = lazyPage(() => import("@/pages/landing"));
+const LearnPage = lazyPage(() => import("@/pages/learn"));
+const AddPage = lazyPage(() => import("@/pages/add"));
+const DictionaryPage = lazyPage(() => import("@/pages/dictionary"));
+const RanksPage = lazyPage(() => import("@/pages/ranks"));
+const ProfilePage = lazyPage(() => import("@/pages/profile"));
+const ModPage = lazyPage(() => import("@/pages/mod"));
+const WordsPage = lazyPage(() => import("@/pages/words"));
 
 function PageFallback() {
   return (

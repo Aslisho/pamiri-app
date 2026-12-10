@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 import { type UILanguage, t, type TranslationKey } from "@/lib/translations";
 
 interface LanguageContextType {
@@ -34,6 +34,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  // Tell the browser which language the screen is in (ISO codes: Tajik is
+  // "tg", Shughni "sgh"), so it does not think the page needs translating.
+  useEffect(() => {
+    try {
+      document.documentElement.lang = lang === "tj" ? "tg" : lang;
+    } catch {
+      // not in a browser
+    }
+  }, [lang]);
 
   const translate = useCallback(
     (key: TranslationKey) => t(key, lang),
