@@ -51,15 +51,15 @@ export function StudySettings() {
 
   return (
     <div>
-      <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-        <Target size={14} className="text-primary" /> Учёба каждый день
+      <h3 className="text-base font-bold mb-2 flex items-center gap-1.5">
+        <Target size={16} className="text-primary" /> Учёба каждый день
       </h3>
       <Card>
         <CardContent className="pt-4 pb-4 space-y-4">
           <div>
-            <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
-              Дневная цель
-              <HelpTip title="Дневная цель">Сколько опыта (XP) вы хотите набирать в день. Урок даёт 2 XP за каждый верный ответ и +10 XP, если без ошибок. Кольцо на кнопке «Урок по пути» показывает, сколько уже набрано сегодня.</HelpTip>
+            <p className="text-sm text-muted-foreground mb-2 flex items-center gap-1">
+              Сколько очков в день
+              <HelpTip title="Цель на день">Сколько очков вы хотите набирать в день. Урок даёт 2 очка за каждый верный ответ и ещё 10, если без ошибок. Кольцо на кнопке «Начать урок» показывает, сколько уже набрано сегодня.</HelpTip>
             </p>
             <div className="grid grid-cols-4 gap-2">
               {learning.dailyGoalOptions.map((g) => (
@@ -71,8 +71,8 @@ export function StudySettings() {
                   className={`rounded-xl border px-1 py-2 text-center transition-colors ${learning.dailyGoal === g ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-primary/50"}`}
                   data-testid={`goal-${g}`}
                 >
-                  <span className="block text-sm font-bold">{g} XP</span>
-                  <span className="block text-[10px] text-muted-foreground">{GOAL_LABELS[g] ?? ""}</span>
+                  <span className="block text-base font-bold">{g}</span>
+                  <span className="block text-xs text-muted-foreground">{GOAL_LABELS[g] ?? ""}</span>
                 </button>
               ))}
             </div>
@@ -106,7 +106,7 @@ export function StudySettings() {
               </select>
             </div>
             {!pushSupported() && needsHomeScreenInstall() && (
-              <p className="text-[11px] text-muted-foreground leading-snug">
+              <p className="text-xs text-muted-foreground leading-snug">
                 На iPhone напоминания работают, если добавить Deve на экран «Домой»: Поделиться → На экран «Домой».
               </p>
             )}

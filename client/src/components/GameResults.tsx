@@ -18,7 +18,7 @@ export function GameTile({ value, label }: { value: ReactNode; label: string }) 
   return (
     <div className="tile py-2 text-center">
       <p className="text-lg font-black">{value}</p>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   );
 }

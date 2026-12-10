@@ -118,7 +118,7 @@ export default function DictionaryPage() {
                       ? wordOfTheDay.cyrillicPamiri
                       : wordOfTheDay.latinPamiri)}
                   </p>
-                  <p className="text-[11px] leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
+                  <p className="text-xs leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
                 </>
               ) : (
                 <>
@@ -409,7 +409,7 @@ function SuggestionsList({ wordId, userId }: { wordId: number; userId: string })
 
   return (
     <div className="space-y-1.5">
-      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+      <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
         {t("dict.suggestions")} ({suggestions.length})
       </span>
       {suggestions.map(s => {
@@ -430,7 +430,7 @@ function SuggestionsList({ wordId, userId }: { wordId: number; userId: string })
               >
                 <ThumbsUp size={11} />
               </Button>
-              <span className={`text-[10px] font-bold min-w-[16px] text-center ${
+              <span className={`text-xs font-bold min-w-[16px] text-center ${
                 s.upvotesCount > 0 ? "text-success" : s.upvotesCount < 0 ? "text-destructive" : "text-muted-foreground"
               }`}>
                 {s.upvotesCount > 0 ? `+${s.upvotesCount}` : s.upvotesCount}

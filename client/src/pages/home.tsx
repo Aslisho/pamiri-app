@@ -119,7 +119,7 @@ export default function HomePage() {
               {learning?.streak ?? stats?.currentStreak ?? user.currentStreak}
             </span>
           </div>
-          <span className="text-[9px] text-muted-foreground uppercase tracking-wide">{t("home.streak")}</span>
+          <span className="text-xs text-muted-foreground uppercase tracking-wide">{t("home.streak")}</span>
         </div>
       </div>
 
@@ -173,7 +173,7 @@ export default function HomePage() {
                 <span className="text-xs font-bold">{currentLevel}</span>
               </div>
             </div>
-            <p className="text-[10px] text-muted-foreground">{t("home.level")}</p>
+            <p className="text-xs text-muted-foreground">{t("home.level")}</p>
           </CardContent>
         </Card>
 
@@ -185,7 +185,7 @@ export default function HomePage() {
                 {stats?.wordsLearned || 0}
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground">{t("home.learned")}</p>
+            <p className="text-xs text-muted-foreground">{t("home.learned")}</p>
           </CardContent>
         </Card>
 
@@ -197,7 +197,7 @@ export default function HomePage() {
                 {stats?.globalRank ? `#${stats.globalRank}` : "—"}
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground">{t("home.rank")}</p>
+            <p className="text-xs text-muted-foreground">{t("home.rank")}</p>
           </CardContent>
         </Card>
       </div>

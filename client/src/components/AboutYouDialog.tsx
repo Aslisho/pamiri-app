@@ -86,7 +86,7 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm font-semibold">Откуда вы или ваша семья? <span className="text-[11px] font-normal text-muted-foreground">видит только модератор</span></p>
+            <p className="text-sm font-semibold">Откуда вы или ваша семья? <span className="text-xs font-normal text-muted-foreground">видит только модератор</span></p>
             <div className="flex flex-wrap gap-1.5">
               {[...PLACES, "other"].map((p) => (
                 <button

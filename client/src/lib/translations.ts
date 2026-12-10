@@ -110,10 +110,10 @@ const translations = {
   // ── Profile page ────────────────────────────────────────────────
   "profile.level": { ru: "Уровень", sgh: "Uroven", tj: "Сатҳ" },
   "profile.moderator": { ru: "Модератор", sgh: "Moderator", tj: "Модератор" },
-  "profile.totalXp": { ru: "Всего XP", sgh: "Hama XP", tj: "Ҳамаи XP" },
-  "profile.streak": { ru: "Серия", sgh: "Pes yakdigarath", tj: "Силсила" },
+  "profile.totalXp": { ru: "Очки", sgh: "Hama XP", tj: "Ҳамаи XP" },
+  "profile.streak": { ru: "Дней подряд", sgh: "Pes yakdigarath", tj: "Силсила" },
   "profile.maxStreak": { ru: "Макс. серия", sgh: "Sar daroz", tj: "Ҳадди аксар. силсила" },
-  "profile.learned": { ru: "Изучено", sgh: "Kheyjen", tj: "Омӯхта шуд" },
+  "profile.learned": { ru: "Слов выучено", sgh: "Kheyjen", tj: "Омӯхта шуд" },
   "profile.contributed": { ru: "Добавлено", sgh: "Yast", tj: "Илова карда шуд" },
   "profile.rank": { ru: "Ранг", sgh: "Zurê", tj: "Рутба" },
   "profile.badges": { ru: "Значки", sgh: "Značoken", tj: "Нишонаҳо" },
@@ -139,7 +139,7 @@ const translations = {
 
   // ── Feedback / support (sgh empty: shown in Russian until a native speaker adds it) ──
   "feedback.button": { ru: "Сообщить о проблеме или идее", sgh: "", tj: "Дар бораи мушкил ё ғоя нависед" },
-  "feedback.loginHelp": { ru: "Не получается войти? Напишите нам", sgh: "", tj: "Ворид шуда наметавонед? Ба мо нависед" },
+  "feedback.loginHelp": { ru: "Забыли имя или пароль?", sgh: "", tj: "Ном ё паролро фаромӯш кардед? Мо ёрӣ медиҳем" },
   "feedback.title": { ru: "Напишите нам", sgh: "", tj: "Ба мо нависед" },
   "feedback.subtitle": { ru: "Нашли ошибку, неверное слово или есть идея? Мы читаем каждое сообщение.", sgh: "", tj: "Хато, калимаи нодуруст ё ғоя доред? Мо ҳар паёмро мехонем." },
   "feedback.typeProblem": { ru: "Ошибка", sgh: "", tj: "Хато" },

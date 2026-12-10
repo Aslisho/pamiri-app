@@ -56,7 +56,7 @@ export default function GamesPage() {
             <p className="mt-1">Светящиеся ✨ предметы — новые слова от сообщества. Если вы хорошо узнаёте знакомые слова, ваш ответ на новое слово станет голосом. Угадывать не нужно: «Не знаю» ничего не стоит.</p>
           </HelpTip>
         </h2>
-        <p className="text-sm text-muted-foreground">Играйте словами и помогайте словарю расти.</p>
+        <p className="text-base text-muted-foreground">Выберите игру и нажмите «Играть».</p>
       </div>
 
       {/* Chapter picker */}
@@ -81,6 +81,7 @@ export default function GamesPage() {
         </p>
       )}
 
+
       <div className="space-y-3">
         {GAMES.map((g) => (
           <Link key={g.id} href={`${g.path}${suffix}`}>
@@ -92,15 +93,23 @@ export default function GamesPage() {
               <div className="p-4 space-y-1">
                 <p className="text-lg font-black">{g.name}</p>
                 <p className="text-sm text-muted-foreground">{g.about}</p>
-                <p className="text-xs font-bold text-primary pt-1">
-                  {g.id === "flight" ? (flightBest ? `Рекорд: ${flightBest} очков` : "Сыграйте первый раз!") : stats?.bestClimb ? `Рекорд: ${stats.bestClimb} камней` : "Сыграйте первый раз!"}
-                  {" · "}▶ Играть
-                </p>
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <span className="text-sm font-semibold text-muted-foreground">
+                    {g.id === "flight" ? (flightBest ? `Рекорд: ${flightBest}` : "Ещё не играли") : stats?.bestClimb ? `Рекорд: ${stats.bestClimb}` : "Ещё не играли"}
+                  </span>
+                  <span className="btn-3d btn-apricot h-11 px-5 flex items-center text-base font-black">▶ Играть</span>
+                </div>
               </div>
             </button>
           </Link>
         ))}
       </div>
+
+      <Link href="/ranks">
+        <button className="btn-3d btn-snow w-full h-14 flex items-center justify-center gap-2 text-base font-bold" data-testid="games-leaderboard">
+          🏆 Таблица лидеров
+        </button>
+      </Link>
     </div>
   );
 }

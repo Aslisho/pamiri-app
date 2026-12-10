@@ -60,11 +60,11 @@ export function FeedbackButton({
       {variant === "link" ? (
         <button
           type="button"
-          className={`w-full flex items-center justify-center gap-1.5 text-sm text-muted-foreground hover:text-foreground py-2 ${className}`}
+          className={`w-full flex items-center justify-center gap-2 text-base font-bold text-foreground rounded-2xl border-2 border-border bg-card/70 hover:bg-card h-12 ${className}`}
           onClick={() => { reset(); setOpen(true); }}
           data-testid="button-feedback-login"
         >
-          <MessageSquareHeart size={15} className="text-primary" />
+          <MessageSquareHeart size={18} className="text-primary" />
           {t("feedback.loginHelp")}
         </button>
       ) : (

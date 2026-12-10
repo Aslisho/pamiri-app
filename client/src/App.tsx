@@ -84,7 +84,8 @@ function AppRouter() {
     return (
       <Switch>
         <Route path="/" component={Landing} />
-        <Route path="/login" component={LoginPage} />
+        <Route path="/login">{() => <LoginPage />}</Route>
+        <Route path="/signup">{() => <LoginPage startMode="register" />}</Route>
         <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={Dictionary} />
         <Route><Redirect to="/" /></Route>
@@ -98,6 +99,8 @@ function AppRouter() {
       <Switch>
         <Route path="/"><Redirect to="/learn" /></Route>
         <Route path="/home"><Redirect to="/learn" /></Route>
+        <Route path="/signup"><Redirect to="/learn" /></Route>
+        <Route path="/login"><Redirect to="/learn" /></Route>
         <Route path="/learn" component={Learn} />
         <Route path="/add" component={Add} />
         <Route path="/words" component={Words} />

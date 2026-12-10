@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest } from "@/lib/queryClient";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
+import { useTheme } from "@/contexts/ThemeContext";
+import type { UILanguage } from "@/lib/translations";
 import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
 import { FeedbackButton } from "@/components/FeedbackDialog";
@@ -127,7 +129,7 @@ export default function ProfilePage() {
   const earnedBadgeTypes = (badges || []).map(b => b.badgeType);
 
   return (
-    <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-5">
+    <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-5">
       {/* Avatar + Name */}
       <div className="pt-3 flex items-center gap-3">
         <div
@@ -158,28 +160,28 @@ export default function ProfilePage() {
             ].map((st, i) => {
               const Icon = st.icon;
               return (
-                <div key={i} className="rounded-xl border border-border py-2.5 text-center">
-                  <p className="text-lg font-bold flex items-center justify-center gap-1" data-testid={`stat-${i}`}>
-                    <Icon size={14} className="text-primary" /> {st.value}
+                <div key={i} className="rounded-2xl border border-border py-3 text-center">
+                  <p className="text-2xl font-black flex items-center justify-center gap-1" data-testid={`stat-${i}`}>
+                    <Icon size={18} className="text-primary" /> {st.value}
                   </p>
-                  <p className="text-[11px] text-muted-foreground flex items-center justify-center gap-0.5">
-                    {st.label} <HelpTip title={st.label}>{st.help}</HelpTip>
-                  </p>
+                  <p className="text-sm text-muted-foreground font-semibold">{st.label}</p>
                 </div>
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground text-center">
-            {t("profile.maxStreak")}: <b className="text-foreground">{stats?.longestStreak || user.longestStreak}</b>
-            {" · "}{t("profile.contributed")}: <b className="text-foreground">{stats?.wordsContributed || 0}</b>
-            {" · "}{t("profile.rank")}: <b className="text-foreground">{stats?.globalRank ? `#${stats.globalRank}` : "—"}</b>
-          </p>
+          {/* The leaderboard moved here from the bottom bar */}
+          <Link href="/ranks">
+            <button className="btn-3d btn-snow w-full h-14 flex items-center justify-between px-4 text-base" data-testid="button-leaderboard">
+              <span className="flex items-center gap-2 font-bold"><Trophy size={20} className="text-primary" /> Таблица лидеров</span>
+              <span className="text-muted-foreground font-bold">{stats?.globalRank ? `вы ${stats.globalRank}-й` : ""} ›</span>
+            </button>
+          </Link>
           {checking && checking.decided > 0 && (
-            <p className="text-xs text-muted-foreground text-center flex items-center justify-center gap-1" data-testid="profile-checking">
+            <p className="text-sm text-muted-foreground text-center flex items-center justify-center gap-1 flex-wrap" data-testid="profile-checking">
               <ShieldCheck size={12} className="text-primary" />
               Проверка слов:{" "}
               {checking.accuracy !== null
-                ? <>точность <b className="text-foreground">{checking.accuracy}%</b> ({checking.matched} из {checking.decided})</>
+                ? <>угадано <b className="text-foreground">{checking.matched} из {checking.decided}</b></>
                 : <>совпало <b className="text-foreground">{checking.matched} из {checking.decided}</b></>}
               {checking.nextBadge && <> · до значка {checking.nextBadge.matched - checking.matched}</>}
               <HelpTip title="Проверка слов">
@@ -193,9 +195,9 @@ export default function ProfilePage() {
 
       {/* Badges and recent actions: folded */}
       <details className="group rounded-xl border border-border px-4 py-3">
-        <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
-          <span>{t("profile.badges")} · {earnedBadgeTypes.length} из {Object.keys(BADGE_INFO).length}</span>
-          <span className="text-muted-foreground text-xs group-open:hidden">показать</span>
+        <summary className="text-base font-bold cursor-pointer list-none flex items-center justify-between min-h-[28px]">
+          <span>🏅 Награды · {earnedBadgeTypes.length} из {Object.keys(BADGE_INFO).length}</span>
+          <span className="text-muted-foreground text-sm group-open:hidden">показать ▾</span>
         </summary>
         <div className="grid grid-cols-3 gap-2 mt-3">
           {Object.entries(BADGE_INFO).map(([type, info]) => {
@@ -204,7 +206,8 @@ export default function ProfilePage() {
             return (
               <div key={type} className={`rounded-lg border border-border py-2.5 text-center ${earned ? "" : "opacity-40"}`} data-testid={`badge-${type}`}>
                 <Icon size={18} className={`mx-auto mb-1 ${earned ? "text-primary" : "text-muted-foreground"}`} />
-                <p className="text-[10px] font-medium leading-tight">{info.label}</p>
+                <p className="text-xs font-semibold leading-tight">{info.label}</p>
+                <p className="text-[12px] text-muted-foreground leading-tight mt-0.5 px-1">{info.description}</p>
               </div>
             );
           })}
@@ -212,25 +215,26 @@ export default function ProfilePage() {
       </details>
 
       <details className="group rounded-xl border border-border px-4 py-3">
-        <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
-          <span>{t("profile.recentActions")}</span>
-          <span className="text-muted-foreground text-xs group-open:hidden">показать</span>
+        <summary className="text-base font-bold cursor-pointer list-none flex items-center justify-between min-h-[28px]">
+          <span>📜 Откуда мои очки</span>
+          <span className="text-muted-foreground text-sm group-open:hidden">показать ▾</span>
         </summary>
         <div className="mt-3 space-y-2">
           {xpLog && xpLog.length > 0 ? (
             xpLog.slice(0, 10).map((entry) => (
-              <div key={entry.id} className="flex items-center justify-between text-xs">
+              <div key={entry.id} className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground truncate flex-1 mr-2">{entry.details}</span>
-                <span className="font-medium text-primary shrink-0">+{entry.xpEarned} XP</span>
+                <span className="font-medium text-primary shrink-0">+{entry.xpEarned}</span>
               </div>
             ))
           ) : (
-            <p className="text-xs text-muted-foreground">Пройдите первый урок, чтобы заработать XP!</p>
+            <p className="text-xs text-muted-foreground">Пройдите первый урок, чтобы заработать очки!</p>
           )}
         </div>
       </details>
 
-      <h3 className="text-sm font-semibold pt-2">Настройки</h3>
+      <h3 className="text-lg font-black pt-2">Настройки</h3>
+      <LookSettings />
       <StudySettings />
 
       <AboutYouEntry />
@@ -239,7 +243,7 @@ export default function ProfilePage() {
       <div>
         <button
           type="button"
-          className="flex items-center gap-1.5 text-sm font-semibold mb-2 text-muted-foreground hover:text-foreground transition-colors"
+          className="flex items-center gap-1.5 text-base font-semibold mb-2 text-muted-foreground hover:text-foreground transition-colors h-10"
           onClick={() => { setShowChangePassword(v => !v); setChangePasswordError(null); setChangePasswordDone(false); }}
         >
           <KeyRound size={14} className="text-primary" />
@@ -293,7 +297,7 @@ export default function ProfilePage() {
       {/* Logout */}
       <Button
         variant="secondary"
-        className="w-full"
+        className="w-full h-12 text-base"
         onClick={handleLogout}
         data-testid="button-logout"
       >
@@ -318,12 +322,57 @@ function AboutYouEntry() {
         onClick={() => setOpen(true)}
         className="w-full text-left rounded-xl border border-border px-4 py-3 hover:bg-muted/50 transition-colors"
       >
-        <p className="text-sm font-semibold">О себе</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-base font-bold">О себе</p>
+        <p className="text-sm text-muted-foreground">
           {level ? `${level}${about.hometown ? ` · ${about.hometown}` : ""}` : "Расскажите, как вы знаете шугнанский"}
         </p>
       </button>
       {open && <AboutYouDialog initial={about} onDone={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** Language and day/night, moved here from the top bar (10 Dec 2026) */
+function LookSettings() {
+  const { lang, setLang } = useLanguage();
+  const { theme, toggleTheme } = useTheme();
+  const langs: [UILanguage, string][] = [["ru", "Русский"], ["tj", "Тоҷикӣ"], ["sgh", "Шугнанский"]];
+  return (
+    <div className="rounded-2xl border border-border px-4 py-3 space-y-3" data-testid="look-settings">
+      <div className="space-y-1.5">
+        <p className="text-base font-bold">Язык приложения</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {langs.map(([l, label]) => (
+            <button
+              key={l}
+              type="button"
+              onClick={() => setLang(l)}
+              aria-pressed={lang === l}
+              data-testid={`set-lang-${l}`}
+              className={`h-11 rounded-xl text-sm font-bold border-2 ${lang === l ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-base font-bold">Цвет</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          {([["dark", "🌙 Ночь"], ["light", "☀️ День"]] as const).map(([th, label]) => (
+            <button
+              key={th}
+              type="button"
+              onClick={() => { if (theme !== th) toggleTheme(); }}
+              aria-pressed={theme === th}
+              data-testid={`set-theme-${th}`}
+              className={`h-11 rounded-xl text-sm font-bold border-2 ${theme === th ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

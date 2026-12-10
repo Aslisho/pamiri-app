@@ -225,9 +225,9 @@ export default function FlightPage() {
         </div>
         {step && step.kind === "known" && (
           <div className="mx-auto mt-2 max-w-xs rounded-2xl bg-black/45 backdrop-blur px-4 py-2 text-center text-white" data-testid="flight-meaning">
-            <p className="text-[10px] uppercase tracking-widest text-amber-200/90">Летите к слову</p>
+            <p className="text-xs uppercase tracking-widest text-amber-200/90">Летите к слову</p>
             <p className="text-xl font-black leading-tight">{step.meaning.emoji} «{cap(step.meaning.russian)}»</p>
-            <p className="text-[11px] text-white/70">{step.meaning.english}{step.meaning.tajik && ` · ${step.meaning.tajik}`}</p>
+            <p className="text-xs text-white/70">{step.meaning.english}{step.meaning.tajik && ` · ${step.meaning.tajik}`}</p>
           </div>
         )}
       </div>
