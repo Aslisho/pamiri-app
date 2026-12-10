@@ -275,6 +275,12 @@ export default function WordsPage() {
     queryFn: async ({ pageParam }) =>
       (await apiRequest("GET", `/api/feed?tab=${tab}&offset=${pageParam}&q=${encodeURIComponent(q)}`)).json(),
     getNextPageParam: (last) => last.nextOffset ?? undefined,
+    // Words get accepted elsewhere (other voters, the moderator panel), and the
+    // home-screen app stays open for days: refresh when the page is opened or the
+    // app comes back to the front, instead of showing a list from hours ago
+    staleTime: 20_000,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
   const tabInfo = TABS.find((t) => t.id === tab)!;
@@ -369,6 +375,8 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   const [myVote, setMyVote] = useState(word.myVote);
   const [counts, setCounts] = useState({ up: word.up, down: word.down });
   const [status, setStatus] = useState<"pending" | "approved" | "removed">(word.verified ? "approved" : "pending");
+  // A refreshed list can bring news from elsewhere (e.g. the moderator accepted it)
+  useEffect(() => { if (word.verified) setStatus("approved"); }, [word.verified]);
   const isAuthor = word.ownWord;
 
   const vote = useMutation({

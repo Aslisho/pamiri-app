@@ -485,6 +485,7 @@ export function ReviewQueue({ user, isModerator = false }: {
       queryClient.invalidateQueries({ queryKey: ["/api/words/pending-review"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words/pending"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
     },
   });
 
