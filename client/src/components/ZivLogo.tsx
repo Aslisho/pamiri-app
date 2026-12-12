@@ -1,3 +1,5 @@
+import { tr } from "@/lib/translations";
+
 export function ZivLogo({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <svg
@@ -35,5 +37,4 @@ export function ZivLogo({ size = 32, className = "" }: { size?: number; classNam
       />
     </svg>
   );
-import { tr } from "@/lib/translations";
 }
