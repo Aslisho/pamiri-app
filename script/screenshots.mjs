@@ -55,6 +55,13 @@ async function signUp(page, prefix) {
 
 async function playLesson(page, snap, theme) {
   await page.click('[data-testid="button-path-lesson"]', { timeout: 10000 });
+  // A first lesson opens with new-word cards before the questions
+  for (let i = 0; i < 20; i++) {
+    if (await page.locator('[data-testid="text-quiz-prompt"]').count()) break;
+    const intro = page.locator('[data-testid="button-intro-next"]');
+    if (await intro.count()) await intro.click().catch(() => {});
+    await page.waitForTimeout(400);
+  }
   await page.waitForSelector('[data-testid="text-quiz-prompt"]', { timeout: 8000 });
   await snap("12-quiz-question");
   for (let i = 0; i < 12; i++) {
@@ -104,12 +111,26 @@ await attempt("night-full", async () => {
   await page.click('[data-testid="button-intro-next"]').catch(() => {});
   await snap("11c-intro-revealed");
   await go("/learn", 1500);
-  await playLesson(page, snap, "light-flow");
+  await attempt("night-lesson", () => playLesson(page, snap, "light-flow"));
   await go("/dictionary"); await snap("20-dictionary");
   await go("/words", 1800); await snap("20-words");
   await go("/add"); await snap("21-add");
   await go("/ranks"); await snap("22-ranks");
   await go("/profile"); await snap("23-profile");
+  await ctx.close();
+});
+
+// ── English, signed in ──
+await attempt("english", async () => {
+  const { ctx, page, snap, go } = await session("dark");
+  await ctx.addInitScript(() => localStorage.setItem("deve-ui-lang", "en"));
+  await signUp(page, "en");
+  await go("/learn", 1800); await snap("30-en-trail");
+  await go("/games", 1500); await snap("31-en-games");
+  await go("/new", 1500); await snap("32-en-whats-new");
+  await go("/dictionary"); await snap("33-en-dictionary");
+  await go("/ranks"); await snap("34-en-ranks");
+  await go("/profile"); await snap("35-en-profile");
   await ctx.close();
 });
 
