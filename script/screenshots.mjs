@@ -86,14 +86,15 @@ await attempt("night-full", async () => {
   await go("/login"); await snap("02-login");
   await go("/dictionary"); await snap("03-dictionary-guest");
   await go("/new", 1500); await snap("03b-whats-new");
-  await go("/games", 1500); await snap("04-games");
-  await go("/balloons", 1500); await snap("05-balloons-start");
+  await go("/games", 1500); await snap("04-games-locked");
+  await signUp(page, "day");
+  await go("/games", 1500); await snap("05-games");
+  await go("/balloons", 1500);
   await page.click('[data-testid="button-balloons-start"]').catch(() => {});
   await page.waitForTimeout(2500); await snap("06-balloons-play");
   await go("/challenge", 1500);
   await page.click('[data-testid="button-challenge-start"]').catch(() => {});
   await page.waitForTimeout(800); await snap("07-challenge-play");
-  await signUp(page, "day");
   await go("/learn", 1800); await snap("10-trail");
   await page.click('[data-testid="camp-0"]').catch(() => {});
   await snap("11-camp-sheet");

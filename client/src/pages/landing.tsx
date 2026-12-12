@@ -115,7 +115,7 @@ export default function LandingPage() {
             <span className="text-[30px] leading-none game-bob" aria-hidden="true">🎈</span>
             <span className="min-w-0 flex-1">
               <span className="block font-display font-black text-[15px]">Игры со словами</span>
-              <span className="block text-sm text-muted-foreground">Шарики и Минута слов: сколько угадаешь?</span>
+              <span className="block text-sm text-muted-foreground">Шарики и Минута слов, после регистрации</span>
             </span>
             <span className="text-primary font-black text-lg" aria-hidden="true">→</span>
           </div>
