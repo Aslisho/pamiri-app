@@ -12,6 +12,7 @@ import { startTelegramBot } from "./telegramBot";
 import { migrateDurability, saveGame, loadGame, dropGame, recoverInterruptedCorrections, GAME_TTL, type ActiveGame } from "./durability";
 import { migrateVersions, registerVersionRoutes, mainIsDictionary, proposeCorrection, recordAppliedCorrection } from "./versions";
 import { fillMissingTajik } from "./tajikFill";
+import { startAutoTajik, requestTajikFill } from "./autoTajik";
 import {
   migrateLearning, touchStreak, recordReview, pickLessonWords, learningStatus, updateLearningSettings,
   requiredVotes, canVote, reachedCategories, settleWord, settleSuggestion, claimSuggestion, CONSENSUS, DAILY_GOALS,
@@ -222,6 +223,7 @@ export async function registerRoutes(
   await migrateCommunity();
   await migrateVersions();
   await fillMissingTajik();
+  startAutoTajik();
   await migrateDurability();
   await migrateExperts();
   await migrateSources();
@@ -639,6 +641,7 @@ export async function registerRoutes(
       }
 
       const word = await storage.createWord(parsed);
+      if (!String((parsed as any).tajik || "").trim()) requestTajikFill();
       await touchStreak(userId);
       // XP is awarded when the word is approved (see rewardApprovedWord)
       return res.json(word);
