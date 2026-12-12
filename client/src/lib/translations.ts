@@ -156,6 +156,9 @@ const translations = {
   "lang.sgh": { ru: "ШУГ", sgh: "SHU", tj: "ШУГ", en: "SHU" },
   "lang.tj": { ru: "ТОҶ", sgh: "TOJ", tj: "ТОҶ", en: "TOJ" },
   "lang.en": { ru: "EN", sgh: "EN", tj: "EN", en: "EN" },
+  // ── New version ready (installed app) ───────────────────────────
+  "update.ready": { ru: "Вышла новая версия Deve", sgh: "", tj: "Версияи нави Deve омода аст", en: "A new version of Deve is ready" },
+  "update.button": { ru: "Обновить", sgh: "", tj: "Навсозӣ", en: "Update" },
 } as const;
 
 export type TranslationKey = keyof typeof translations;

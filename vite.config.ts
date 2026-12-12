@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      // The app registers sw.js itself and checks for new versions (lib/appUpdate.ts)
+      injectRegister: false,
       includeAssets: ["favicon.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"],
       manifest: false,
       workbox: {
