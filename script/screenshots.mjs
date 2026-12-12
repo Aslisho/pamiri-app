@@ -55,26 +55,26 @@ async function signUp(page, prefix) {
 
 async function playLesson(page, snap, theme) {
   await page.click('[data-testid="button-path-lesson"]', { timeout: 10000 });
-  // A first lesson opens with new-word cards before the questions
-  for (let i = 0; i < 20; i++) {
-    if (await page.locator('[data-testid="text-quiz-prompt"]').count()) break;
-    const intro = page.locator('[data-testid="button-intro-next"]');
-    if (await intro.count()) await intro.click().catch(() => {});
-    await page.waitForTimeout(400);
-  }
-  await page.waitForSelector('[data-testid="text-quiz-prompt"]', { timeout: 8000 });
-  await snap("12-quiz-question");
-  for (let i = 0; i < 12; i++) {
+  // A path lesson mixes new-word cards, warm-ups and questions: answer whatever comes
+  let shotQ = false, answered = 0;
+  for (let i = 0; i < 60; i++) {
     if (await page.locator('[data-testid="text-results-title"]').count()) break;
-    const opt = page.locator('[data-testid^="option-"]').first();
-    if (!(await opt.count())) { await page.waitForTimeout(500); continue; }
-    await page.locator(`[data-testid="option-${i % 2}"]`).click();
-    if (i === 0) await snap("13-quiz-feedback-a");
-    if (i === 1) await snap("14-quiz-feedback-b");
-    await page.click('[data-testid="button-next-question"]');
+    const has = async (sel) => (await page.locator(sel).count()) > 0;
+    if (await has('[data-testid="button-next-question"]')) { await page.click('[data-testid="button-next-question"]').catch(() => {}); }
+    else if (await has('[data-testid="button-warmup-next"]')) { await page.click('[data-testid="button-warmup-next"]').catch(() => {}); }
+    else if (await has('[data-testid="button-meet-next"]')) { await page.click('[data-testid="button-meet-next"]').catch(() => {}); }
+    else if (await has('[data-testid="button-intro-next"]')) { await page.click('[data-testid="button-intro-next"]').catch(() => {}); }
+    else if (await has('[data-testid="warmup-option-0"]')) { await page.click('[data-testid="warmup-option-0"]').catch(() => {}); }
+    else if (await has('[data-testid="option-0"]')) {
+      if (!shotQ) { await snap("12-quiz-question"); shotQ = true; }
+      await page.click(`[data-testid="option-${answered % 2}"]`).catch(() => {});
+      if (answered === 0) await snap("13-quiz-feedback-a");
+      if (answered === 1) await snap("14-quiz-feedback-b");
+      answered++;
+    }
     await page.waitForTimeout(350);
   }
-  await page.waitForSelector('[data-testid="text-results-title"]', { timeout: 8000 }).catch(() => {});
+  await page.waitForSelector('[data-testid="text-results-title"]', { timeout: 8000 });
   await page.waitForTimeout(900);
   await snap("15-results");
   if (theme === "light-flow") {

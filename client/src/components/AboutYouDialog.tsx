@@ -18,7 +18,7 @@ export const SPEAKER_OPTIONS: { value: SpeakerLevel; title: string; hint: string
 
 // Place names only (no Shugni text): the owner can change this list. The Russian name is what gets saved.
 const PLACES = ["Хорог", "Шугнанский район", "Рошткалинский район", "Рушан / Бартанг", "Душанбе", "Россия", "Другая страна"];
-const PLACE_EN: Record<string, string> = {
+export const PLACE_EN: Record<string, string> = {
   "Хорог": "Khorog",
   "Шугнанский район": "Shugnan district",
   "Рошткалинский район": "Roshtqal'a district",

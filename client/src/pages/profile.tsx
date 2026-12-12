@@ -15,8 +15,8 @@ import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
 import { InstallRow } from "@/components/InstallApp";
 import { FeedbackButton } from "@/components/FeedbackDialog";
-import { AboutYouDialog, useAbout, SPEAKER_OPTIONS } from "@/components/AboutYouDialog";
-import { tr } from "@/lib/translations";
+import { AboutYouDialog, useAbout, SPEAKER_OPTIONS, PLACE_EN } from "@/components/AboutYouDialog";
+import { tr, isEnglish } from "@/lib/translations";
 
 const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string; en: string }> = {
   "1":  { ru: "Начинающий",           sgh: "Shurukkon",           tj: "Шурӯъкунанда", en: "Beginner" },
@@ -326,7 +326,7 @@ function AboutYouEntry() {
       >
         <p className="text-sm font-semibold">{tr("О себе", "About you")}</p>
         <p className="text-xs text-muted-foreground">
-          {level ? `${level}${about.hometown ? ` · ${about.hometown}` : ""}` : tr("Расскажите, как вы знаете шугнанский", "Tell us how well you know Shugni")}
+          {level ? `${level}${about.hometown ? ` · ${isEnglish() ? PLACE_EN[about.hometown] || about.hometown : about.hometown}` : ""}` : tr("Расскажите, как вы знаете шугнанский", "Tell us how well you know Shugni")}
         </p>
       </button>
       {open && <AboutYouDialog initial={about} onDone={() => setOpen(false)} />}
