@@ -11,6 +11,7 @@ import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { Barsik, type Mood } from "@/components/Barsik";
 import { Chorkhona } from "@/components/Chorkhona";
 import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
+import { tr, isEnglish } from "@/lib/translations";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
 type Meaning = { russian: string; tajik: string; english: string };
@@ -37,37 +38,35 @@ function buildSteps(qs: LessonQuestion[]): Step[] {
 function ownMeaning(m: Meaning | undefined, lang: string): [string, string] {
   if (!m) return ["", ""];
   if (lang === "tj" && m.tajik) return [m.tajik, m.russian];
+  if (lang === "en" && m.english) return [m.english, m.russian];
   return [m.russian, m.english];
 }
 interface Camp { category: string; wordCount: number; unlocked: boolean; level: number; xpRequired: number }
 
-const BADGE_NAMES: Record<string, string> = {
-  first_word: "Первое слово",
-  perfectionist: "Перфекционист",
-  streak_master: "Мастер серии",
-  scholar: "Знаток",
-  word_warrior: "Хранитель слов",
-  checker_10: "Проверяющий",
-  checker_50: "Зоркий глаз",
-  checker_150: "Опора словаря",
-  trusted_checker: "Знаток языка",
-  expert: "Эксперт словаря",
+const BADGE_NAMES: Record<string, [string, string]> = {
+  first_word: ["Первое слово", "First word"],
+  perfectionist: ["Перфекционист", "Perfectionist"],
+  streak_master: ["Мастер серии", "Streak master"],
+  scholar: ["Знаток", "Scholar"],
+  word_warrior: ["Хранитель слов", "Word warrior"],
+  checker_10: ["Проверяющий", "Checker"],
+  checker_50: ["Зоркий глаз", "Sharp eye"],
+  checker_150: ["Опора словаря", "Pillar of the dictionary"],
+  trusted_checker: ["Знаток языка", "Language expert"],
+  expert: ["Эксперт словаря", "Dictionary expert"],
 };
 
 // A small celebration for answers in a row
-const COMBO_CHEERS: Record<number, string> = {
-  3: "🔥 3 подряд!",
-  5: "🔥🔥 5 подряд!",
-  10: "🏆 10 подряд!",
-  15: "🚀 15 подряд!",
-};
+const COMBO_CHEERS: Record<number, string> = { 3: "🔥", 5: "🔥🔥", 10: "🏆", 15: "🚀" };
 
-const PRAISE = ["Верно!", "Отлично!", "Так держать!", "Точно!", "Молодец!"];
+const PRAISE: [string, string][] = [["Верно!", "Right!"], ["Отлично!", "Great!"], ["Так держать!", "Keep it up!"], ["Точно!", "Exactly!"], ["Молодец!", "Well done!"]];
 
 /** "мама / mother" → ["мама", "mother"] */
 function splitMeaning(s: string): [string, string] {
   const i = s.indexOf(" / ");
-  return i === -1 ? [s, ""] : [s.slice(0, i), s.slice(i + 3)];
+  if (i === -1) return [s, ""];
+  // In English, the English half comes first
+  return isEnglish() ? [s.slice(i + 3), s.slice(0, i)] : [s.slice(0, i), s.slice(i + 3)];
 }
 
 export default function LearnPage() {
@@ -337,7 +336,7 @@ export default function LearnPage() {
     if ((learning as { studiedToday?: boolean } | undefined)?.studiedToday) done.add(today.toDateString());
     const monday = new Date(today);
     monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-    return ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((label, i) => {
+    return (isEnglish() ? ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] : ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]).map((label, i) => {
       const d = new Date(monday); d.setDate(monday.getDate() + i);
       return { label, done: done.has(d.toDateString()), today: d.toDateString() === today.toDateString(), future: d > today };
     });
@@ -366,13 +365,13 @@ export default function LearnPage() {
           <div className="border-t-2 border-border bg-card">
             <div className="max-w-lg mx-auto p-4 pb-6">
               <button className="btn-3d btn-apricot w-full h-14 text-base" onClick={next} disabled={busy} data-testid="button-intro-next">
-                {!introRevealed ? "Показать перевод" : last ? (pendingMode === "quiz" ? "Проверить себя" : "Начать игру") : "Следующее слово"}
+                {!introRevealed ? tr("Показать перевод", "Show the translation") : last ? (pendingMode === "quiz" ? tr("Проверить себя", "Test yourself") : tr("Начать игру", "Start the game")) : tr("Следующее слово", "Next word")}
               </button>
             </div>
           </div>
         }
       >
-        <Bubble mood="think">Новые слова: {getCategoryName(selectedCategory || "", lang)}. Запомните, потом проверим.</Bubble>
+        <Bubble mood="think">{tr("Новые слова", "New words")}: {getCategoryName(selectedCategory || "", lang)}. {tr("Запомните, потом проверим.", "Remember them, we'll test you after.")}</Bubble>
         <button
           type="button"
           onClick={() => setIntroRevealed(true)}
@@ -380,7 +379,7 @@ export default function LearnPage() {
           data-testid="flashcard"
         >
           <div>
-            <span className="mono-label">Шугнанский · {introIndex + 1} из {introWords.length}</span>
+            <span className="mono-label">{tr("Шугнанский", "Shugni")} · {introIndex + 1} {tr("из", "of")} {introWords.length}</span>
             {w.emoji && <p className="text-[64px] leading-none mt-3 select-none" aria-hidden="true">{w.emoji}</p>}
             <p className="word-text text-[44px] leading-[1.05] mt-2 lang-sh break-words">{shugni(w)}</p>
             {user.preferredScript !== "cyrillic" && w.cyrillicPamiri && (
@@ -399,7 +398,7 @@ export default function LearnPage() {
                 ))}
             </dl>
           ) : (
-            <p className="mt-6 text-sm text-muted-foreground">Нажмите, чтобы увидеть перевод</p>
+            <p className="mt-6 text-sm text-muted-foreground">{tr("Нажмите, чтобы увидеть перевод", "Tap to see the translation")}</p>
           )}
         </button>
       </Shell>
@@ -416,7 +415,7 @@ export default function LearnPage() {
       <div className="border-t-2 border-border bg-card">
         <div className="max-w-lg mx-auto p-4 pb-6">
           <button className={`btn-3d ${cls} w-full h-14 text-base`} onClick={handleNext} disabled={completeGameMutation.isPending} data-testid={testId} autoFocus>
-            {lastStep ? "Закончить урок" : label}
+            {lastStep ? tr("Закончить урок", "Finish the lesson") : label}
           </button>
         </div>
       </div>
@@ -429,13 +428,13 @@ export default function LearnPage() {
       const right = warmChoice === w.answerIndex;
       return (
         <Shell onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo} progress={progress} showCombo
-          footer={done ? nextBtn(right ? "Дальше" : "Понятно", right ? "btn-juniper" : "btn-felt", "button-warmup-next") : null}>
+          footer={done ? nextBtn(right ? tr("Дальше", "Next") : tr("Понятно", "Got it"), right ? "btn-juniper" : "btn-felt", "button-warmup-next") : null}>
           <Bubble mood={done ? (right ? "happy" : "think") : "idle"}>
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 text-primary"><Sparkles size={12} /> Разминка.</span>
-            Что на картинке? Запомните её: скоро она поможет со словом на шугнанском.
+            <span className="inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 text-primary"><Sparkles size={12} /> {tr("Разминка.", "Warm-up.")}</span>
+            {tr("Что на картинке? Запомните её: скоро она поможет со словом на шугнанском.", "What's in the picture? Remember it: soon it will help with a Shugni word.")}
           </Bubble>
           <p className="text-[88px] leading-none text-center mb-6 animate-bounce-in select-none" key={stepIdx} data-testid="text-warmup-emoji" aria-label={ownA}>{q.emoji}</p>
-          <div className="grid grid-cols-2 gap-3" role="group" aria-label="Варианты ответа">
+          <div className="grid grid-cols-2 gap-3" role="group" aria-label={tr("Варианты ответа", "Answer options")}>
             {w.options.map((m, i) => {
               const [a, b] = ownMeaning(m, lang);
               let state = "btn-snow";
@@ -458,10 +457,10 @@ export default function LearnPage() {
     if (step.kind === "meet") {
       return (
         <Shell onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo} progress={progress}
-          footer={nextBtn("Запомнил(а), дальше", "btn-apricot", "button-meet-next")}>
+          footer={nextBtn(tr("Запомнил(а), дальше", "Got it, next"), "btn-apricot", "button-meet-next")}>
           <Bubble mood="think">
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 text-primary"><Sparkles size={12} /> Новое слово.</span>
-            {q.emoji ? "Вот как эта картинка звучит по-шугнански." : "Запомните это слово, сейчас проверим."}
+            <span className="inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 text-primary"><Sparkles size={12} /> {tr("Новое слово.", "New word.")}</span>
+            {q.emoji ? tr("Вот как эта картинка звучит по-шугнански.", "This is how this picture sounds in Shugni.") : tr("Запомните это слово, сейчас проверим.", "Remember this word, we'll test it now.")}
           </Bubble>
           <div className="tile w-full p-6 text-center animate-bounce-in" key={stepIdx} data-testid="meet-card">
             {q.emoji && <p className="text-[80px] leading-none select-none" aria-hidden="true">{q.emoji}</p>}
@@ -483,7 +482,7 @@ export default function LearnPage() {
     const optionsAreShugni = dir === "meaning_to_pamiri" || fromEmoji;
     const correct = selectedAnswer !== null && norm(selectedAnswer) === norm(q.correctAnswer);
     const [promptRu, promptEn] = splitMeaning(q.prompt);
-    const ask = toEmoji ? "Какая картинка подходит к слову?" : fromEmoji ? "Как это будет по-шугнански?" : fromShugni ? "Что значит это слово?" : "Как это будет по-шугнански?";
+    const ask = toEmoji ? tr("Какая картинка подходит к слову?", "Which picture matches the word?") : fromEmoji ? tr("Как это будет по-шугнански?", "How do you say this in Shugni?") : fromShugni ? tr("Что значит это слово?", "What does this word mean?") : tr("Как это будет по-шугнански?", "How do you say this in Shugni?");
     return (
       <Shell
         onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo}
@@ -497,7 +496,7 @@ export default function LearnPage() {
                   <Barsik mood={correct ? "happy" : "sad"} size={56} />
                   <div className="min-w-0">
                     <p className={`font-display font-bold ${correct ? "text-xl text-success" : "text-base text-destructive"}`}>
-                      {correct ? PRAISE[currentQ % PRAISE.length] : "Правильный ответ:"}
+                      {correct ? tr(...PRAISE[currentQ % PRAISE.length]) : tr("Правильный ответ:", "Right answer:")}
                     </p>
                     {/* The whole word every time: picture, Shugni and meaning */}
                     <p className={`font-extrabold text-lg break-words ${correct ? "" : "text-destructive"}`} data-testid="text-feedback-word">
@@ -514,7 +513,7 @@ export default function LearnPage() {
                   data-testid="button-next-question"
                   autoFocus
                 >
-                  {lastStep ? "Закончить урок" : correct ? "Продолжить" : "Понятно"}
+                  {lastStep ? tr("Закончить урок", "Finish the lesson") : correct ? tr("Продолжить", "Continue") : tr("Понятно", "Got it")}
                 </button>
               </div>
             </div>
@@ -524,7 +523,7 @@ export default function LearnPage() {
         <Bubble mood={showFeedback ? (correct ? "happy" : "sad") : "idle"}>
           {(q.isNew || q.isReview) && (
             <span className={`inline-flex items-center gap-1 text-xs font-extrabold mr-1.5 ${q.isNew ? "text-primary" : "text-accent"}`} data-testid={q.isNew ? "badge-new-word" : "badge-review"}>
-              {q.isNew ? <><Sparkles size={12} /> Новое слово.</> : <><RotateCcw size={12} /> Повтор.</>}
+              {q.isNew ? <><Sparkles size={12} /> {tr("Новое слово.", "New word.")}</> : <><RotateCcw size={12} /> {tr("Повтор.", "Review.")}</>}
             </span>
           )}
           {ask}
@@ -546,7 +545,7 @@ export default function LearnPage() {
           )}
         </div>
 
-        <div className={toEmoji ? "grid grid-cols-2 gap-3" : "space-y-3"} role="group" aria-label="Варианты ответа">
+        <div className={toEmoji ? "grid grid-cols-2 gap-3" : "space-y-3"} role="group" aria-label={tr("Варианты ответа", "Answer options")}>
           {q.options.map((opt, i) => {
             const isRight = norm(opt) === norm(q.correctAnswer);
             const isChosen = selectedAnswer === opt;
@@ -601,7 +600,7 @@ export default function LearnPage() {
     };
     return (
       <Shell onExit={exitToTrail} confirmExit={confirmExit} setConfirmExit={setConfirmExit} combo={combo} progress={(matchRound * 4 + roundWords.filter((w) => matchedIds.has(w.id)).length) / matchWords.length}>
-        <Bubble mood="idle">Соедините слово и перевод. Раунд {matchRound + 1} из {totalMatchRounds}.</Bubble>
+        <Bubble mood="idle">{tr("Соедините слово и перевод. Раунд", "Match each word with its translation. Round")} {matchRound + 1} {tr("из", "of")} {totalMatchRounds}.</Bubble>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-3">
             {roundWords.map((w) => (
@@ -627,7 +626,7 @@ export default function LearnPage() {
   if (view === "results") {
     const xp = quizResult?.xpEarned ?? 0;
     const pct = resultTotal ? Math.round((resultScore / resultTotal) * 100) : 0;
-    const [titleA, titleB] = pct === 100 ? ["Без единой", "ошибки!"] : pct >= 70 ? ["Отличный", "подъём!"] : ["Каждый шаг", "ведёт вверх"];
+    const [titleA, titleB] = pct === 100 ? [tr("Без единой", "Not a single"), tr("ошибки!", "mistake!")] : pct >= 70 ? [tr("Отличный", "A great"), tr("подъём!", "climb!")] : [tr("Каждый шаг", "Every step"), tr("ведёт вверх", "leads up")];
     const unlocks: string[] = quizResult?.newUnlocks || [];
     const badges: string[] = quizResult?.newBadges || [];
     return (
@@ -643,13 +642,13 @@ export default function LearnPage() {
               <span className="block">{titleA}</span>
               <span className="block text-flame glow-text">{titleB}</span>
             </h1>
-            <p className="text-muted-foreground mt-1">{resultScore} из {resultTotal} правильно</p>
+            <p className="text-muted-foreground mt-1">{resultScore} {tr("из", "of")} {resultTotal} {tr("правильно", "right")}</p>
 
             <div className="grid grid-cols-3 gap-3 mt-7">
               {[
-                { label: "Опыт", value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
-                { label: "Подъём", value: `+${metresFromXp(xp)} м`, cls: "border-accent/50", txt: "text-accent", id: "text-metres" },
-                { label: "Точность", value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
+                { label: tr("Опыт", "XP"), value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
+                { label: tr("Подъём", "Climb"), value: `+${metresFromXp(xp)} ${tr("м", "m")}`, cls: "border-accent/50", txt: "text-accent", id: "text-metres" },
+                { label: tr("Точность", "Accuracy"), value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
               ].map((s) => (
                 <div key={s.label} className={`tile !rounded-2xl border ${s.cls} overflow-hidden`}>
                   <div className="mono-label pt-3 !tracking-[0.14em]">{s.label}</div>
@@ -659,8 +658,8 @@ export default function LearnPage() {
             </div>
 
             <p className="text-sm text-muted-foreground mt-5">
-              Ваша высота: <b className="text-foreground">{formatMetres(altitudeFromXp(user.totalXp))}</b>
-              {learning && <> · цель дня {Math.min(learning.xpToday, learning.dailyGoal)}/{learning.dailyGoal} XP</>}
+              {tr("Ваша высота:", "Your height:")} <b className="text-foreground">{formatMetres(altitudeFromXp(user.totalXp))}</b>
+              {learning && <> · {tr("цель дня", "daily goal")} {Math.min(learning.xpToday, learning.dailyGoal)}/{learning.dailyGoal} XP</>}
             </p>
 
             {(unlocks.length > 0 || badges.length > 0) && (
@@ -668,13 +667,13 @@ export default function LearnPage() {
                 {unlocks.map((c) => (
                   <div key={c} className="tile p-3 flex items-center gap-3 animate-bounce-in">
                     <span className="text-2xl" aria-hidden="true">{CATEGORY_ICON[c] ?? "⛺"}</span>
-                    <span className="font-bold">Новый лагерь: {getCategoryName(c, lang)}</span>
+                    <span className="font-bold">{tr("Новый лагерь", "New camp")}: {getCategoryName(c, lang)}</span>
                   </div>
                 ))}
                 {badges.map((b) => (
                   <div key={b} className="tile p-3 flex items-center gap-3 animate-bounce-in">
                     <span className="text-2xl" aria-hidden="true">🏅</span>
-                    <span className="font-bold">Награда: {BADGE_NAMES[b] ?? b}</span>
+                    <span className="font-bold">{tr("Награда", "Badge")}: {BADGE_NAMES[b] ? tr(BADGE_NAMES[b][0], BADGE_NAMES[b][1]) : b}</span>
                   </div>
                 ))}
               </div>
@@ -693,10 +692,10 @@ export default function LearnPage() {
               }}
               data-testid="button-play-again"
             >
-              Ещё раз
+              {tr("Ещё раз", "Try again")}
             </button>
             <button className="btn-3d btn-apricot h-14 flex-1 text-base" onClick={exitToTrail} data-testid="button-continue">
-              Продолжить
+              {tr("Продолжить", "Continue")}
             </button>
           </div>
         </div>
@@ -740,21 +739,21 @@ function Shell({ progress, children, footer, showCombo, combo, confirmExit, setC
   return (
     <div className="fixed inset-0 z-[60] lesson-bg flex flex-col" role="dialog" aria-modal="true">
       <div className="max-w-lg w-full mx-auto px-4 pt-4 flex items-center gap-3">
-        <button onClick={() => setConfirmExit(true)} className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" aria-label="Выйти из урока" data-testid="button-back-categories">
+        <button onClick={() => setConfirmExit(true)} className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" aria-label={tr("Выйти из урока", "Leave the lesson")} data-testid="button-back-categories">
           <X size={26} strokeWidth={2.6} />
         </button>
         <div className="flex-1 h-4 rounded-full bg-muted overflow-hidden" data-testid="quiz-progress">
           <div className="h-full rounded-full embroidery transition-[width] duration-300 ease-out" style={{ width: `${Math.max(4, progress * 100)}%` }} />
         </div>
         {showCombo && combo >= 3 && (
-          <span className="flex items-center gap-0.5 text-destructive font-display font-bold text-sm animate-bounce-in" key={combo} title="Правильных ответов подряд">
+          <span className="flex items-center gap-0.5 text-destructive font-display font-bold text-sm animate-bounce-in" key={combo} title={tr("Правильных ответов подряд", "Right answers in a row")}>
             <Flame size={16} fill="currentColor" /> {combo}
           </span>
         )}
       </div>
       {showCombo && COMBO_CHEERS[combo] && (
         <div key={combo} className="fixed left-1/2 top-20 z-[65] animate-combo tile px-4 py-2 font-display font-bold text-lg whitespace-nowrap" role="status" data-testid="combo-burst">
-          {COMBO_CHEERS[combo]}
+          {COMBO_CHEERS[combo]} {combo} {tr("подряд!", "in a row!")}
         </div>
       )}
       <div className="flex-1 overflow-y-auto">
@@ -766,10 +765,10 @@ function Shell({ progress, children, footer, showCombo, combo, confirmExit, setC
           <div className="w-full bg-card rounded-t-3xl p-5 pb-8 animate-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="max-w-lg mx-auto text-center space-y-4">
               <Barsik mood="sad" size={72} className="mx-auto" />
-              <p className="font-display font-bold text-lg">Сойти с тропы?</p>
-              <p className="text-sm text-muted-foreground">Ответы сохранятся для повторения, но опыт за этот урок не начислится.</p>
-              <button className="btn-3d btn-apricot w-full h-12" onClick={() => setConfirmExit(false)}>Продолжить урок</button>
-              <button className="w-full h-11 font-bold text-destructive" onClick={onExit} data-testid="button-exit-lesson">Выйти</button>
+              <p className="font-display font-bold text-lg">{tr("Сойти с тропы?", "Leave the trail?")}</p>
+              <p className="text-sm text-muted-foreground">{tr("Ответы сохранятся для повторения, но опыт за этот урок не начислится.", "Your answers are saved for review, but you won't get XP for this lesson.")}</p>
+              <button className="btn-3d btn-apricot w-full h-12" onClick={() => setConfirmExit(false)}>{tr("Продолжить урок", "Keep going")}</button>
+              <button className="w-full h-11 font-bold text-destructive" onClick={onExit} data-testid="button-exit-lesson">{tr("Выйти", "Leave")}</button>
             </div>
           </div>
         </div>
@@ -864,8 +863,8 @@ function Trail(props: {
       {/* Week strip */}
       <div className="sticky top-14 z-30 bg-background/80 dark:bg-[#0e0b16]/75 backdrop-blur-xl px-4 pt-3 pb-2 border-b border-border">
         <Explain
-          title="Ваша неделя"
-          text="Огонёк — день, когда вы занимались. Занимайтесь каждый день, чтобы серия росла."
+          title={tr("Ваша неделя", "Your week")}
+          text={tr("Огонёк — день, когда вы занимались. Занимайтесь каждый день, чтобы серия росла.", "A flame is a day you studied. Study every day to grow your streak.")}
           className="w-full"
         >
         <div className="flex items-center justify-between gap-2" data-testid="week-strip">
@@ -876,7 +875,7 @@ function Trail(props: {
                 className={`w-7 h-7 rounded-full flex items-center justify-center border-2 ${
                   d.done ? "border-transparent text-[#1a0d03] bg-gradient-to-br from-orange-400 to-amber-500 shadow-[0_0_14px_rgba(249,115,22,.55)]" : d.today ? "border-primary/70" : "border-border"
                 } ${d.future ? "opacity-50" : ""}`}
-                aria-label={d.done ? `${d.label}: занимались` : `${d.label}: нет урока`}
+                aria-label={d.done ? `${d.label}: ${tr("занимались", "studied")}` : `${d.label}: ${tr("нет урока", "no lesson")}`}
               >
                 {d.done && <Flame size={14} fill="currentColor" />}
               </span>
@@ -898,8 +897,8 @@ function Trail(props: {
       {/* Summit */}
       <div className="text-center pt-6 pb-2 px-4">
         <Flag className="mx-auto text-primary glow-text" size={28} />
-        <p className="font-display font-black text-base mt-1">Пик Исмоили Сомони</p>
-        <p className="mono-label mt-1">{formatMetres(PEAK_ALTITUDE)} · свободный разговор</p>
+        <p className="font-display font-black text-base mt-1">{tr("Пик Исмоили Сомони", "Ismoil Somoni Peak")}</p>
+        <p className="mono-label mt-1">{formatMetres(PEAK_ALTITUDE)} · {tr("свободный разговор", "fluent conversation")}</p>
       </div>
 
       {/* The trail */}
@@ -936,7 +935,7 @@ function Trail(props: {
                   className={`btn-3d w-[72px] h-[72px] !rounded-full flex items-center justify-center text-[30px] ${
                     !c.unlocked ? "btn-snow opacity-80" : isCurrent ? "btn-apricot animate-camp" : done ? "btn-snow !border-primary/70 shadow-[0_4px_0_var(--edge),0_0_22px_rgba(249,115,22,.22)]" : "btn-apricot"
                   }`}
-                  aria-label={`${getCategoryName(c.category, lang)}${c.unlocked ? "" : ", закрыто"}`}
+                  aria-label={`${getCategoryName(c.category, lang)}${c.unlocked ? "" : tr(", закрыто", ", locked")}`}
                   data-testid={`camp-${i}`}
                 >
                   {c.unlocked ? <span aria-hidden="true">{CATEGORY_ICON[c.category] ?? "⛺"}</span> : <Lock size={24} strokeWidth={2.6} className="text-muted-foreground" />}
@@ -960,8 +959,8 @@ function Trail(props: {
 
       {/* Base camp */}
       <div className="text-center pt-4 px-4">
-        <p className="font-display font-black text-base">Хорог</p>
-        <p className="mono-label mt-1">{formatMetres(BASE_ALTITUDE)} · начало пути</p>
+        <p className="font-display font-black text-base">{tr("Хорог", "Khorog")}</p>
+        <p className="mono-label mt-1">{formatMetres(BASE_ALTITUDE)} · {tr("начало пути", "start of the trail")}</p>
       </div>
 
       {/* The main action, in thumb reach */}
@@ -984,13 +983,13 @@ function Trail(props: {
               </span>
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block font-display font-black text-[17px] leading-tight">{busy ? "Собираем рюкзак…" : "Урок по пути"}</span>
+              <span className="block font-display font-black text-[17px] leading-tight">{busy ? tr("Собираем рюкзак…", "Packing the backpack…") : tr("Урок по пути", "Trail lesson")}</span>
               <span className="block text-xs font-bold opacity-75 truncate">
                 {learning
                   ? learning.goalReached
-                    ? "Цель дня выполнена · можно ещё"
-                    : `${learning.xpToday}/${learning.dailyGoal} XP сегодня${learning.dueReviews ? ` · ${learning.dueReviews} на повтор` : ""}`
-                  : "3 минуты"}
+                    ? tr("Цель дня выполнена · можно ещё", "Daily goal met · you can do more")
+                    : `${learning.xpToday}/${learning.dailyGoal} XP ${tr("сегодня", "today")}${learning.dueReviews ? ` · ${learning.dueReviews} ${tr("на повтор", "to review")}` : ""}`
+                  : tr("3 минуты", "3 minutes")}
               </span>
             </span>
           </button>
@@ -1016,27 +1015,27 @@ function Trail(props: {
               {sheetCamp.unlocked ? (
                 <div className="space-y-3">
                   <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => { setPressed("learn"); props.onLearnTopic(sheetCamp.category); }} data-testid="button-learn-topic">
-                    {pressed === "learn" ? <><Loader2 size={20} className="animate-spin" /> Загружаем слова…</> : <><BookOpen size={20} /> Учить слова</>}
+                    {pressed === "learn" ? <><Loader2 size={20} className="animate-spin" /> {tr("Загружаем слова…", "Loading words…")}</> : <><BookOpen size={20} /> {tr("Учить слова", "Learn words")}</>}
                   </button>
-                  <p className="text-[11px] text-muted-foreground text-center -mt-1">Новые слова на карточках, потом короткие вопросы</p>
+                  <p className="text-[11px] text-muted-foreground text-center -mt-1">{tr("Новые слова на карточках, потом короткие вопросы", "New words on cards, then short questions")}</p>
                   <div className="grid grid-cols-2 gap-3">
                     <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
-                      {pressed === "quiz" ? <Loader2 size={18} className="animate-spin" /> : <RotateCcw size={18} />} Тест
+                      {pressed === "quiz" ? <Loader2 size={18} className="animate-spin" /> : <RotateCcw size={18} />} {tr("Тест", "Test")}
                     </button>
                     <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
-                      {pressed === "match" ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />} Пары
+                      {pressed === "match" ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />} {tr("Пары", "Pairs")}
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-3 -mt-1 text-[11px] text-muted-foreground text-center">
-                    <p>Проверьте, что уже знаете</p>
-                    <p>Соедините слово и перевод</p>
+                    <p>{tr("Проверьте, что уже знаете", "Check what you already know")}</p>
+                    <p>{tr("Соедините слово и перевод", "Match a word with its translation")}</p>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl bg-muted p-4">
                   <Lock className="text-muted-foreground shrink-0" />
                   <p className="text-sm font-semibold">
-                    Лагерь откроется, когда урок по пути дойдёт сюда или вы подниметесь на {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}.
+                    {tr("Лагерь откроется, когда урок по пути дойдёт сюда или вы подниметесь на", "This camp opens when the trail lesson reaches it or you climb to")} {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}.
                   </p>
                 </div>
               )}
@@ -1050,6 +1049,7 @@ function Trail(props: {
 
 /** 1 слово, 2 слова, 5 слов */
 function wordsWord(n: number): string {
+  if (isEnglish()) return n === 1 ? "word" : "words";
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return "слово";
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "слова";

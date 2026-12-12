@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { ZivLogo } from "@/components/ZivLogo";
 import { apiRequest } from "@/lib/queryClient";
+import { tr } from "@/lib/translations";
 
 export default function ResetPasswordPage() {
   const { token: urlToken } = useParams<{ token: string }>();
@@ -26,7 +27,7 @@ export default function ResetPasswordPage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || "Ошибка");
+        throw new Error(err.error || tr("Ошибка", "Error"));
       }
       return res.json();
     },
@@ -35,7 +36,7 @@ export default function ResetPasswordPage() {
       setDone(true);
     },
     onError: (err: Error) => {
-      setError(err.message || "Неверный или истёкший код");
+      setError(err.message || tr("Неверный или истёкший код", "The code is wrong or has expired"));
     },
   });
 
@@ -66,21 +67,21 @@ export default function ResetPasswordPage() {
                 <div className="flex justify-center">
                   <CheckCircle size={48} className="text-success" />
                 </div>
-                <p className="font-semibold">Пароль успешно изменён!</p>
+                <p className="font-semibold">{tr("Пароль успешно изменён!", "Password changed!")}</p>
                 <Button className="w-full h-11" onClick={() => navigate("/login")}>
-                  Войти
+                  {tr("Войти", "Log in")}
                 </Button>
               </div>
             ) : (
               <>
                 <div>
-                  <p className="text-base font-semibold">Новый пароль</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Введите новый пароль для вашего аккаунта</p>
+                  <p className="text-base font-semibold">{tr("Новый пароль", "New password")}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{tr("Введите новый пароль для вашего аккаунта", "Enter a new password for your account")}</p>
                 </div>
 
                 {/* Token field — pre-filled from URL, editable if expired */}
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium">Код сброса</label>
+                  <label className="text-sm font-medium">{tr("Код сброса", "Reset code")}</label>
                   <Input
                     placeholder="XXXXXXXX"
                     value={token}
@@ -91,10 +92,10 @@ export default function ResetPasswordPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-sm font-medium">Новый пароль</label>
+                  <label className="text-sm font-medium">{tr("Новый пароль", "New password")}</label>
                   <Input
                     type="password"
-                    placeholder="Минимум 6 символов"
+                    placeholder={tr("Минимум 6 символов", "At least 6 characters")}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="h-11"
@@ -111,13 +112,13 @@ export default function ResetPasswordPage() {
                 <Button className="w-full h-11"
                   disabled={token.trim().length < 8 || newPassword.length < 6 || resetMutation.isPending}
                   onClick={() => { setError(null); resetMutation.mutate(); }}>
-                  {resetMutation.isPending ? "..." : "Сменить пароль"}
+                  {resetMutation.isPending ? "..." : tr("Сменить пароль", "Change password")}
                 </Button>
 
                 <p className="text-center text-xs text-muted-foreground">
                   <button type="button" className="text-primary hover:underline"
                     onClick={() => navigate("/login")}>
-                    Вернуться ко входу
+                    {tr("Вернуться ко входу", "Back to log in")}
                   </button>
                 </p>
               </>

@@ -1,6 +1,7 @@
 import { Flame, Snowflake, Zap, RotateCcw } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { LearningStatus } from "@/hooks/use-learning";
+import { tr } from "@/lib/translations";
 
 /** Daily goal ring with streak, streak freezes and words due for review */
 export function DailyGoalCard({ status }: { status: LearningStatus | undefined }) {
@@ -26,30 +27,30 @@ export function DailyGoalCard({ status }: { status: LearningStatus | undefined }
         </div>
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-baseline justify-between">
-            <span className="text-sm font-semibold">Цель дня</span>
+            <span className="text-sm font-semibold">{tr("Цель дня", "Daily goal")}</span>
             <span className="text-xs text-muted-foreground" data-testid="text-xp-today">
               {Math.min(status.xpToday, status.dailyGoal)}/{status.dailyGoal} XP
             </span>
           </div>
           <p className="text-xs text-muted-foreground leading-snug">
             {status.goalReached
-              ? "Цель выполнена! Возвращайтесь завтра."
+              ? tr("Цель выполнена! Возвращайтесь завтра.", "Goal met! Come back tomorrow.")
               : status.studiedToday
-                ? `Ещё ${status.dailyGoal - status.xpToday} XP до цели.`
+                ? tr(`Ещё ${status.dailyGoal - status.xpToday} XP до цели.`, `${status.dailyGoal - status.xpToday} more XP to your goal.`)
                 : status.streak > 0
-                  ? "Пройдите урок сегодня, чтобы не потерять серию."
-                  : "Один короткий урок — и цель ближе."}
+                  ? tr("Пройдите урок сегодня, чтобы не потерять серию.", "Do a lesson today to keep your streak.")
+                  : tr("Один короткий урок — и цель ближе.", "One short lesson brings your goal closer.")}
           </p>
           <div className="flex items-center gap-3 text-xs pt-0.5">
-            <span className="flex items-center gap-1 text-primary font-semibold" title="Дней подряд">
+            <span className="flex items-center gap-1 text-primary font-semibold" title={tr("Дней подряд", "Days in a row")}>
               <Flame size={13} /> {status.streak}
             </span>
-            <span className="flex items-center gap-1 text-accent" title="Заморозка серии спасает пропущенный день">
+            <span className="flex items-center gap-1 text-accent" title={tr("Заморозка серии спасает пропущенный день", "A streak freeze saves a missed day")}>
               <Snowflake size={13} /> {status.streakFreezes}/{status.maxStreakFreezes}
             </span>
             {status.dueReviews > 0 && (
-              <span className="flex items-center gap-1 text-muted-foreground" title="Слова, которые пора повторить">
-                <RotateCcw size={13} /> {status.dueReviews} на повтор
+              <span className="flex items-center gap-1 text-muted-foreground" title={tr("Слова, которые пора повторить", "Words due for review")}>
+                <RotateCcw size={13} /> {status.dueReviews} {tr("на повтор", "to review")}
               </span>
             )}
           </div>

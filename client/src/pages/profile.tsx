@@ -15,40 +15,41 @@ import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
 import { InstallRow } from "@/components/InstallApp";
 import { FeedbackButton } from "@/components/FeedbackDialog";
-import { AboutYouDialog, useAbout, SPEAKER_OPTIONS } from "@/components/AboutYouDialog";
+import { AboutYouDialog, useAbout, SPEAKER_OPTIONS, PLACE_EN } from "@/components/AboutYouDialog";
+import { tr, isEnglish } from "@/lib/translations";
 
-const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string }> = {
-  "1":  { ru: "Начинающий",           sgh: "Shurukkon",           tj: "Шурӯъкунанда" },
-  "2":  { ru: "Ученик",               sgh: "Kheyjendon",          tj: "Донишҷӯ" },
-  "3":  { ru: "Ученик",               sgh: "Kheyjendon",          tj: "Донишҷӯ" },
-  "4":  { ru: "Ученик",               sgh: "Kheyjendon",          tj: "Донишҷӯ" },
-  "5":  { ru: "Говорящий",            sgh: "Guftugūkon",          tj: "Гӯянда" },
-  "6":  { ru: "Говорящий",            sgh: "Guftugūkon",          tj: "Гӯянда" },
-  "7":  { ru: "Говорящий",            sgh: "Guftugūkon",          tj: "Гӯянда" },
-  "8":  { ru: "Участник",             sgh: "Shirkat",             tj: "Иштирокчӣ" },
-  "9":  { ru: "Участник",             sgh: "Shirkat",             tj: "Иштирокчӣ" },
-  "10": { ru: "Участник",             sgh: "Shirkat",             tj: "Иштирокчӣ" },
-  "11": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ" },
-  "12": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ" },
-  "13": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ" },
-  "14": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ" },
-  "15": { ru: "Мастер",               sgh: "Usto",                tj: "Устод" },
-  "16": { ru: "Мастер",               sgh: "Usto",                tj: "Устод" },
-  "17": { ru: "Хранитель Шугнанского", sgh: "Nignabdori Shugnoni", tj: "Посбони Шуғнонӣ" },
+const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string; en: string }> = {
+  "1":  { ru: "Начинающий",           sgh: "Shurukkon",           tj: "Шурӯъкунанда", en: "Beginner" },
+  "2":  { ru: "Ученик",               sgh: "Kheyjendon",          tj: "Донишҷӯ", en: "Student" },
+  "3":  { ru: "Ученик",               sgh: "Kheyjendon",          tj: "Донишҷӯ", en: "Student" },
+  "4":  { ru: "Ученик",               sgh: "Kheyjendon",          tj: "Донишҷӯ", en: "Student" },
+  "5":  { ru: "Говорящий",            sgh: "Guftugūkon",          tj: "Гӯянда", en: "Speaker" },
+  "6":  { ru: "Говорящий",            sgh: "Guftugūkon",          tj: "Гӯянда", en: "Speaker" },
+  "7":  { ru: "Говорящий",            sgh: "Guftugūkon",          tj: "Гӯянда", en: "Speaker" },
+  "8":  { ru: "Участник",             sgh: "Shirkat",             tj: "Иштирокчӣ", en: "Contributor" },
+  "9":  { ru: "Участник",             sgh: "Shirkat",             tj: "Иштирокчӣ", en: "Contributor" },
+  "10": { ru: "Участник",             sgh: "Shirkat",             tj: "Иштирокчӣ", en: "Contributor" },
+  "11": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ", en: "Expert" },
+  "12": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ", en: "Expert" },
+  "13": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ", en: "Expert" },
+  "14": { ru: "Знаток",               sgh: "Fahmkor",             tj: "Огоҳ", en: "Expert" },
+  "15": { ru: "Мастер",               sgh: "Usto",                tj: "Устод", en: "Master" },
+  "16": { ru: "Мастер",               sgh: "Usto",                tj: "Устод", en: "Master" },
+  "17": { ru: "Хранитель Шугнанского", sgh: "Nignabdori Shugnoni", tj: "Посбони Шуғнонӣ", en: "Keeper of Shugni" },
 };
 
-const BADGE_INFO: Record<string, { label: string; icon: typeof Star; description: string }> = {
-  first_word: { label: "Первое слово", icon: Star, description: "Завершите первый урок" },
-  word_warrior: { label: "Боец слов", icon: Target, description: "Добавьте 10 слов" },
-  streak_master: { label: "Мастер серий", icon: Flame, description: "Серия 7 дней" },
-  top_contributor: { label: "Лучший автор", icon: Award, description: "50 одобренных слов" },
-  scholar: { label: "Учёный", icon: BookOpen, description: "Освойте 100 слов" },
-  perfectionist: { label: "Перфекционист", icon: Medal, description: "5 идеальных тестов" },
-  checker_10: { label: "Проверяющий", icon: ShieldCheck, description: "10 голосов совпали с решением сообщества (точность от 70%)" },
-  checker_50: { label: "Зоркий глаз", icon: Eye, description: "50 голосов совпали с решением сообщества (точность от 70%)" },
-  checker_150: { label: "Опора словаря", icon: Landmark, description: "150 голосов совпали с решением сообщества (точность от 70%)" },
-  trusted_checker: { label: "Знаток языка", icon: Zap, description: "Ваши голоса так часто совпадают с решением, что голос считается ×5" },
-  expert: { label: "Эксперт словаря", icon: Trophy, description: "Ваш голос решает, попадёт ли слово в словарь" },
+const BADGE_INFO: Record<string, { label: string; icon: typeof Star; description: string; labelEn: string; descriptionEn: string }> = {
+  first_word: { label: "Первое слово", icon: Star, description: "Завершите первый урок", labelEn: "First word", descriptionEn: "Finish your first lesson" },
+  word_warrior: { label: "Боец слов", icon: Target, description: "Добавьте 10 слов", labelEn: "Word warrior", descriptionEn: "Add 10 words" },
+  streak_master: { label: "Мастер серий", icon: Flame, description: "Серия 7 дней", labelEn: "Streak master", descriptionEn: "A 7-day streak" },
+  top_contributor: { label: "Лучший автор", icon: Award, description: "50 одобренных слов", labelEn: "Top contributor", descriptionEn: "50 approved words" },
+  scholar: { label: "Учёный", icon: BookOpen, description: "Освойте 100 слов", labelEn: "Scholar", descriptionEn: "Master 100 words" },
+  perfectionist: { label: "Перфекционист", icon: Medal, description: "5 идеальных тестов", labelEn: "Perfectionist", descriptionEn: "5 perfect tests" },
+  checker_10: { label: "Проверяющий", icon: ShieldCheck, description: "10 голосов совпали с решением сообщества (точность от 70%)", labelEn: "Checker", descriptionEn: "10 votes matched the community's decision (70%+ accuracy)" },
+  checker_50: { label: "Зоркий глаз", icon: Eye, description: "50 голосов совпали с решением сообщества (точность от 70%)", labelEn: "Sharp eye", descriptionEn: "50 votes matched the community's decision (70%+ accuracy)" },
+  checker_150: { label: "Опора словаря", icon: Landmark, description: "150 голосов совпали с решением сообщества (точность от 70%)", labelEn: "Pillar of the dictionary", descriptionEn: "150 votes matched the community's decision (70%+ accuracy)" },
+  trusted_checker: { label: "Знаток языка", icon: Zap, description: "Ваши голоса так часто совпадают с решением, что голос считается ×5", labelEn: "Language expert", descriptionEn: "Your votes match the decision so often that your vote counts ×5" },
+  expert: { label: "Эксперт словаря", icon: Trophy, description: "Ваш голос решает, попадёт ли слово в словарь", labelEn: "Dictionary expert", descriptionEn: "Your vote decides whether a word goes into the dictionary" },
 };
 
 export default function ProfilePage() {
@@ -69,7 +70,7 @@ export default function ProfilePage() {
       });
       if (!res.ok) {
         const err = await res.json();
-        throw new Error(err.error || "Ошибка");
+        throw new Error(err.error || tr("Ошибка", "Error"));
       }
       return res.json();
     },
@@ -80,7 +81,7 @@ export default function ProfilePage() {
       setNewPassword("");
     },
     onError: (err: Error) => {
-      setChangePasswordError(err.message || "Что-то пошло не так");
+      setChangePasswordError(err.message || tr("Что-то пошло не так", "Something went wrong"));
     },
   });
 
@@ -153,9 +154,9 @@ export default function ProfilePage() {
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-2">
             {[
-              { label: t("profile.totalXp"), value: stats?.totalXp || user.totalXp, icon: Zap, help: "Опыт (XP) за уроки, проверку и добавление слов. От него зависит ваша высота на тропе и уровень." },
-              { label: t("profile.streak"), value: stats?.currentStreak || user.currentStreak, icon: Flame, help: "Сколько дней подряд вы занимаетесь. Пропустите день — серия начнётся заново." },
-              { label: t("profile.learned"), value: stats?.wordsLearned || 0, icon: BookOpen, help: "Сколько слов вы уже учили в уроках." },
+              { label: t("profile.totalXp"), value: stats?.totalXp || user.totalXp, icon: Zap, help: tr("Опыт (XP) за уроки, проверку и добавление слов. От него зависит ваша высота на тропе и уровень.", "Experience (XP) from lessons, checking and adding words. It sets your height on the trail and your level.") },
+              { label: t("profile.streak"), value: stats?.currentStreak || user.currentStreak, icon: Flame, help: tr("Сколько дней подряд вы занимаетесь. Пропустите день — серия начнётся заново.", "How many days in a row you've studied. Miss a day and the streak starts over.") },
+              { label: t("profile.learned"), value: stats?.wordsLearned || 0, icon: BookOpen, help: tr("Сколько слов вы уже учили в уроках.", "How many words you've studied in lessons.") },
             ].map((st, i) => {
               const Icon = st.icon;
               return (
@@ -178,14 +179,16 @@ export default function ProfilePage() {
           {checking && checking.decided > 0 && (
             <p className="text-xs text-muted-foreground text-center flex items-center justify-center gap-1" data-testid="profile-checking">
               <ShieldCheck size={12} className="text-primary" />
-              Проверка слов:{" "}
+              {tr("Проверка слов:", "Word checks:")}{" "}
               {checking.accuracy !== null
-                ? <>точность <b className="text-foreground">{checking.accuracy}%</b> ({checking.matched} из {checking.decided})</>
-                : <>совпало <b className="text-foreground">{checking.matched} из {checking.decided}</b></>}
-              {checking.nextBadge && <> · до значка {checking.nextBadge.matched - checking.matched}</>}
-              <HelpTip title="Проверка слов">
-                Когда сообщество решает, верно ли новое слово или исправление, мы смотрим, совпал ли ваш голос с решением.
-                За каждый совпавший голос +8 XP. Точность видна после {checking.minDecided} решений. Не уверены — жмите «Не знаю»: это не снижает точность.
+                ? <>{tr("точность", "accuracy")} <b className="text-foreground">{checking.accuracy}%</b> ({checking.matched} {tr("из", "of")} {checking.decided})</>
+                : <>{tr("совпало", "matched")} <b className="text-foreground">{checking.matched} {tr("из", "of")} {checking.decided}</b></>}
+              {checking.nextBadge && <> · {tr("до значка", "to the next badge")} {checking.nextBadge.matched - checking.matched}</>}
+              <HelpTip title={tr("Проверка слов", "Word checks")}>
+                {tr(
+                  `Когда сообщество решает, верно ли новое слово или исправление, мы смотрим, совпал ли ваш голос с решением. За каждый совпавший голос +8 XP. Точность видна после ${checking.minDecided} решений. Не уверены — жмите «Не знаю»: это не снижает точность.`,
+                  `When the community decides whether a new word or correction is right, we check whether your vote matched. Each matching vote gives +8 XP. Accuracy shows after ${checking.minDecided} decisions. Not sure? Tap I don't know: it doesn't lower your accuracy.`,
+                )}
               </HelpTip>
             </p>
           )}
@@ -195,8 +198,8 @@ export default function ProfilePage() {
       {/* Badges and recent actions: folded */}
       <details className="group rounded-xl border border-border px-4 py-3">
         <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
-          <span>{t("profile.badges")} · {earnedBadgeTypes.length} из {Object.keys(BADGE_INFO).length}</span>
-          <span className="text-muted-foreground text-xs group-open:hidden">показать</span>
+          <span>{t("profile.badges")} · {earnedBadgeTypes.length} {tr("из", "of")} {Object.keys(BADGE_INFO).length}</span>
+          <span className="text-muted-foreground text-xs group-open:hidden">{tr("показать", "show")}</span>
         </summary>
         <div className="grid grid-cols-3 gap-2 mt-3">
           {Object.entries(BADGE_INFO).map(([type, info]) => {
@@ -205,7 +208,7 @@ export default function ProfilePage() {
             return (
               <div key={type} className={`rounded-lg border border-border py-2.5 text-center ${earned ? "" : "opacity-40"}`} data-testid={`badge-${type}`}>
                 <Icon size={18} className={`mx-auto mb-1 ${earned ? "text-primary" : "text-muted-foreground"}`} />
-                <p className="text-[10px] font-medium leading-tight">{info.label}</p>
+                <p className="text-[10px] font-medium leading-tight">{tr(info.label, info.labelEn)}</p>
               </div>
             );
           })}
@@ -215,7 +218,7 @@ export default function ProfilePage() {
       <details className="group rounded-xl border border-border px-4 py-3">
         <summary className="text-sm font-semibold cursor-pointer list-none flex items-center justify-between">
           <span>{t("profile.recentActions")}</span>
-          <span className="text-muted-foreground text-xs group-open:hidden">показать</span>
+          <span className="text-muted-foreground text-xs group-open:hidden">{tr("показать", "show")}</span>
         </summary>
         <div className="mt-3 space-y-2">
           {xpLog && xpLog.length > 0 ? (
@@ -226,12 +229,12 @@ export default function ProfilePage() {
               </div>
             ))
           ) : (
-            <p className="text-xs text-muted-foreground">Пройдите первый урок, чтобы заработать XP!</p>
+            <p className="text-xs text-muted-foreground">{tr("Пройдите первый урок, чтобы заработать XP!", "Do your first lesson to earn XP!")}</p>
           )}
         </div>
       </details>
 
-      <h3 className="text-sm font-semibold pt-2">Настройки</h3>
+      <h3 className="text-sm font-semibold pt-2">{tr("Настройки", "Settings")}</h3>
       <InstallRow />
       <StudySettings />
 
@@ -245,7 +248,7 @@ export default function ProfilePage() {
           onClick={() => { setShowChangePassword(v => !v); setChangePasswordError(null); setChangePasswordDone(false); }}
         >
           <KeyRound size={14} className="text-primary" />
-          Сменить пароль
+          {tr("Сменить пароль", "Change password")}
         </button>
         {showChangePassword && (
           <Card>
@@ -253,20 +256,20 @@ export default function ProfilePage() {
               {changePasswordDone ? (
                 <div className="flex items-center gap-2 text-success text-sm py-2">
                   <CheckCircle size={16} />
-                  <span>Пароль успешно изменён!</span>
+                  <span>{tr("Пароль успешно изменён!", "Password changed!")}</span>
                 </div>
               ) : (
                 <>
                   <Input
                     type="password"
-                    placeholder="Текущий пароль"
+                    placeholder={tr("Текущий пароль", "Current password")}
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     className="h-10"
                   />
                   <Input
                     type="password"
-                    placeholder="Новый пароль (минимум 6 символов)"
+                    placeholder={tr("Новый пароль (минимум 6 символов)", "New password (at least 6 characters)")}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="h-10"
@@ -280,7 +283,7 @@ export default function ProfilePage() {
                     disabled={!currentPassword || newPassword.length < 6 || changePasswordMutation.isPending}
                     onClick={() => changePasswordMutation.mutate()}
                   >
-                    {changePasswordMutation.isPending ? "..." : "Сохранить новый пароль"}
+                    {changePasswordMutation.isPending ? "..." : tr("Сохранить новый пароль", "Save new password")}
                   </Button>
                 </>
               )}
@@ -311,7 +314,8 @@ function AboutYouEntry() {
   const { data: about } = useAbout();
   const [open, setOpen] = useState(false);
   if (!about) return null;
-  const level = SPEAKER_OPTIONS.find((o) => o.value === about.speakerLevel)?.title;
+  const levelOption = SPEAKER_OPTIONS.find((o) => o.value === about.speakerLevel);
+  const level = levelOption ? tr(levelOption.title, levelOption.titleEn) : undefined;
   return (
     <>
       <button
@@ -320,9 +324,9 @@ function AboutYouEntry() {
         onClick={() => setOpen(true)}
         className="w-full text-left rounded-xl border border-border px-4 py-3 hover:bg-muted/50 transition-colors"
       >
-        <p className="text-sm font-semibold">О себе</p>
+        <p className="text-sm font-semibold">{tr("О себе", "About you")}</p>
         <p className="text-xs text-muted-foreground">
-          {level ? `${level}${about.hometown ? ` · ${about.hometown}` : ""}` : "Расскажите, как вы знаете шугнанский"}
+          {level ? `${level}${about.hometown ? ` · ${isEnglish() ? PLACE_EN[about.hometown] || about.hometown : about.hometown}` : ""}` : tr("Расскажите, как вы знаете шугнанский", "Tell us how well you know Shugni")}
         </p>
       </button>
       {open && <AboutYouDialog initial={about} onDone={() => setOpen(false)} />}

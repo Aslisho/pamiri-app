@@ -5,18 +5,28 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { tr } from "@/lib/translations";
 
 export type SpeakerLevel = "native" | "understand" | "learner";
 export interface About { hometown: string; speakerLevel: SpeakerLevel | null; answered: boolean }
 
-export const SPEAKER_OPTIONS: { value: SpeakerLevel; title: string; hint: string }[] = [
-  { value: "native", title: "Родной язык", hint: "Вы поможете проверять слова" },
-  { value: "understand", title: "Понимаю, но говорю плохо", hint: "Уроки и проверка слов" },
-  { value: "learner", title: "Учу с нуля", hint: "Начнём с уроков" },
+export const SPEAKER_OPTIONS: { value: SpeakerLevel; title: string; hint: string; titleEn: string; hintEn: string }[] = [
+  { value: "native", title: "Родной язык", hint: "Вы поможете проверять слова", titleEn: "Native speaker", hintEn: "You'll help check words" },
+  { value: "understand", title: "Понимаю, но говорю плохо", hint: "Уроки и проверка слов", titleEn: "I understand but speak poorly", hintEn: "Lessons and checking words" },
+  { value: "learner", title: "Учу с нуля", hint: "Начнём с уроков", titleEn: "Learning from zero", hintEn: "We'll start with lessons" },
 ];
 
-// Place names only (no Shugni text): the owner can change this list
+// Place names only (no Shugni text): the owner can change this list. The Russian name is what gets saved.
 const PLACES = ["Хорог", "Шугнанский район", "Рошткалинский район", "Рушан / Бартанг", "Душанбе", "Россия", "Другая страна"];
+export const PLACE_EN: Record<string, string> = {
+  "Хорог": "Khorog",
+  "Шугнанский район": "Shugnan district",
+  "Рошткалинский район": "Roshtqal'a district",
+  "Рушан / Бартанг": "Rushan / Bartang",
+  "Душанбе": "Dushanbe",
+  "Россия": "Russia",
+  "Другая страна": "Another country",
+};
 
 export function useAbout(enabled = true) {
   return useQuery<About>({
@@ -64,13 +74,13 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
         className="w-full max-w-sm bg-card rounded-3xl overflow-hidden border-2 border-border max-h-[92vh] overflow-y-auto"
       >
         <div className="pt-6 px-6">
-          <h2 className="font-display font-bold text-xl">Расскажите о себе</h2>
-          <p className="text-xs text-muted-foreground mt-1">Два вопроса — и мы подскажем, с чего начать.</p>
+          <h2 className="font-display font-bold text-xl">{tr("Расскажите о себе", "Tell us about yourself")}</h2>
+          <p className="text-xs text-muted-foreground mt-1">{tr("Два вопроса — и мы подскажем, с чего начать.", "Two questions, and we'll suggest where to start.")}</p>
         </div>
 
         <div className="p-5 space-y-5">
           <div className="space-y-2">
-            <p className="text-sm font-semibold">Шугнанский для вас</p>
+            <p className="text-sm font-semibold">{tr("Шугнанский для вас", "Shugni for you")}</p>
             {SPEAKER_OPTIONS.map((o) => (
               <button
                 key={o.value}
@@ -80,13 +90,13 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
                   level === o.value ? "border-primary bg-primary/10 text-primary font-semibold" : "border-border"
                 }`}
               >
-                {o.title}
+                {tr(o.title, o.titleEn)}
               </button>
             ))}
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm font-semibold">Откуда вы или ваша семья? <span className="text-[11px] font-normal text-muted-foreground">видит только модератор</span></p>
+            <p className="text-sm font-semibold">{tr("Откуда вы или ваша семья?", "Where are you or your family from?")} <span className="text-[11px] font-normal text-muted-foreground">{tr("видит только модератор", "only moderators see this")}</span></p>
             <div className="flex flex-wrap gap-1.5">
               {[...PLACES, "other"].map((p) => (
                 <button
@@ -96,7 +106,7 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
                     place === p ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"
                   }`}
                 >
-                  {p === "other" ? "Другое…" : p}
+                  {p === "other" ? tr("Другое…", "Other…") : tr(p, PLACE_EN[p] ?? p)}
                 </button>
               ))}
             </div>
@@ -104,7 +114,7 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
               <Input
                 autoFocus
                 maxLength={80}
-                placeholder="Кишлак, город или страна"
+                placeholder={tr("Кишлак, город или страна", "Village, town or country")}
                 value={otherPlace}
                 onChange={(e) => setOtherPlace(e.target.value)}
                 className="h-9 text-sm"
@@ -119,7 +129,7 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
               disabled={!level || save.isPending}
               onClick={() => save.mutate(false)}
             >
-              Сохранить
+              {tr("Сохранить", "Save")}
             </Button>
             <Button
               variant="ghost"
@@ -127,7 +137,7 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
               disabled={save.isPending}
               onClick={() => (initial?.answered ? onDone() : save.mutate(true))}
             >
-              {initial?.answered ? "Отмена" : "Пропустить"}
+              {initial?.answered ? tr("Отмена", "Cancel") : tr("Пропустить", "Skip")}
             </Button>
           </div>
         </div>

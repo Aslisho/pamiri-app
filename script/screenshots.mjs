@@ -55,19 +55,26 @@ async function signUp(page, prefix) {
 
 async function playLesson(page, snap, theme) {
   await page.click('[data-testid="button-path-lesson"]', { timeout: 10000 });
-  await page.waitForSelector('[data-testid="text-quiz-prompt"]', { timeout: 8000 });
-  await snap("12-quiz-question");
-  for (let i = 0; i < 12; i++) {
+  // A path lesson mixes new-word cards, warm-ups and questions: answer whatever comes
+  let shotQ = false, answered = 0;
+  for (let i = 0; i < 60; i++) {
     if (await page.locator('[data-testid="text-results-title"]').count()) break;
-    const opt = page.locator('[data-testid^="option-"]').first();
-    if (!(await opt.count())) { await page.waitForTimeout(500); continue; }
-    await page.locator(`[data-testid="option-${i % 2}"]`).click();
-    if (i === 0) await snap("13-quiz-feedback-a");
-    if (i === 1) await snap("14-quiz-feedback-b");
-    await page.click('[data-testid="button-next-question"]');
+    const has = async (sel) => (await page.locator(sel).count()) > 0;
+    if (await has('[data-testid="button-next-question"]')) { await page.click('[data-testid="button-next-question"]').catch(() => {}); }
+    else if (await has('[data-testid="button-warmup-next"]')) { await page.click('[data-testid="button-warmup-next"]').catch(() => {}); }
+    else if (await has('[data-testid="button-meet-next"]')) { await page.click('[data-testid="button-meet-next"]').catch(() => {}); }
+    else if (await has('[data-testid="button-intro-next"]')) { await page.click('[data-testid="button-intro-next"]').catch(() => {}); }
+    else if (await has('[data-testid="warmup-option-0"]')) { await page.click('[data-testid="warmup-option-0"]').catch(() => {}); }
+    else if (await has('[data-testid="option-0"]')) {
+      if (!shotQ) { await snap("12-quiz-question"); shotQ = true; }
+      await page.click(`[data-testid="option-${answered % 2}"]`).catch(() => {});
+      if (answered === 0) await snap("13-quiz-feedback-a");
+      if (answered === 1) await snap("14-quiz-feedback-b");
+      answered++;
+    }
     await page.waitForTimeout(350);
   }
-  await page.waitForSelector('[data-testid="text-results-title"]', { timeout: 8000 }).catch(() => {});
+  await page.waitForSelector('[data-testid="text-results-title"]', { timeout: 8000 });
   await page.waitForTimeout(900);
   await snap("15-results");
   if (theme === "light-flow") {
@@ -85,7 +92,16 @@ await attempt("night-full", async () => {
   await go("/", 2000); await snap("01-landing");
   await go("/login"); await snap("02-login");
   await go("/dictionary"); await snap("03-dictionary-guest");
+  await go("/new", 1500); await snap("03b-whats-new");
+  await go("/games", 1500); await snap("04-games-locked");
   await signUp(page, "day");
+  await go("/games", 1500); await snap("05-games");
+  await go("/balloons", 1500);
+  await page.click('[data-testid="button-balloons-start"]').catch(() => {});
+  await page.waitForTimeout(2500); await snap("06-balloons-play");
+  await go("/challenge", 1500);
+  await page.click('[data-testid="button-challenge-start"]').catch(() => {});
+  await page.waitForTimeout(800); await snap("07-challenge-play");
   await go("/learn", 1800); await snap("10-trail");
   await page.click('[data-testid="camp-0"]').catch(() => {});
   await snap("11-camp-sheet");
@@ -95,12 +111,26 @@ await attempt("night-full", async () => {
   await page.click('[data-testid="button-intro-next"]').catch(() => {});
   await snap("11c-intro-revealed");
   await go("/learn", 1500);
-  await playLesson(page, snap, "light-flow");
+  await attempt("night-lesson", () => playLesson(page, snap, "light-flow"));
   await go("/dictionary"); await snap("20-dictionary");
   await go("/words", 1800); await snap("20-words");
   await go("/add"); await snap("21-add");
   await go("/ranks"); await snap("22-ranks");
   await go("/profile"); await snap("23-profile");
+  await ctx.close();
+});
+
+// ── English, signed in ──
+await attempt("english", async () => {
+  const { ctx, page, snap, go } = await session("dark");
+  await ctx.addInitScript(() => localStorage.setItem("deve-ui-lang", "en"));
+  await signUp(page, "en");
+  await go("/learn", 1800); await snap("30-en-trail");
+  await go("/games", 1500); await snap("31-en-games");
+  await go("/new", 1500); await snap("32-en-whats-new");
+  await go("/dictionary"); await snap("33-en-dictionary");
+  await go("/ranks"); await snap("34-en-ranks");
+  await go("/profile"); await snap("35-en-profile");
   await ctx.close();
 });
 

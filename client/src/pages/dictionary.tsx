@@ -15,6 +15,7 @@ import { cap } from "@/lib/utils";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
 import { CATEGORY_UNLOCKS, getCategoryName, type Word, type WordSuggestion } from "@shared/schema";
 import { foldedIncludes } from "@shared/text";
+import { tr, isEnglish } from "@/lib/translations";
 
 export default function DictionaryPage() {
   const { user } = useUser();
@@ -84,9 +85,9 @@ export default function DictionaryPage() {
     <div className={`${user ? "pt-16 pb-20" : "pt-4 pb-8"} px-4 max-w-lg mx-auto space-y-4`}>
       {!user && (
         <div className="bg-muted/50 border border-border rounded-lg px-4 py-3 flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Войдите, чтобы голосовать и добавлять слова</p>
+          <p className="text-sm text-muted-foreground">{tr("Войдите, чтобы голосовать и добавлять слова", "Log in to vote and add words")}</p>
           <Link href="/login">
-            <Button size="sm" variant="outline" className="shrink-0 h-8 text-xs">Войти</Button>
+            <Button size="sm" variant="outline" className="shrink-0 h-8 text-xs">{tr("Войти", "Log in")}</Button>
           </Link>
         </div>
       )}
@@ -123,7 +124,7 @@ export default function DictionaryPage() {
               ) : (
                 <>
                   <p className="text-base font-semibold text-primary">
-                    {cap(wordOfTheDay.russian)} / {cap(wordOfTheDay.english)}
+                    {isEnglish() ? `${cap(wordOfTheDay.english)} / ${cap(wordOfTheDay.russian)}` : `${cap(wordOfTheDay.russian)} / ${cap(wordOfTheDay.english)}`}
                   </p>
                   {wordOfTheDay.tajik && <p className="text-sm text-muted-foreground">{cap(wordOfTheDay.tajik)}</p>}
                   <p className="text-xs text-muted-foreground">
@@ -229,7 +230,7 @@ export default function DictionaryPage() {
                           ? word.cyrillicPamiri
                           : word.latinPamiri)}
                       </p>
-                      <p className="text-sm truncate">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}{word.tajik && ` · ${word.tajik}`}</span></p>
+                      <p className="text-sm truncate">{cap(isEnglish() ? word.english : word.russian)} <span className="text-muted-foreground">· {isEnglish() ? word.russian : word.english}{word.tajik && ` · ${word.tajik}`}</span></p>
                     </div>
                     <div className="flex items-center gap-2 self-start pt-1 text-muted-foreground">
                       {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -241,7 +242,7 @@ export default function DictionaryPage() {
                       <div className="space-y-0.5 text-xs">
                         <p><span className="text-muted-foreground">{t("dict.latin")}: </span>{cap(word.latinPamiri)}</p>
                         {word.cyrillicPamiri && <p><span className="text-muted-foreground">{t("dict.cyrillic")}: </span>{cap(word.cyrillicPamiri)}</p>}
-                        {word.tajik && <p><span className="text-muted-foreground">Тоҷикӣ: </span>{cap(word.tajik)}</p>}
+                        {word.tajik && <p><span className="text-muted-foreground">{tr("Тоҷикӣ", "Tajik")}: </span>{cap(word.tajik)}</p>}
                         <p className="text-muted-foreground">
                           {getCategoryName(word.category, lang)} · {t("dict.source")}: {word.source === "community" ? t("dict.sourceCommunity") : word.source === "zarubin" ? t("dict.sourceZarubin") : t("dict.sourceDictionary")}
                         </p>
@@ -354,13 +355,13 @@ function SuggestionForm({ word, userId, onClose }: { word: Word; userId: string;
           className="h-8 text-xs"
         />
         <Input
-          placeholder="Русский"
+          placeholder={tr("Русский", "Russian")}
           value={russian}
           onChange={e => setRussian(e.target.value)}
           className="h-8 text-xs"
         />
         <Input
-          placeholder="Тоҷикӣ"
+          placeholder={tr("Тоҷикӣ", "Tajik")}
           value={tajik}
           onChange={e => setTajik(e.target.value)}
           className="h-8 text-xs col-span-2"

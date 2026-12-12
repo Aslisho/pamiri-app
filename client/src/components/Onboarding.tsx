@@ -6,6 +6,7 @@ import { useUser } from "@/contexts/UserContext";
 import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
 import { Barsik, type Mood } from "@/components/Barsik";
+import { tr } from "@/lib/translations";
 
 const ONBOARDING_KEY = "deve-onboarded";
 
@@ -22,24 +23,30 @@ const STEPS = [
     icon: BookOpen,
     emoji: "🏔️",
     title: "Добро пожаловать в Deve!",
+    titleEn: "Welcome to Deve!",
     titleSgh: "Salōmolek!",
     body: "Я Барсик, снежный барс. Поведу вас от Хорога до вершины: каждая тема — новый лагерь на тропе.",
+    bodyEn: "I'm Barsik the snow leopard. I'll lead you from Khorog to the summit: every topic is a new camp on the trail.",
     mood: "happy" as Mood,
   },
   {
     icon: Zap,
     emoji: "⚡",
     title: "Учиться — это интересно",
+    titleEn: "Learning is fun",
     titleSgh: "Ẋeydo!",
     body: "Урок занимает три минуты. Слова возвращаются для повторения как раз тогда, когда начинают забываться.",
+    bodyEn: "A lesson takes three minutes. Words come back for review just when you start to forget them.",
     mood: "cheer" as Mood,
   },
   {
     icon: Users,
     emoji: "🤝",
     title: "Живой словарь",
+    titleEn: "A living dictionary",
     titleSgh: "Jamoat!",
     body: "Знаете слово, которого нет в словаре? Добавьте его. Когда сообщество проверит слово, оно появится у всех.",
+    bodyEn: "Know a word that isn't in the dictionary? Add it. Once the community checks it, everyone will see it.",
     mood: "think" as Mood,
   },
 ];
@@ -94,20 +101,20 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <div className="pt-7 px-6 text-center">
             <Barsik mood={current.mood} size={112} className="mx-auto" />
             <p className="word-text lang-sh text-lg mt-2">{current.titleSgh}</p>
-            <h2 className="font-display font-bold text-xl mt-1">{current.title}</h2>
+            <h2 className="font-display font-bold text-xl mt-1">{tr(current.title, current.titleEn)}</h2>
           </div>
 
           {/* Body */}
           <div className="p-6 space-y-5">
             <p className="text-sm text-muted-foreground leading-relaxed text-center">
-              {current.body}
+              {tr(current.body, current.bodyEn)}
             </p>
 
             {/* Script picker on last step */}
             {isLast && (
               <div className="space-y-2">
                 <p className="text-sm font-bold text-center text-muted-foreground">
-                  Выберите вид написания шугнанского
+                  {tr("Выберите вид написания шугнанского", "Choose how to write Shugni")}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -119,7 +126,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                     }`}
                   >
                     <div className="text-base font-bold">Abc</div>
-                    Латиница
+                    {tr("Латиница", "Latin")}
                   </button>
                   <button
                     onClick={() => setScript("cyrillic")}
@@ -130,7 +137,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                     }`}
                   >
                     <div className="text-base font-bold">Абв</div>
-                    Кириллица
+                    {tr("Кириллица", "Cyrillic")}
                   </button>
                 </div>
               </div>
@@ -155,7 +162,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               disabled={saving}
               data-testid="button-onboarding-next"
             >
-              {isLast ? "Начать подъём" : "Дальше"}
+              {isLast ? tr("Начать подъём", "Start the climb") : tr("Дальше", "Next")}
             </button>
 
             {!isLast && (
@@ -163,7 +170,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 onClick={() => { markOnboardingComplete(); onDone(); }}
                 className="w-full text-sm font-bold text-muted-foreground text-center py-1 hover:text-foreground"
               >
-                Пропустить
+                {tr("Пропустить", "Skip")}
               </button>
             )}
           </div>

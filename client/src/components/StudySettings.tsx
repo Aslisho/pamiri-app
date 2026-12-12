@@ -6,8 +6,14 @@ import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/queryClient";
 import { useLearning, refreshLearning, errorText } from "@/hooks/use-learning";
 import { enableReminders, disableReminders, pushSupported, needsHomeScreenInstall } from "@/lib/push";
+import { tr } from "@/lib/translations";
 
-const GOAL_LABELS: Record<number, string> = { 10: "Легко", 20: "Обычно", 30: "Серьёзно", 50: "Интенсив" };
+const GOAL_LABELS: Record<number, [string, string]> = {
+  10: ["Легко", "Easy"],
+  20: ["Обычно", "Regular"],
+  30: ["Серьёзно", "Serious"],
+  50: ["Интенсив", "Intense"],
+};
 
 /** Daily goal and daily reminder settings */
 export function StudySettings() {
@@ -34,10 +40,10 @@ export function StudySettings() {
     try {
       if (learning.remindersEnabled && learning.pushDevices > 0) {
         await disableReminders();
-        setMessage("Напоминания выключены.");
+        setMessage(tr("Напоминания выключены.", "Reminders are off."));
       } else {
         const err = await enableReminders();
-        setMessage(err ?? "Готово! Напомним, если вы ещё не занимались в этот день.");
+        setMessage(err ?? tr("Готово! Напомним, если вы ещё не занимались в этот день.", "Done! We'll remind you if you haven't studied that day."));
       }
       refreshLearning();
     } catch (e) {
@@ -52,14 +58,14 @@ export function StudySettings() {
   return (
     <div>
       <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-        <Target size={14} className="text-primary" /> Учёба каждый день
+        <Target size={14} className="text-primary" /> {tr("Учёба каждый день", "Study every day")}
       </h3>
       <Card>
         <CardContent className="pt-4 pb-4 space-y-4">
           <div>
             <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
-              Дневная цель
-              <HelpTip title="Дневная цель">Сколько опыта (XP) вы хотите набирать в день. Урок даёт 2 XP за каждый верный ответ и +10 XP, если без ошибок. Кольцо на кнопке «Урок по пути» показывает, сколько уже набрано сегодня.</HelpTip>
+              {tr("Дневная цель", "Daily goal")}
+              <HelpTip title={tr("Дневная цель", "Daily goal")}>{tr("Сколько опыта (XP) вы хотите набирать в день. Урок даёт 2 XP за каждый верный ответ и +10 XP, если без ошибок. Кольцо на кнопке «Урок по пути» показывает, сколько уже набрано сегодня.", "How much experience (XP) you want to earn a day. A lesson gives 2 XP for each right answer and +10 XP with no mistakes. The ring on the trail lesson button shows how much you've earned today.")}</HelpTip>
             </p>
             <div className="grid grid-cols-4 gap-2">
               {learning.dailyGoalOptions.map((g) => (
@@ -72,7 +78,7 @@ export function StudySettings() {
                   data-testid={`goal-${g}`}
                 >
                   <span className="block text-sm font-bold">{g} XP</span>
-                  <span className="block text-[10px] text-muted-foreground">{GOAL_LABELS[g] ?? ""}</span>
+                  <span className="block text-[10px] text-muted-foreground">{GOAL_LABELS[g] ? tr(GOAL_LABELS[g][0], GOAL_LABELS[g][1]) : ""}</span>
                 </button>
               ))}
             </div>
@@ -81,17 +87,17 @@ export function StudySettings() {
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium flex items-center gap-1">Ежедневное напоминание <HelpTip title="Напоминание">Телефон пришлёт уведомление в выбранное время, если вы ещё не выполнили цель дня. Браузер спросит разрешение на уведомления.</HelpTip></p>
+                <p className="text-sm font-medium flex items-center gap-1">{tr("Ежедневное напоминание", "Daily reminder")} <HelpTip title={tr("Напоминание", "Reminder")}>{tr("Телефон пришлёт уведомление в выбранное время, если вы ещё не выполнили цель дня. Браузер спросит разрешение на уведомления.", "Your phone gets a notification at the time you pick if you haven't met your daily goal yet. The browser will ask to allow notifications.")}</HelpTip></p>
                 <p className="text-xs text-muted-foreground">
-                  Только если вы ещё не выполнили цель дня
+                  {tr("Только если вы ещё не выполнили цель дня", "Only if you haven't met your daily goal yet")}
                 </p>
               </div>
               <Button size="sm" variant={remindersOn ? "secondary" : "default"} disabled={busy} onClick={toggleReminders} data-testid="button-reminders">
-                {remindersOn ? <><BellOff size={14} className="mr-1" /> Выкл.</> : <><Bell size={14} className="mr-1" /> Вкл.</>}
+                {remindersOn ? <><BellOff size={14} className="mr-1" /> {tr("Выкл.", "Off")}</> : <><Bell size={14} className="mr-1" /> {tr("Вкл.", "On")}</>}
               </Button>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <label htmlFor="reminder-hour" className="text-xs text-muted-foreground">Время напоминания</label>
+              <label htmlFor="reminder-hour" className="text-xs text-muted-foreground">{tr("Время напоминания", "Reminder time")}</label>
               <select
                 id="reminder-hour"
                 className="bg-background border border-border rounded-lg px-2 py-1 text-sm"
@@ -107,7 +113,7 @@ export function StudySettings() {
             </div>
             {!pushSupported() && needsHomeScreenInstall() && (
               <p className="text-[11px] text-muted-foreground leading-snug">
-                На iPhone напоминания работают, если добавить Deve на экран «Домой»: Поделиться → На экран «Домой».
+                {tr("На iPhone напоминания работают, если добавить Deve на экран «Домой»: Поделиться → На экран «Домой».", "On iPhone, reminders work once you add Deve to your Home Screen: Share → Add to Home Screen.")}
               </p>
             )}
             {message && <p className="text-xs text-primary leading-snug">{message}</p>}

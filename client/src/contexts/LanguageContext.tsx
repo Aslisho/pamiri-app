@@ -1,11 +1,13 @@
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
-import { type UILanguage, t, type TranslationKey } from "@/lib/translations";
+import { createContext, useContext, useState, useCallback, useEffect, Fragment, type ReactNode } from "react";
+import { type UILanguage, t, type TranslationKey, savedLang, pick, setActiveLang } from "@/lib/translations";
 
 interface LanguageContextType {
   lang: UILanguage;
   setLang: (lang: UILanguage) => void;
   toggleLang: () => void;
   t: (key: TranslationKey) => string;
+  /** Inline text: l("Русский", "English") */
+  l: (ru: string, en: string) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType>({
@@ -13,14 +15,16 @@ const LanguageContext = createContext<LanguageContextType>({
   setLang: () => {},
   toggleLang: () => {},
   t: (key) => key,
+  l: (ru) => ru,
 });
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<UILanguage>(() => {
     // Persist preference in localStorage
-    const saved = localStorage.getItem("deve-ui-lang");
-    return (saved === "sgh" ? "sgh" : saved === "tj" ? "tj" : "ru") as UILanguage;
+    return savedLang();
   });
+  // Plain helpers (tr) read this, so set it before anything below renders
+  setActiveLang(lang);
 
   const setLang = useCallback((l: UILanguage) => {
     setLangState(l);
@@ -29,7 +33,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const toggleLang = useCallback(() => {
     setLangState((prev) => {
-      const next: UILanguage = prev === "ru" ? "sgh" : prev === "sgh" ? "tj" : "ru";
+      const next: UILanguage = prev === "ru" ? "sgh" : prev === "sgh" ? "tj" : prev === "tj" ? "en" : "ru";
       localStorage.setItem("deve-ui-lang", next);
       return next;
     });
@@ -50,9 +54,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     [lang]
   );
 
+  const l = useCallback((ru: string, en: string) => pick(lang, ru, en), [lang]);
+
   return (
-    <LanguageContext.Provider value={{ lang, setLang, toggleLang, t: translate }}>
-      {children}
+    <LanguageContext.Provider value={{ lang, setLang, toggleLang, t: translate, l }}>
+      {/* Switching to or from English redraws every screen, so text written with tr() changes too */}
+      <Fragment key={lang === "en" ? "en" : "ru"}>{children}</Fragment>
     </LanguageContext.Provider>
   );
 }
