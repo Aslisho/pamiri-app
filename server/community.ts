@@ -12,6 +12,7 @@ import { dirname, join } from "path";
 import { storage } from "./storage";
 import { makeRateLimiter, sendError } from "./security";
 import { versionHints } from "./versions";
+import { hitsMap, summaryFrom, type SourceSummary } from "./sources";
 
 type Mw = (req: Request, res: Response, next: NextFunction) => unknown;
 
@@ -105,6 +106,10 @@ export interface FeedItem {
   awaitingModerator: boolean;
   hasHistory: boolean;
   activityAt: string;
+  /** What the dictionaries say (Karamshoev, Zarubin, pamiri.online) */
+  dictCheck: SourceSummary;
+  /** The spelling people agreed on («принято») */
+  settled: boolean;
 }
 
 const FEED_PAGE = 20;
@@ -137,6 +142,8 @@ async function loadFeed(userId: string, tab: FeedTab, offset: number, q: string)
   const mine = new Map<number, "up" | "down">(myVotes.map((v: any) => [num(v.word_id), v.vote_type]));
   const correctedByMe = new Set<number>(myCorrections.map((r: any) => num(r.word_id)));
   const hints = await versionHints();
+  const sourceHits = await hitsMap();
+  const settledWords = new Set<number>((await storage.sqlAll("SELECT word_id FROM form_state WHERE settled_id IS NOT NULL")).map((r: any) => num(r.word_id)));
   const authorById = new Map<string, { name: string; native: boolean }>(
     authors.map((a: any) => [a.id, { name: a.display_name, native: a.speaker_level === "native" }]));
 
@@ -169,6 +176,8 @@ async function loadFeed(userId: string, tab: FeedTab, offset: number, q: string)
       awaitingModerator: (hints.get(id)?.proposed ?? 0) > 0,
       hasHistory: (hints.get(id)?.versions ?? 0) > 1,
       activityAt: last.get(id) || w.created_at,
+      dictCheck: summaryFrom(sourceHits, w.latin_pamiri, w.russian),
+      settled: settledWords.has(id),
     };
   });
 

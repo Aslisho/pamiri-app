@@ -13,6 +13,9 @@ const IGNORE = [
   /^Script error\.?$/i,
   /chrome-extension:|moz-extension:|safari-extension:/i,
   /Non-Error promise rejection captured/i,
+  // Instagram / Facebook in-app browsers: their own injected code, not Deve's
+  /Java object is gone/i,
+  /_META\.IABInnerFrame/i,
 ];
 
 export function currentPage(): string {
@@ -50,32 +53,78 @@ export function isStaleChunkError(err: unknown): boolean {
 }
 
 const RELOAD_KEY = "deve-stale-reload-at";
+const DEEP_RELOAD_KEY = "deve-stale-deep-reload-at";
 
-/** Reload once to pick up the new version; answers false if we just did (avoid loops) */
-export function reloadForNewVersion(): boolean {
+/** True if `key` was not used in the last `windowMs`; then marks it used. */
+function claim(key: string, windowMs: number): boolean {
   try {
-    const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
-    if (Date.now() - last < 60_000) return false;
-    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - last < windowMs) return false;
+    sessionStorage.setItem(key, String(Date.now()));
   } catch {
-    // no storage: still reload once
+    // no storage: allow it
   }
-  window.location.reload();
   return true;
 }
 
+/**
+ * Throw away the files the service worker saved (index.html and old page
+ * files), then reload, so the phone has to fetch the newest version. The
+ * service worker itself stays, so daily reminders keep working.
+ */
+async function deepReload(): Promise<void> {
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {
+    // nothing to clear
+  }
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update();
+  } catch {
+    // no service worker, or offline
+  }
+  window.location.reload();
+}
+
+/**
+ * A new version went live while this tab was open, so the page files it asks
+ * for are gone. Step 1: reload. Step 2, if a reload a moment ago did not help
+ * (an old copy is still saved on the phone): clear the saved copy and reload.
+ * Answers false when both were just tried, so there is never a reload loop.
+ */
+export function recoverFromStaleVersion(): boolean {
+  if (claim(RELOAD_KEY, 60_000)) {
+    window.location.reload();
+    return true;
+  }
+  if (claim(DEEP_RELOAD_KEY, 10 * 60_000)) {
+    void deepReload();
+    return true;
+  }
+  return false;
+}
+
+/** The "Обновить" button on the error screen: always get the newest version */
+export function hardRefresh(): void {
+  void deepReload();
+}
+
 export function installGlobalErrorHandlers(): void {
-  // Vite's own signal that a page file of an older version could not be loaded
-  window.addEventListener("vite:preloadError", (e) => {
-    if (reloadForNewVersion()) e.preventDefault();
-  });
+  // Do NOT listen to "vite:preloadError" and call preventDefault() on it:
+  // Vite then resolves the page import with `undefined`, and React crashes
+  // with "Cannot read properties of undefined (reading 'default')". Failed
+  // page loads are handled where pages are loaded, in lib/lazyPage.ts.
   window.addEventListener("error", (e) => {
-    if (isStaleChunkError(e.error || e.message) && reloadForNewVersion()) return;
+    if (isStaleChunkError(e.error || e.message) && recoverFromStaleVersion()) return;
     reportClientError(e.message || String(e.error), e.error?.stack);
   });
   window.addEventListener("unhandledrejection", (e) => {
     const r: any = e.reason;
-    if (isStaleChunkError(r) && reloadForNewVersion()) return;
+    if (isStaleChunkError(r) && recoverFromStaleVersion()) return;
     reportClientError(r?.message || String(r), r?.stack);
   });
 }

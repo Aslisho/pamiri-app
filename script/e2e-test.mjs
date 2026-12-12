@@ -67,6 +67,12 @@ async function newUser(prefix = "user") {
   return { c, username, password, email, id: r.data?.id };
 }
 
+// Speaker level ("native" or none): a decision needs a native speaker on the winning side
+async function setLevel(u, speakerLevel) {
+  const r = await u.c.req("PUT", "/api/me/about", { hometown: "", speakerLevel });
+  check(r.status === 200, `${u.username}: speaker level ${speakerLevel ?? "none"}`, r.data);
+}
+
 async function playQuiz(u, { wrong = 0 } = {}) {
   const q = await u.c.req("GET", `/api/quiz/${u.id}`);
   if (!check(q.status === 200 && Array.isArray(q.data) && q.data.length >= 4, "quiz generated", q.data)) return null;
@@ -303,10 +309,36 @@ if (phase === "main") {
   const review = await users[4].c.req("GET", "/api/words/pending-review");
   check(Array.isArray(review.data) && review.data.some((w) => w.id === wid), "word appears in other users' review queue");
   const rules = (await anon.req("GET", "/api/community/rules")).data;
-  const expectedRequired = Math.min(30, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
-  check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3)`);
+  const expectedRequired = Math.min(10, Math.max(3, Math.ceil(rules.activeLearners * 0.15)));
+  check(rules.requiredVotes === expectedRequired, `votes needed ${rules.requiredVotes} = 15% of ${rules.activeLearners} active (min 3, max 10)`);
   check(rules.approvePercent === 75 && rules.rejectPercent === 40, "75% yes approves, under 40% rejects");
+  section("The crowd alone can't decide: a native speaker must agree");
+  const crowdW = await users[2].c.req("POST", "/api/words", { ...newWord, latinPamiri: `crowd${rand(5)}` });
+  let crowdLast = null;
+  for (let i = 0; i < rules.requiredVotes + 1; i++) {
+    crowdLast = await users[5 + i].c.req("POST", `/api/words/${crowdW.data.id}/vote`, { voteType: "up" });
+  }
+  check(crowdLast?.data?.decision === "pending", `${rules.requiredVotes + 1} "верно" votes without a native speaker: still waiting`, crowdLast?.data);
+  const crowdNative = users[5 + rules.requiredVotes + 1];
+  await setLevel(crowdNative, "native");
+  const crowdYes = await crowdNative.c.req("POST", `/api/words/${crowdW.data.id}/vote`, { voteType: "up" });
+  check(crowdYes.data?.decision === "approved", "a native speaker's 👍 lets the crowd's decision through", crowdYes.data);
+  // A native speaker (2) and learners (½ each): the same people as plain voters would reach the bar
+  const learnerW = await users[2].c.req("POST", "/api/words", { ...newWord, latinPamiri: `lrn${rand(5)}` });
+  const learners = users.slice(5, 5 + rules.requiredVotes - 2);
+  for (const u of learners) await setLevel(u, "learner");
+  await setLevel(crowdNative, "native");
+  let learnerLast = null;
+  for (const u of [crowdNative, ...learners]) {
+    learnerLast = await u.c.req("POST", `/api/words/${learnerW.data.id}/vote`, { voteType: "up" });
+  }
+  check(learnerLast?.data?.decision === "pending", "votes from people learning from zero count half", learnerLast?.data);
+  for (const u of [crowdNative, ...learners]) await setLevel(u, null);
+
+  section("Community accepts a word");
   let auto = null;
+  const lastYes = users[4 + rules.requiredVotes - 1];
+  await setLevel(lastYes, "native");
   const voterXp0 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
   for (let i = 4; i < 4 + rules.requiredVotes + 1 && auto === null; i++) {
     const r = await users[i].c.req("POST", `/api/words/${wid}/vote`, { voteType: "up" });
@@ -316,6 +348,7 @@ if (phase === "main") {
     if (r.data?.autoApproved) auto = i - 3;
   }
   check(auto === rules.requiredVotes, `approved exactly when ${rules.requiredVotes} votes are in (got ${auto})`);
+  await setLevel(lastYes, null);
   const voterXp1 = (await users[4].c.req("GET", "/api/auth/me")).data.totalXp;
   check(voterXp1 - voterXp0 === 8, `reviewer got 8 XP only for agreeing with the community (got ${voterXp1 - voterXp0})`);
   const chk = await users[4].c.req("GET", "/api/me/checking");
@@ -352,15 +385,139 @@ if (phase === "main") {
   const dict3 = await anon.req("GET", "/api/words");
   check(!dict3.data.some((w) => w.id === w3.data.id), "rejected word is not in the dictionary");
 
+  section("Trusted experts decide at once");
+  const expertU = users[15];
+  check((await users[9].c.req("GET", "/api/admin/experts")).status === 403, "normal user cannot see experts");
+  check((await users[9].c.req("POST", "/api/admin/experts", { username: expertU.username })).status === 403, "normal user cannot add experts");
+  check((await mod.c.req("POST", "/api/admin/experts", { username: "nobody_" + rand(8) })).status === 404, "unknown username is refused");
+  check((await mod.c.req("POST", "/api/admin/experts", { username: expertU.username })).status === 200, "moderator makes a user an expert");
+  const exList = await mod.c.req("GET", "/api/admin/experts");
+  check(exList.status === 200 && exList.data.experts.some((x) => x.id === expertU.id), "expert is listed", exList.data);
+  check((await expertU.c.req("GET", "/api/me/expert")).data?.expert === true, "expert knows they are an expert");
+  check((await users[16].c.req("GET", "/api/me/expert")).data?.expert === false, "other users are not experts");
+  const exGood = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exg${rand(5)}` });
+  const exUp = await expertU.c.req("POST", `/api/words/${exGood.data.id}/vote`, { voteType: "up" });
+  check(exUp.status === 200 && exUp.data.decision === "approved" && exUp.data.autoApproved, "one expert 👍 adds the word at once", exUp.data);
+  check((await anon.req("GET", "/api/words")).data.some((w) => w.id === exGood.data.id && w.verified), "expert-approved word is in the dictionary");
+  const exBad = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exb${rand(5)}` });
+  await users[16].c.req("POST", `/api/words/${exBad.data.id}/vote`, { voteType: "up" });
+  const exDown = await expertU.c.req("POST", `/api/words/${exBad.data.id}/vote`, { voteType: "down" });
+  check(exDown.status === 200 && exDown.data.decision === "rejected", "one expert 👎 turns the word down at once", exDown.data);
+  check(!(await anon.req("GET", "/api/words")).data.some((w) => w.id === exBad.data.id), "expert-rejected word is not in the dictionary");
+  check((await mod.c.req("DELETE", `/api/admin/experts/${expertU.id}`)).status === 200, "moderator removes the expert");
+  check((await expertU.c.req("GET", "/api/me/expert")).data?.expert === false, "removed expert is a normal voter again");
+  const exAfter = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exa${rand(5)}` });
+  const exAfterVote = await expertU.c.req("POST", `/api/words/${exAfter.data.id}/vote`, { voteType: "up" });
+  check(exAfterVote.data?.decision === "pending", "a former expert's vote counts like anyone's", exAfterVote.data);
+
+  section("Anyone can apply to be an expert; trusted checkers need no one");
+  const applicant = users[17];
+  const st0 = await applicant.c.req("GET", "/api/me/expert");
+  check(st0.data?.expert === false && st0.data?.trusted === false && st0.data?.trustedWeight === 5 && st0.data?.application === null, "new user: not an expert, not trusted yet", st0.data);
+  check(st0.data?.progress?.needDecided === 25 && st0.data.progress.needPercent === 90 && typeof st0.data.progress.decided === "number", "progress to Знаток языка is shown", st0.data);
+  check((await anon.req("POST", "/api/me/expert/apply", { note: "native speaker" })).status === 401, "applying needs sign-in");
+  check((await applicant.c.req("POST", "/api/me/expert/apply", { note: "a" })).status === 400, "an empty application is refused");
+  check((await applicant.c.req("POST", "/api/me/expert/apply", { note: "Из Хорога, говорю с детства" })).status === 200, "user applies to be an expert");
+  check((await applicant.c.req("GET", "/api/me/expert")).data?.application === "new", "the app shows the application was sent");
+  await new Promise((r) => setTimeout(r, 300));
+  const apps = await mod.c.req("GET", "/api/admin/experts");
+  check(apps.data.applications?.some((a) => a.id === applicant.id && a.note.includes("Хорога")), "moderator sees the application", apps.data.applications);
+  check(Array.isArray(apps.data.trusted) && apps.data.trustedRule?.weight === 5, "moderator sees the trusted checkers rule");
+  const inbox = await mod.c.req("GET", "/api/admin/events?kind=feedback&limit=20");
+  check(JSON.stringify(inbox.data).includes("хочет стать экспертом"), "the application reaches the owner's inbox and Telegram");
+  check((await mod.c.req("POST", "/api/admin/experts", { username: applicant.username })).status === 200, "one tap accepts the application");
+  check((await applicant.c.req("GET", "/api/me/expert")).data?.expert === true, "accepted applicant is an expert");
+  check(!(await mod.c.req("GET", "/api/admin/experts")).data.applications.some((a) => a.id === applicant.id), "accepted application leaves the list");
+  await mod.c.req("DELETE", `/api/admin/experts/${applicant.id}`);
+  const decl = users[18];
+  await decl.c.req("POST", "/api/me/expert/apply", { note: "Хочу помочь со словами" });
+  check((await mod.c.req("POST", `/api/admin/experts/applications/${decl.id}/decline`)).status === 200, "moderator can say not now");
+  check(!(await mod.c.req("GET", "/api/admin/experts")).data.applications.some((a) => a.id === decl.id), "declined application leaves the list");
+
+  section("Old dictionaries count as evidence (source_checks.json)");
+  const srcW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: "Joga", russian: "посуда" });
+  const srcInfo = await anon.req("GET", `/api/words/${srcW.data.id}/sources`);
+  check(srcInfo.status === 200 && srcInfo.data.summary?.status === "karamshoev" && srcInfo.data.summary.points === 6, "a word found in Karamshoev's dictionary gets 6 points", srcInfo.data);
+  const srcFeed = await users[14].c.req("GET", "/api/feed?tab=new");
+  const srcItem = (srcFeed.data.items ?? []).find((w) => w.id === srcW.data.id);
+  check(srcItem?.dictCheck?.status === "karamshoev", "the word card shows the dictionary match", srcItem?.dictCheck);
+  const srcVote = await users[14].c.req("POST", `/api/words/${srcW.data.id}/vote`, { voteType: "up" });
+  check(srcVote.data?.decision === "approved", "the dictionary counts as someone who knows: one 👍 is enough", srcVote.data);
+
+  section("👎 says what is wrong; a different spelling becomes a correction");
+  const rsW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `rsn${rand(5)}` });
+  const rsBad = await users[14].c.req("POST", `/api/words/${rsW.data.id}/vote`, { voteType: "down", reason: "made_up" });
+  check(rsBad.status === 200 && rsBad.data.reason === null, "an unknown reason is ignored", rsBad.data);
+  const rsMeaning = await users[15].c.req("POST", `/api/words/${rsW.data.id}/vote`, { voteType: "down", reason: "meaning" });
+  check(rsMeaning.data?.reason === "meaning", "reason «Другое значение» is saved", rsMeaning.data);
+  const fixSpelling = `rsf${rand(5)}`;
+  const rsSpell = await users[16].c.req("POST", `/api/words/${rsW.data.id}/vote`, { voteType: "down", reason: "spelling", fix: fixSpelling });
+  check(rsSpell.data?.reason === "spelling" && rsSpell.data.proposedSpelling, "«Пишется иначе» sends the voter's spelling", rsSpell.data);
+  const rsSugs = await anon.req("GET", `/api/words/${rsW.data.id}/suggestions`);
+  check(JSON.stringify(rsSugs.data).includes(fixSpelling), "the spelling waits as a correction for others to vote on", rsSugs.data);
+  check(rsSpell.data?.decision === "pending", "a spelling 👎 does not count against the word itself", rsSpell.data);
+
+  section("Another spelling joins the word; speakers pick which one to show");
+  const fw = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `frm${rand(5)}`, russian: "пробное слово формы" });
+  const fwExpert = users[15];
+  await mod.c.req("POST", "/api/admin/experts", { username: fwExpert.username });
+  await fwExpert.c.req("POST", `/api/words/${fw.data.id}/vote`, { voteType: "up" });
+  await mod.c.req("DELETE", `/api/admin/experts/${fwExpert.id}`);
+  const mm = await anon.req("GET", `/api/words/meaning-match?ru=${encodeURIComponent("пробное слово формы")}&en=`);
+  check(mm.status === 200 && mm.data.some((w) => w.id === fw.data.id), "the add page finds a word with the same meaning", mm.data);
+  const altForm = `alt${rand(5)}`;
+  const vs = await users[14].c.req("POST", `/api/words/${fw.data.id}/suggest`, { kind: "variant", latinPamiri: altForm, english: newWord.english, russian: "пробное слово формы" });
+  check(vs.status === 200, "another spelling is sent", vs.data);
+  await mod.c.req("POST", `/api/suggestions/${vs.data.suggestion.id}/approve`);
+  const fp0 = await anon.req("GET", `/api/words/${fw.data.id}/forms`);
+  check(fp0.data?.forms?.length === 2 && fp0.data.forms.some((f) => f.latinPamiri === altForm && !f.main), "the new spelling joins as «также говорят», nothing is replaced", fp0.data);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === fw.data.id)?.latinPamiri !== altForm, "the word keeps its spelling for now");
+  const alt = fp0.data.forms.find((f) => f.latinPamiri === altForm);
+  check((await users[17].c.req("POST", `/api/words/${fw.data.id}/forms/pick`, { versionId: alt.id })).status === 403, "a learner cannot pick spellings");
+  await setLevel(users[17], "native");
+  const pk1 = await users[17].c.req("POST", `/api/words/${fw.data.id}/forms/pick`, { versionId: alt.id });
+  check(pk1.status === 200 && pk1.data.xpEarned === 2, "a speaker picks a spelling, +2 XP", pk1.data);
+  check(pk1.data.forms[0].latinPamiri === altForm && pk1.data.forms[0].mine && pk1.data.forms[0].main, "the favourite spelling is shown first", pk1.data.forms);
+  check((await anon.req("GET", "/api/words")).data.find((w) => w.id === fw.data.id)?.latinPamiri === altForm, "the dictionary shows the favourite");
+  const pk2 = await users[17].c.req("POST", `/api/words/${fw.data.id}/forms/pick`, { versionId: alt.id });
+  check(pk2.data?.xpEarned === 0, "picking again gives no more XP", pk2.data);
+  check(pk1.data.settled === null && pk1.data.rule.minPickers === 15, "one pick does not settle the spelling", pk1.data);
+  await setLevel(users[17], null);
+
+  section("Experts welcome new experts once there are three");
+  const vEx = [users[15], users[16], users[17]];
+  const newbie = users[19];
+  await newbie.c.req("POST", "/api/me/expert/apply", { note: "Говорю с детства, из Хорога" });
+  check((await newbie.c.req("GET", "/api/experts/applications")).status === 403, "only experts see who wants to join");
+  await mod.c.req("POST", "/api/admin/experts", { username: vEx[0].username });
+  const v1 = await vEx[0].c.req("GET", "/api/experts/applications");
+  check(v1.data?.enabled === false, "with one expert the moderator still decides", v1.data);
+  for (const e of vEx.slice(1)) await mod.c.req("POST", "/api/admin/experts", { username: e.username });
+  const v2 = await vEx[0].c.req("GET", "/api/experts/applications");
+  check(v2.data?.enabled === true && v2.data.applications.some((a) => a.id === newbie.id), "three experts see the application", v2.data);
+  const vo1 = await vEx[0].c.req("POST", `/api/experts/applications/${newbie.id}/vouch`);
+  check(vo1.data?.vouches === 1 && vo1.data.accepted === false, "one vouch is not enough", vo1.data);
+  await vEx[0].c.req("POST", `/api/experts/applications/${newbie.id}/vouch`);
+  check((await newbie.c.req("GET", "/api/me/expert")).data?.expert === false, "the same expert cannot vouch twice");
+  const vo2 = await vEx[1].c.req("POST", `/api/experts/applications/${newbie.id}/vouch`);
+  check(vo2.data?.accepted === true, "two vouches make a new expert", vo2.data);
+  check((await newbie.c.req("GET", "/api/me/expert")).data?.expert === true, "the new expert knows it");
+  for (const e of [...vEx, newbie]) await mod.c.req("DELETE", `/api/admin/experts/${e.id}`);
+
   section("Community rejects a wrong word");
   const badW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `bad${rand(5)}` });
   const req2 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
   let rejectedAt = null;
+  const lastNo = users[14 + ((req2 - 1) % 6)];
+  await setLevel(lastNo, "native");
   for (let i = 0; i < req2 && rejectedAt === null; i++) {
     const r = await users[14 + (i % 6)].c.req("POST", `/api/words/${badW.data.id}/vote`, { voteType: "down" });
     if (r.data?.autoRejected) rejectedAt = i + 1;
   }
   check(rejectedAt === req2, `rejected when ${req2} "wrong" votes are in (got ${rejectedAt})`);
+  await setLevel(lastNo, null);
+  check(!(await anon.req("GET", "/api/words")).data.some((w) => w.id === badW.data.id), "a turned-down word leaves the dictionary list");
+  check((await users[19].c.req("POST", `/api/words/${badW.data.id}/vote`, { voteType: "up" })).status === 409, "a turned-down word is kept, but closed for votes");
   check(!(await mod.c.req("GET", "/api/admin/words")).data.some((w) => w.id === badW.data.id), "rejected word removed");
   const badChk = await users[14].c.req("GET", "/api/me/checking");
   check(badChk.data.unseen.items.some((it) => it.id === badW.data.id && it.matched), "voters who said wrong were right when the word was removed", badChk.data);
@@ -408,11 +565,14 @@ if (phase === "main") {
   const sid2 = sug2.data?.suggestion?.id;
   const req3 = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
   let applied = null;
+  const lastFix = users[16 + ((req3 - 1) % 4)];
+  await setLevel(lastFix, "native");
   for (let i = 0; i < req3 && applied === null; i++) {
     const r = await users[16 + (i % 4)].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" });
     if (r.data?.decision === "approved") applied = i + 1;
   }
   check(applied === req3, `correction applied when ${req3} votes are in (got ${applied})`);
+  await setLevel(lastFix, null);
   const fixedWord = (await anon.req("GET", "/api/words")).data.find((w) => w.id === target.id);
   check(fixedWord?.english === "community english", "word now shows the community correction");
   check((await users[19].c.req("POST", `/api/suggestions/${sid2}/vote`, { voteType: "up" })).status === 409, "no voting on a closed correction");
@@ -484,11 +644,13 @@ if (phase === "main") {
   const sugD = await users[14].c.req("POST", `/api/words/${dWord.id}/suggest`, dFix);
   const sidD = sugD.data?.suggestion?.id;
   let dDecided = null;
+  await setLevel(users[19], "native");
   for (let i = 0; i < 5 && dDecided === null; i++) {
     const r = await users[15 + i].c.req("POST", `/api/suggestions/${sidD}/vote`, { voteType: "up" });
     if (r.data?.decision === "approved") dDecided = i + 1;
   }
   check(dDecided !== null, `community agreed on the dictionary correction (after ${dDecided} votes)`);
+  await setLevel(users[19], null);
   const dAfter = (await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id);
   check(dAfter?.latinPamiri === dWord.latinPamiri, "dictionary form NOT replaced by the vote", dAfter?.latinPamiri);
   const disputed = await mod.c.req("GET", "/api/admin/disputed");
@@ -518,6 +680,76 @@ if (phase === "main") {
   check((await anon.req("GET", "/api/words")).data.find((w) => w.id === dWord.id)?.latinPamiri === dWord.latinPamiri, "undo: dictionary form back");
   const dFeed2 = await users[13].c.req("GET", `/api/feed?tab=all&q=${encodeURIComponent(dWord.latinPamiri)}`);
   check(dFeed2.data.items.some((w) => w.id === dWord.id), "word still findable after undo");
+
+  section("Word system audit (10 Dec 2026): fair votes, nothing lost or left open");
+  {
+    const au = [];
+    for (let i = 0; i < 5; i++) { const u = await newUser("aud"); await playQuiz(u); au.push(u); }
+    const [wAuthor, ex, v1, v2, v3] = au;
+    await mod.c.req("POST", "/api/admin/experts", { username: ex.username });
+    const mk = async (extra = {}) => (await wAuthor.c.req("POST", "/api/words", { ...newWord, latinPamiri: `aud${rand(6)}`, russian: `проверка ${rand(4)}`, ...extra })).data;
+
+    // An expert's «пишется иначе» proposes a spelling; it does not turn the word down
+    const a1 = await mk();
+    const sp = await ex.c.req("POST", `/api/words/${a1.id}/vote`, { voteType: "down", reason: "spelling", fix: `audfix${rand(4)}` });
+    check(sp.data?.decision === "pending", "an expert's «пишется иначе» does not turn the word down", sp.data);
+
+    // A «пишется иначе» voter is not counted as wrong when the word is accepted
+    const a2 = await mk();
+    await v1.c.req("POST", `/api/words/${a2.id}/vote`, { voteType: "down", reason: "spelling", fix: `audsp${rand(4)}` });
+    await ex.c.req("POST", `/api/words/${a2.id}/vote`, { voteType: "up" });
+    const c1 = await v1.c.req("GET", "/api/me/checking");
+    check(!c1.data.unseen.items.some((it) => it.kind === "word" && it.id === a2.id), "«пишется иначе» is not marked as a miss", c1.data);
+
+    // Approving a meaning fix leaves another spelling open
+    const a3 = await mk();
+    await ex.c.req("POST", `/api/words/${a3.id}/vote`, { voteType: "up" });
+    const vr = await v1.c.req("POST", `/api/words/${a3.id}/suggest`, { kind: "variant", latinPamiri: `audv${rand(4)}`, english: a3.english, russian: a3.russian });
+    const fx = await v2.c.req("POST", `/api/words/${a3.id}/suggest`, { latinPamiri: a3.latinPamiri, english: a3.english, russian: "новое значение" });
+    await mod.c.req("POST", `/api/suggestions/${fx.data.suggestion.id}/approve`);
+    const sl = await v3.c.req("GET", `/api/words/${a3.id}/suggestions`);
+    check(sl.data.find((s) => s.id === vr.data.suggestion.id)?.status === "pending", "another spelling stays open after a meaning fix", sl.data);
+
+    // The spelling people pick changes only the spelling, never back to an older meaning
+    await mod.c.req("POST", `/api/suggestions/${vr.data.suggestion.id}/approve`);
+    const p3 = await v3.c.req("GET", `/api/words/${a3.id}/forms`);
+    const alt3 = p3.data.forms?.find((f) => f.latinPamiri === vr.data.suggestion.latinPamiri);
+    await setLevel(v3, "native");
+    await v3.c.req("POST", `/api/words/${a3.id}/forms/pick`, { versionId: alt3?.id });
+    await setLevel(v3, null);
+    const w3now = (await anon.req("GET", "/api/words")).data.find((w) => w.id === a3.id);
+    check(w3now?.latinPamiri === alt3?.latinPamiri && w3now?.russian === "новое значение", "picked spelling shown, corrected meaning kept", w3now);
+
+    // The moderator choosing between spellings keeps both, and the choice holds
+    const orig3 = p3.data.forms?.find((f) => f.id !== alt3?.id);
+    check((await mod.c.req("POST", `/api/admin/versions/${orig3?.id}/main`)).status === 200, "moderator picks the spelling to show");
+    const p3b = await v3.c.req("GET", `/api/words/${a3.id}/forms`);
+    check(p3b.data.forms?.length === 2 && p3b.data.forms.find((f) => f.main)?.id === orig3?.id && p3b.data.settled?.id === orig3?.id,
+      "both spellings stay, the moderator's one is shown and settled", p3b.data);
+
+    // A word the moderator turns down closes its open corrections
+    const a4 = await mk();
+    const s4 = await v1.c.req("POST", `/api/words/${a4.id}/suggest`, { latinPamiri: `audc${rand(4)}`, english: a4.english, russian: a4.russian });
+    check((await mod.c.req("POST", `/api/words/${a4.id}/reject`)).status === 200, "moderator turns a word down");
+    check((await v2.c.req("POST", `/api/suggestions/${s4.data.suggestion.id}/vote`, { voteType: "up" })).status === 409, "its corrections are closed for votes");
+    check(!(await mod.c.req("GET", "/api/admin/suggestions")).data.some((s) => s.id === s4.data.suggestion.id), "and leave the moderator's list");
+    check((await v1.c.req("POST", `/api/words/${a4.id}/suggest`, { latinPamiri: `audd${rand(4)}`, english: "x", russian: "икс" })).status === 409, "no new corrections to a turned-down word");
+
+    // …and the moderator can still change their mind: the word comes back and its author is rewarded
+    const ax0 = (await wAuthor.c.req("GET", "/api/auth/me")).data.totalXp;
+    check((await mod.c.req("POST", `/api/words/${a4.id}/approve`)).status === 200, "moderator accepts a turned-down word after all");
+    check((await anon.req("GET", "/api/words")).data.some((w) => w.id === a4.id && w.source === "community"), "it is a normal community word again");
+    check((await wAuthor.c.req("GET", "/api/auth/me")).data.totalXp - ax0 === 50, "its author gets the +50");
+
+    // Dictionary points are evidence, not a voter: a 👎 alone never adds a word
+    const a5 = await mk({ latinPamiri: "Joga", russian: "посуда для еды", english: "dishes for food" });
+    const d5 = await v2.c.req("POST", `/api/words/${a5.id}/vote`, { voteType: "down", reason: "meaning" });
+    check(d5.data?.decision === "pending", "a Karamshoev match with only a 👎 is not accepted", d5.data);
+    const u5 = await v3.c.req("POST", `/api/words/${a5.id}/vote`, { voteType: "up" });
+    check(u5.status === 200, "a person's 👍 can still count with the dictionary", u5.data);
+
+    await mod.c.req("DELETE", `/api/admin/experts/${ex.id}`);
+  }
 
   section("Leaderboard and privacy");
   const lb = await anon.req("GET", "/api/leaderboard");
@@ -553,6 +785,7 @@ if (phase === "main") {
 
   section("Concurrent load: 20 users at once");
   const crowd = users.slice(0, 20);
+  await setLevel(users[1], "native");
   const extraWord = await users[12].c.req("POST", "/api/words", { ...newWord, latinPamiri: `crowd${rand(5)}` });
   await Promise.all(crowd.map(async (u, i) => {
     await playQuiz(u, { wrong: i % 3 });
@@ -563,6 +796,7 @@ if (phase === "main") {
   const downs = crowd.filter((u, i) => u !== users[12] && i % 10 === 0).length;
   check(crowdWord && crowdWord.upvotesCount === ups - downs, `vote count consistent under load (${crowdWord?.upvotesCount} = ${ups}-${downs})`);
   check(crowdWord && crowdWord.verified === true, "word auto-approved under load");
+  await setLevel(users[1], null);
   await integrity(users, "after load");
 
   section("Daily reminders (web push)");
@@ -673,6 +907,8 @@ if (phase === "main") {
   const reqI = (await anon.req("GET", "/api/community/rules")).data.requiredVotes;
   const sugI = await users[13].c.req("POST", `/api/words/${wid}/suggest`, { latinPamiri: newWord.latinPamiri, english: "e2e interrupted", russian: "прерванное исправление" });
   const sidI = sugI.data?.suggestion?.id;
+  // The release script adds the last vote: it comes from a native speaker
+  await setLevel(users[16 + reqI - 1], "native");
   for (let i = 0; i < reqI - 1; i++) {
     const r = await users[16 + i].c.req("POST", `/api/suggestions/${sidI}/vote`, { voteType: "up" });
     check(r.status === 200 && r.data.decision === "pending", `interrupted correction: vote ${i + 1} of ${reqI}`, r.data);

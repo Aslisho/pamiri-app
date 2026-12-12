@@ -11,16 +11,17 @@
 //    is empty (or, for one word, the placeholder text listed under `replace`);
 //  - the word's main version in word_versions gets the same Tajik, if empty;
 //  - the SQLite database is copied first (/data/deve-before-tajik-<date>.db);
-//  - it runs once (app_settings flag tajik_fill_v1).
+//  - each batch runs once (app_settings flags tajik_fill_v1, tajik_fill_v2).
+//
+// Words added later get Tajik automatically: see autoTajik.ts.
 
 import { existsSync } from "fs";
 import { dirname, join } from "path";
 import { storage } from "./storage";
 
-const FLAG = "tajik_fill_v1";
-
 interface Fill { id: number; russian: string; tajik: string; replace?: string }
 
+/** First batch (8 Dec 2026), flag tajik_fill_v1 */
 export const TAJIK_FILL: Fill[] = [
   {"id": 225, "russian": "Одежда", "tajik": "либос"},
   {"id": 226, "russian": "Дорога/путь", "tajik": "роҳ"},
@@ -93,6 +94,77 @@ export const TAJIK_FILL: Fill[] = [
   {"id": 516, "russian": "Жить", "tajik": "зиндагӣ кардан"}
 ];
 
+/** Second batch: words added on 8-9 Dec before automatic translation (flag tajik_fill_v2) */
+export const TAJIK_FILL_V2: Fill[] = [
+  {"id": 517, "russian": "Обязательно", "tajik": "ҳатман; албатта"},
+  {"id": 518, "russian": "Падишах, император", "tajik": "подшоҳ"},
+  {"id": 519, "russian": "Неправильно", "tajik": "нодуруст; ғалат"},
+  {"id": 520, "russian": "Много, очень", "tajik": "бисёр; хеле"},
+  {"id": 521, "russian": "Мост", "tajik": "пул; кӯпрук"},
+  {"id": 522, "russian": "Надень", "tajik": "пӯш"},
+  {"id": 523, "russian": "Обезьяна", "tajik": "маймун"},
+  {"id": 524, "russian": "Ложка", "tajik": "қошуқ"},
+  {"id": 525, "russian": "Денег нет", "tajik": "пул нест"},
+  {"id": 526, "russian": "Ширчой", "tajik": "ширчой"},
+  {"id": 527, "russian": "бабочка", "tajik": "шапарак"},
+  {"id": 529, "russian": "Рассказ", "tajik": "қисса; ҳикоя"},
+  {"id": 530, "russian": "волчица", "tajik": "гурги мода"},
+  {"id": 531, "russian": "Мало", "tajik": "кам"},
+  {"id": 532, "russian": "Мозг", "tajik": "мағз"},
+  {"id": 533, "russian": "Яйцо", "tajik": "тухм"},
+  {"id": 534, "russian": "Ветка", "tajik": "шох"},
+  {"id": 535, "russian": "Жвачка", "tajik": "сақич"},
+  {"id": 536, "russian": "Стена", "tajik": "девор"},
+  {"id": 537, "russian": "Заяц", "tajik": "харгӯш"},
+  {"id": 538, "russian": "Клянись", "tajik": "қасам хӯр"},
+  {"id": 540, "russian": "Груша", "tajik": "нок"},
+  {"id": 541, "russian": "Двор", "tajik": "ҳавлӣ"},
+  {"id": 542, "russian": "Зуб", "tajik": "дандон"},
+  {"id": 543, "russian": "Живот", "tajik": "шикам"},
+  {"id": 544, "russian": "Нога", "tajik": "по"},
+  {"id": 545, "russian": "Ноготь", "tajik": "нохун"},
+  {"id": 546, "russian": "Волосы", "tajik": "мӯй"},
+  {"id": 547, "russian": "Земля", "tajik": "замин"},
+  {"id": 548, "russian": "Упал-а", "tajik": "афтод"},
+  {"id": 549, "russian": "Сарай", "tajik": "оғил; анбор"},
+  {"id": 550, "russian": "Писать", "tajik": "навиштан"},
+  {"id": 551, "russian": "Ковёр", "tajik": "қолин"},
+  {"id": 552, "russian": "Деньги", "tajik": "пул"},
+  {"id": 553, "russian": "Монета", "tajik": "танга"},
+  {"id": 554, "russian": "Вкусно", "tajik": "бомаза; болаззат"},
+  {"id": 555, "russian": "Сухой", "tajik": "хушк"},
+  {"id": 556, "russian": "Пример", "tajik": "мисол"},
+  {"id": 557, "russian": "Окно", "tajik": "тиреза"},
+  {"id": 558, "russian": "Дверь", "tajik": "дар"},
+  {"id": 559, "russian": "Волос", "tajik": "мӯй"},
+  {"id": 560, "russian": "Кожа", "tajik": "пӯст"},
+  {"id": 561, "russian": "Дрова", "tajik": "ҳезум"},
+  {"id": 562, "russian": "Укол-игла", "tajik": "сӯзан; сӯзандору"},
+  {"id": 563, "russian": "Лекарство", "tajik": "дору"},
+  {"id": 564, "russian": "Абрикосовая каша", "tajik": "шӯлаи зардолу"},
+  {"id": 565, "russian": "Обувь", "tajik": "пойафзол"},
+  {"id": 566, "russian": "Хлеб", "tajik": "нон"},
+  {"id": 567, "russian": "Расставание", "tajik": "ҷудоӣ"},
+  {"id": 568, "russian": "Мясо", "tajik": "гӯшт"},
+  {"id": 569, "russian": "Прохладно", "tajik": "салқин"},
+  {"id": 570, "russian": "Горячий", "tajik": "гарм"},
+  {"id": 571, "russian": "Порог", "tajik": "остона"},
+  {"id": 572, "russian": "Як", "tajik": "қутос"},
+  {"id": 573, "russian": "Носки", "tajik": "ҷуроб"},
+  {"id": 574, "russian": "Место", "tajik": "ҷой"},
+  {"id": 575, "russian": "Сухофрукты", "tajik": "меваи хушк"},
+  {"id": 576, "russian": "Как", "tajik": "чӣ тавр; чӣ хел"},
+  {"id": 577, "russian": "Нитка", "tajik": "ришта"},
+  {"id": 578, "russian": "Дикий", "tajik": "ваҳшӣ"},
+  {"id": 579, "russian": "Нажимать, давить", "tajik": "пахш кардан; фишор додан"},
+  {"id": 580, "russian": "Рисовать, тянуть", "tajik": "расм кашидан; кашидан"},
+  {"id": 581, "russian": "Искать", "tajik": "ҷустан; кофтан"},
+  {"id": 582, "russian": "Находить", "tajik": "ёфтан"},
+  {"id": 583, "russian": "Сумасшедший", "tajik": "девона"},
+  {"id": 584, "russian": "Крутить", "tajik": "тоб додан; гардондан"},
+  {"id": 585, "russian": "Мазать", "tajik": "молидан"}
+];
+
 async function backup() {
   const dbPath = process.env.DATABASE_PATH;
   if (!dbPath || process.env.DATABASE_URL) return;
@@ -102,12 +174,17 @@ async function backup() {
 }
 
 export async function fillMissingTajik() {
+  await runFill("tajik_fill_v1", TAJIK_FILL);
+  await runFill("tajik_fill_v2", TAJIK_FILL_V2);
+}
+
+async function runFill(FLAG: string, list: Fill[]) {
   try {
     const done = await storage.sqlAll("SELECT value FROM app_settings WHERE key = ?", [FLAG]);
     if (done[0]) return;
     await backup();
     let filled = 0;
-    for (const f of TAJIK_FILL) {
+    for (const f of list) {
       const rows = await storage.sqlAll("SELECT id, russian, tajik FROM words WHERE id = ?", [f.id]);
       const w = rows[0];
       if (!w || String(w.russian || "").trim() !== f.russian) continue;
@@ -120,7 +197,7 @@ export async function fillMissingTajik() {
       filled++;
     }
     await storage.sqlRun("INSERT INTO app_settings (key, value) VALUES (?, ?)", [FLAG, new Date().toISOString()]);
-    console.log(`[tajik] filled the Tajik meaning of ${filled} words`);
+    console.log(`[tajik] ${FLAG}: filled the Tajik meaning of ${filled} words`);
   } catch (e: any) {
     console.error("[tajik] filling Tajik meanings failed:", e?.message || e);
   }
