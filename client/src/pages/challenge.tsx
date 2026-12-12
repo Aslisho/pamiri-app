@@ -24,7 +24,7 @@ type Phase = "ready" | "playing" | "over";
 
 export default function ChallengePage() {
   const { isLoggedIn } = useUser();
-  const { lang } = useLanguage();
+  const { lang, l } = useLanguage();
   const { toast } = useToast();
   const { pool, isError, refetch } = useGameWords(16);
   const { best, record } = useBest("deve-challenge-best");
@@ -98,7 +98,7 @@ export default function ChallengePage() {
       setFound((f) => [...f, round.word]);
       if (s.combo % 5 === 0) {
         s.endAt += 2000;
-        setFlash({ text: `🔥 ${s.combo} подряд · +2 с`, good: true, key: now });
+        setFlash({ text: l(`🔥 ${s.combo} подряд · +2 с`, `🔥 ${s.combo} in a row · +2 s`), good: true, key: now });
       } else {
         setFlash({ text: "+1", good: true, key: now });
       }
@@ -107,7 +107,7 @@ export default function ChallengePage() {
       s.endAt -= WRONG_PENALTY * 1000;
       setCombo(0);
       setMissed((m) => [...m, round.word]);
-      setFlash({ text: `−${WRONG_PENALTY} с`, good: false, key: now });
+      setFlash({ text: `−${WRONG_PENALTY} ${l("с", "s")}`, good: false, key: now });
       if (navigator.vibrate) navigator.vibrate(60);
     }
     // A short look at the answer, longer after a mistake so the right one sinks in
@@ -121,7 +121,10 @@ export default function ChallengePage() {
 
   const share = () =>
     shareResult(
-      `Deve · Минута слов ⏱\nЯ угадал(а) ${score} ${wordsLabel(score)} на шугнанском за ${ROUND_SECONDS} секунд.\nСможешь больше? ${gameLink("/challenge")}`,
+      l(
+        `Deve · Минута слов ⏱\nЯ угадал(а) ${score} ${wordsLabel(score)} на шугнанском за ${ROUND_SECONDS} секунд.\nСможешь больше? ${gameLink("/challenge")}`,
+        `Deve · Word Minute ⏱\nI guessed ${score} Shugni ${wordsLabel(score, "en")} in ${ROUND_SECONDS} seconds.\nCan you beat it? ${gameLink("/challenge")}`,
+      ),
       toast,
     );
 
@@ -132,18 +135,21 @@ export default function ChallengePage() {
       {phase === "ready" && (
         <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 py-6">
           <div className="text-[64px] leading-none game-bob" aria-hidden="true">⏱</div>
-          <h1 className="font-display font-black text-[32px] leading-tight">Минута слов</h1>
+          <h1 className="font-display font-black text-[32px] leading-tight">{l("Минута слов", "Word Minute")}</h1>
           <p className="text-muted-foreground max-w-xs">
-            Появляется шугнанское слово. Выбери, что оно значит. Сколько слов успеешь угадать за минуту?
+            {l(
+              "Появляется шугнанское слово. Выбери, что оно значит. Сколько слов успеешь угадать за минуту?",
+              "A Shugni word appears. Pick what it means. How many words can you get in a minute?",
+            )}
           </p>
           <ul className="text-sm text-muted-foreground space-y-1">
-            <li>⏱ {ROUND_SECONDS} секунд</li>
-            <li>❌ Ошибка: −{WRONG_PENALTY} секунды</li>
-            <li>🔥 5 подряд: +2 секунды</li>
+            <li>⏱ {ROUND_SECONDS} {l("секунд", "seconds")}</li>
+            <li>❌ {l("Ошибка", "Mistake")}: −{WRONG_PENALTY} {l("секунды", "seconds")}</li>
+            <li>🔥 {l("5 подряд: +2 секунды", "5 in a row: +2 seconds")}</li>
           </ul>
-          {best > 0 && <p className="mono-label">Рекорд: {best}</p>}
+          {best > 0 && <p className="mono-label">{l("Рекорд", "Best")}: {best}</p>}
           {isError ? (
-            <button className="btn-3d btn-snow px-6 h-12 mt-2 font-bold" onClick={() => refetch()}>Загрузить слова ещё раз</button>
+            <button className="btn-3d btn-snow px-6 h-12 mt-2 font-bold" onClick={() => refetch()}>{l("Загрузить слова ещё раз", "Load the words again")}</button>
           ) : (
             <button
               className="btn-3d btn-apricot w-full max-w-xs h-14 mt-2 font-display font-black text-lg"
@@ -151,7 +157,7 @@ export default function ChallengePage() {
               disabled={pool.length < OPTIONS}
               data-testid="button-challenge-start"
             >
-              {pool.length >= OPTIONS ? "Начать" : "Загрузка…"}
+              {pool.length >= OPTIONS ? l("Начать", "Start") : l("Загрузка…", "Loading…")}
             </button>
           )}
         </div>
@@ -168,12 +174,12 @@ export default function ChallengePage() {
                 {flash.text}
               </span>
             )}
-            <p className="mono-label">Что значит</p>
+            <p className="mono-label">{l("Что значит", "What does it mean")}</p>
             <p key={round.word.id} className="word-text font-black text-[44px] leading-tight text-flame glow-text break-words mt-1" data-testid="text-challenge-word">
               {round.word.latinPamiri}
             </p>
             {round.word.cyrillicPamiri && <p className="text-muted-foreground mt-1">{round.word.cyrillicPamiri}</p>}
-            {combo >= 2 && <p className="mt-2 font-display font-black text-primary">🔥 {combo} подряд</p>}
+            {combo >= 2 && <p className="mt-2 font-display font-black text-primary">🔥 {combo} {l("подряд", "in a row")}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pb-2" data-testid="challenge-options">
@@ -208,7 +214,7 @@ export default function ChallengePage() {
 
       {phase === "over" && (
         <GameResult
-          score={score} best={best} newBest={newBest} found={found} missed={missed} missedTitle="Стоит повторить"
+          score={score} best={best} newBest={newBest} found={found} missed={missed} missedTitle={l("Стоит повторить", "Worth reviewing")}
           lang={lang} isLoggedIn={isLoggedIn} onShare={share} onAgain={start} testid="challenge"
         />
       )}

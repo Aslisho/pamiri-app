@@ -10,6 +10,7 @@ import { getXpForNextLevel, getXpForLevel, getCategoryName, type Word } from "@s
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
+import { tr } from "@/lib/translations";
 
 
 // Circular progress ring
@@ -128,8 +129,8 @@ export default function HomePage() {
         <Link href="/learn">
           <div className="rounded-2xl border-2 border-dashed border-primary/30 p-6 text-center cursor-pointer hover:border-primary/60 transition-colors">
             <Sparkles size={32} className="mx-auto mb-3 text-primary/60" />
-            <p className="font-semibold text-base mb-1">Начните первый урок!</p>
-            <p className="text-sm text-muted-foreground">Откройте категорию и заработайте первые XP</p>
+            <p className="font-semibold text-base mb-1">{tr("Начните первый урок!", "Start your first lesson!")}</p>
+            <p className="text-sm text-muted-foreground">{tr("Откройте категорию и заработайте первые XP", "Open a topic and earn your first XP")}</p>
           </div>
         </Link>
       )}
@@ -144,14 +145,14 @@ export default function HomePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-medium text-[#0e0d12]/70 uppercase tracking-wider mb-1">
-                  {learning && learning.xpToday > 0 ? "Продолжить путь" : t("home.nextLesson")}
+                  {learning && learning.xpToday > 0 ? tr("Продолжить путь", "Keep going") : t("home.nextLesson")}
                 </p>
                 <p className="text-xl font-bold text-[#0e0d12] leading-tight">
-                  {learning && learning.dueReviews > 0 ? "Урок: повтор + новые слова" : "Урок: новые слова"}
+                  {learning && learning.dueReviews > 0 ? tr("Урок: повтор + новые слова", "Lesson: review + new words") : tr("Урок: новые слова", "Lesson: new words")}
                 </p>
                 <p className="text-sm text-[#0e0d12]/70 mt-0.5 flex items-center gap-1">
-                  {learning && learning.dueReviews > 0 && <><RotateCcw size={12} /> {learning.dueReviews} на повтор · </>}
-                  ~3 мин · до 20 XP
+                  {learning && learning.dueReviews > 0 && <><RotateCcw size={12} /> {learning.dueReviews} {tr("на повтор", "to review")} · </>}
+                  {tr("~3 мин · до 20 XP", "~3 min · up to 20 XP")}
                 </p>
               </div>
               <div className="w-12 h-12 rounded-full bg-[#0e0d12]/15 flex items-center justify-center shrink-0">

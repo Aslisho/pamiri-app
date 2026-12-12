@@ -13,6 +13,7 @@ import { installProcessHandlers, reportServerError } from "./monitor";
 import { buildCsp, inlineScriptHashes, sameOriginGuard } from "./security";
 import { setSessionEnder } from "./sessions";
 import fs from "fs";
+import { englishMessages } from "./messagesEn";
 
 // Report crashes anywhere in the process, not only inside requests
 installProcessHandlers();
@@ -127,6 +128,9 @@ if (process.env.DATABASE_URL) {
 }
 
 app.set("trust proxy", 1);
+
+// Messages in English for people who use the app in English
+app.use(englishMessages);
 
 // Changes to the API must come from this site's own pages
 app.use(sameOriginGuard(corsOrigin));

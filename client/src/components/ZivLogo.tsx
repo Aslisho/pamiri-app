@@ -5,7 +5,7 @@ export function ZivLogo({ size = 32, className = "" }: { size?: number; classNam
       height={size}
       viewBox="0 0 48 48"
       fill="none"
-      aria-label="Deve — шугнанский язык"
+      aria-label={tr("Deve — шугнанский язык", "Deve, the Shugni language")}
       className={`inline-block ${className}`}
     >
       {/* Mountain M — subtle fill for depth */}
@@ -35,4 +35,5 @@ export function ZivLogo({ size = 32, className = "" }: { size?: number; classNam
       />
     </svg>
   );
+import { tr } from "@/lib/translations";
 }

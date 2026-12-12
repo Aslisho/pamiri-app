@@ -17,6 +17,7 @@ import { cap } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Check, Sparkles, CheckCircle, ThumbsUp, ThumbsDown, ClipboardList, AlertTriangle, Info } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { tr, isEnglish } from "@/lib/translations";
 
 // Example words that help users pick the right category
 const CATEGORY_EXAMPLES: Record<string, string> = {
@@ -56,15 +57,15 @@ export default function AddPage() {
         <div>
           <h2 className="text-xl font-bold flex items-center gap-1">
             {t("add.addWord")}
-            <HelpTip title="Что будет со словом?">
-              Слово увидят другие участники на странице «Слова» и проголосуют: верно или нет. Когда сообщество согласится, слово попадёт в словарь и уроки, а вы получите опыт.
+            <HelpTip title={tr("Что будет со словом?", "What happens to the word?")}>
+              {tr("Слово увидят другие участники на странице «Слова» и проголосуют: верно или нет. Когда сообщество согласится, слово попадёт в словарь и уроки, а вы получите опыт.", "Other learners will see the word on the Words page and vote on whether it's right. Once the community agrees, the word goes into the dictionary and lessons, and you get XP.")}
             </HelpTip>
           </h2>
           <p className="text-sm text-muted-foreground">{t("add.addSubtitle")}</p>
         </div>
         <Link href="/words">
           <Button variant="ghost" size="sm" className="h-8 text-xs shrink-0" data-testid="link-review-words">
-            <ClipboardList size={14} className="mr-1" /> Проверить слова
+            <ClipboardList size={14} className="mr-1" /> {tr("Проверить слова", "Check words")}
           </Button>
         </Link>
       </div>
@@ -211,7 +212,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
               <span>{t("add.xpOnApproval")}</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              {variantOf ? "Ваше написание появится рядом со словом, когда его проверят. Потом все выберут, как писать 🏁" : t("add.sentForReview")}
+              {variantOf ? tr("Ваше написание появится рядом со словом, когда его проверят. Потом все выберут, как писать 🏁", "Your spelling will appear next to the word once it's checked. Then everyone picks how to write it 🏁") : t("add.sentForReview")}
             </p>
           </motion.div>
         ) : (
@@ -221,12 +222,12 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                     {t("add.pamiriLatin")}
-                    <HelpTip title="Особые буквы">Под полем — шугнанские буквы (ɣ, δ, ϑ, ẋ, ā…), как они звучат и пример слова. Нажмите на букву, чтобы вставить её.</HelpTip>
+                    <HelpTip title={tr("Особые буквы", "Special letters")}>{tr("Под полем — шугнанские буквы (ɣ, δ, ϑ, ẋ, ā…), как они звучат и пример слова. Нажмите на букву, чтобы вставить её.", "Under the field are Shugni letters (ɣ, δ, ϑ, ẋ, ā…), how they sound and an example word. Tap a letter to type it.")}</HelpTip>
                   </label>
                   <Input
                     ref={latinRef}
                     data-testid="input-latin"
-                    placeholder="напр. salomolek"
+                    placeholder={tr("напр. salomolek", "e.g. salomolek")}
                     value={latinPamiri}
                     onChange={e => setLatinPamiri(e.target.value)}
                     onFocus={() => setFocusedField("latin")}
@@ -236,11 +237,11 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     <div className="flex items-start gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2 mt-1" role="status">
                       <AlertTriangle size={13} className="text-primary mt-0.5 shrink-0" />
                       <div className="text-xs text-primary dark:text-primary">
-                        <span className="font-semibold">{duplicateCheck.exists ? "Слово уже существует." : "Похожее слово уже есть."}</span>
+                        <span className="font-semibold">{duplicateCheck.exists ? tr("Слово уже существует.", "This word already exists.") : tr("Похожее слово уже есть.", "A similar word already exists.")}</span>
                         {duplicateCheck.word && (
                           <span> «{cap(duplicateCheck.word.latinPamiri)}» — {duplicateCheck.word.english} / {duplicateCheck.word.russian}</span>
                         )}
-                        <span className="block text-[11px] mt-0.5 opacity-80">Вы всё равно можете добавить слово, если это другое значение.</span>
+                        <span className="block text-[11px] mt-0.5 opacity-80">{tr("Вы всё равно можете добавить слово, если это другое значение.", "You can still add the word if it has a different meaning.")}</span>
                       </div>
                     </div>
                   )}
@@ -256,7 +257,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   <label className="text-xs font-medium text-muted-foreground">{t("add.russian")}</label>
                   <Input
                     data-testid="input-russian"
-                    placeholder="Перевод на русский"
+                    placeholder={tr("Перевод на русский", "Russian translation")}
                     value={russian}
                     onChange={e => setRussian(e.target.value)}
                     onFocus={() => setFocusedField(null)}
@@ -267,7 +268,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   <label className="text-xs font-medium text-muted-foreground">{t("add.english")}</label>
                   <Input
                     data-testid="input-english"
-                    placeholder="Перевод на английский"
+                    placeholder={tr("Перевод на английский", "English translation")}
                     value={english}
                     onChange={e => setEnglish(e.target.value)}
                     onFocus={() => setFocusedField(null)}
@@ -281,7 +282,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   <Input
                     ref={cyrillicRef}
                     data-testid="input-cyrillic"
-                    placeholder="напр. саломолек"
+                    placeholder={tr("напр. саломолек", "e.g. саломолек")}
                     value={cyrillicPamiri}
                     onChange={e => setCyrillicPamiri(e.target.value)}
                     onFocus={() => setFocusedField("cyrillic")}
@@ -306,7 +307,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   </>
                 ) : (
                   <button type="button" className="text-xs text-muted-foreground" onClick={() => setShowMore(true)} data-testid="button-more-fields">
-                    + кириллица и тоҷикӣ (по желанию)
+                    {tr("+ кириллица и тоҷикӣ (по желанию)", "+ Cyrillic and Tajik (optional)")}
                   </button>
                 )}
                 <div className="space-y-1">
@@ -351,15 +352,15 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             {latinPamiri.trim() && sameMeaning && (
               <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 space-y-2" data-testid="meaning-match">
                 <p className="text-sm">
-                  🤔 В словаре уже есть <b className="word-text">{cap(sameMeaning.latinPamiri)}</b> — «{sameMeaning.russian}».
-                  {" "}<b>{cap(latinPamiri.trim())}</b> это другое написание того же слова?
+                  🤔 {tr("В словаре уже есть", "The dictionary already has")} <b className="word-text">{cap(sameMeaning.latinPamiri)}</b> — «{isEnglish() ? sameMeaning.english : sameMeaning.russian}».
+                  {" "}<b>{cap(latinPamiri.trim())}</b> {tr("это другое написание того же слова?", "is another spelling of the same word?")}
                 </p>
                 <div className="flex gap-2">
                   <Button size="sm" className="h-8" disabled={variantMutation.isPending} onClick={() => variantMutation.mutate(sameMeaning)} data-testid="button-is-variant">
-                    Да, пишу так ✍️
+                    {tr("Да, пишу так ✍️", "Yes, I write it this way ✍️")}
                   </Button>
                   <Button size="sm" variant="ghost" className="h-8" onClick={() => setNotVariant((v) => [...v, sameMeaning.id])} data-testid="button-not-variant">
-                    Нет, другое слово
+                    {tr("Нет, другое слово", "No, it's a different word")}
                   </Button>
                 </div>
               </div>
@@ -547,7 +548,7 @@ export function ReviewQueue({ user, isModerator = false }: {
             </p>
             {closeToApproval > 0 && (
               <p className="text-sm text-success font-medium">
-                {closeToApproval} слов близки к одобрению
+                {closeToApproval} {tr("слов близки к одобрению", "words are close to approval")}
               </p>
             )}
             {sessionXp > 0 && (
@@ -569,7 +570,7 @@ export function ReviewQueue({ user, isModerator = false }: {
               try { localStorage.removeItem(skippedKey); } catch { /* ignore */ }
             }}
           >
-            Показать пропущенные слова ({(words ?? []).filter(w => skipped.includes(w.id)).length})
+            {tr("Показать пропущенные слова", "Show skipped words")} ({(words ?? []).filter(w => skipped.includes(w.id)).length})
           </Button>
         )}
       </motion.div>
@@ -602,10 +603,10 @@ export function ReviewQueue({ user, isModerator = false }: {
               {t("add.voteRecorded").replace("{n}", voteFeedback.netVotes > 0 ? `+${voteFeedback.netVotes}` : String(voteFeedback.netVotes))}
             </p>
             {voteFeedback.autoApproved && (
-              <p className="text-xs font-medium text-success">Сообщество согласно — слово добавлено в словарь!</p>
+              <p className="text-xs font-medium text-success">{tr("Сообщество согласно — слово добавлено в словарь!", "The community agrees: the word is in the dictionary!")}</p>
             )}
             {voteFeedback.autoRejected && (
-              <p className="text-xs font-medium text-destructive">Сообщество решило: слово не прошло проверку.</p>
+              <p className="text-xs font-medium text-destructive">{tr("Сообщество решило: слово не прошло проверку.", "The community decided the word didn't pass.")}</p>
             )}
             {(voteFeedback.xpEarned ?? 0) > 0 && (
               <div className="flex items-center justify-center gap-1 text-primary font-bold text-sm">
@@ -648,7 +649,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                 </div>
                 {word.tajik && (
                   <div className="space-y-0.5">
-                    <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Тоҷикӣ</p>
+                    <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{tr("Тоҷикӣ", "Tajik")}</p>
                     <p className="font-medium">{cap(word.tajik)}</p>
                   </div>
                 )}
@@ -662,7 +663,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                   </span>
                   {alreadyVoted && (
                     <Badge variant="secondary" className="text-[10px]">
-                      {word.userVote === "up" ? "Вы: +" : "Вы: -"}
+                      {word.userVote === "up" ? tr("Вы: +", "You: +") : tr("Вы: -", "You: -")}
                     </Badge>
                   )}
                 </div>
@@ -683,7 +684,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                   <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (word.upVotes / required) * 100), (word.downVotes / required) * 100)}%` }} />
                 </div>
                 <p className="text-[10px] text-muted-foreground">
-                  {word.upVotes + word.downVotes}/{required} голосов · нужно {rules?.approvePercent ?? 75}% «верно»
+                  {word.upVotes + word.downVotes}/{required} {tr("голосов · нужно", "votes · needs")} {rules?.approvePercent ?? 75}% {tr("«верно»", "right")}
                 </p>
               </div>
             </CardContent>
@@ -739,14 +740,14 @@ export function ReviewQueue({ user, isModerator = false }: {
         disabled={isVoting}
         onClick={() => skipWord(word.id)}
       >
-        {alreadyVoted ? "Пропустить" : t("add.skip")}
+        {alreadyVoted ? tr("Пропустить", "Skip") : t("add.skip")}
       </Button>
 
       {/* Error / rate limit */}
       {voteMutation.isError && (
         <p className="text-destructive text-xs text-center">
           {voteMutation.error?.message?.includes("Too many")
-            ? "Слишком много голосов. Подождите немного."
+            ? tr("Слишком много голосов. Подождите немного.", "Too many votes. Wait a little.")
             : errorText(voteMutation.error) || t("add.error")}
         </p>
       )}

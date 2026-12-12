@@ -11,35 +11,35 @@ import {
 
 // Shugni text is not written yet (it must come from a native speaker), so Shugni shows Russian.
 const TEXT = {
-  title: { ru: "Deve на телефоне", tj: "Deve дар телефон" },
-  subtitle: { ru: "Как обычное приложение: значок на экране, открывается одним нажатием", tj: "Мисли барномаи оддӣ: нишона дар экран, бо як пахш кушода мешавад" },
-  install: { ru: "Установить", tj: "Насб кардан" },
-  notNow: { ru: "Не сейчас", tj: "Ҳоло не" },
-  profileRow: { ru: "Установить Deve на телефон", tj: "Deve-ро ба телефон насб кунед" },
-  done: { ru: "Готово! Ищите оранжевый значок Deve на экране телефона.", tj: "Тайёр! Нишонаи норинҷии Deve-ро дар экрани телефон ёбед." },
-  stepsTitle: { ru: "Три шага", tj: "Се қадам" },
-  iosStep1: { ru: "Нажмите «Поделиться» внизу экрана", tj: "Тугмаи «Поделиться»-ро дар поёни экран пахш кунед" },
-  iosStep1Hint: { ru: "Нет такой кнопки? Нажмите ⋯ внизу, потом «Поделиться»", tj: "Чунин тугма нест? ⋯-ро дар поён, баъд «Поделиться»-ро пахш кунед" },
-  iosStep2: { ru: "Выберите «На экран „Домой“»", tj: "«На экран „Домой“»-ро интихоб кунед" },
-  iosStep2Hint: { ru: "Не видно? Прокрутите список вниз", tj: "Намебинед? Рӯйхатро ба поён кашед" },
-  iosStep3: { ru: "Нажмите «Добавить» — и всё!", tj: "«Добавить»-ро пахш кунед — тамом!" },
-  iosSignIn: { ru: "В приложении войдите ещё раз тем же именем и паролем.", tj: "Дар барнома бо ҳамон ном ва парол боз ворид шавед." },
-  inappTitle: { ru: "Сначала откройте Deve в браузере", tj: "Аввал Deve-ро дар браузер кушоед" },
-  inappWhy: { ru: "Instagram и другие приложения не умеют ставить Deve на телефон.", tj: "Instagram ва дигар барномаҳо Deve-ро ба телефон насб карда наметавонанд." },
-  inappIos: { ru: "Нажмите ⋯ вверху справа и выберите «Открыть в браузере» (Safari).", tj: "⋯-ро дар боло аз рост пахш кунед ва «Открыть в браузере» (Safari)-ро интихоб кунед." },
-  openChrome: { ru: "Открыть в Chrome", tj: "Дар Chrome кушодан" },
-  orCopy: { ru: "Или скопируйте ссылку и вставьте её в браузер:", tj: "Ё пайвандро нусха карда, ба браузер гузоред:" },
-  copy: { ru: "Скопировать ссылку", tj: "Нусхаи пайванд" },
-  copied: { ru: "Ссылка скопирована", tj: "Пайванд нусха шуд" },
-  androidMenu1: { ru: "Нажмите ⋮ в углу браузера", tj: "⋮-ро дар кунҷи браузер пахш кунед" },
-  androidMenu2: { ru: "Выберите «Установить приложение» или «Добавить на главный экран»", tj: "«Установить приложение» ё «Добавить на главный экран»-ро интихоб кунед" },
+  title: { ru: "Deve на телефоне", tj: "Deve дар телефон", en: "Deve on your phone" },
+  subtitle: { ru: "Как обычное приложение: значок на экране, открывается одним нажатием", tj: "Мисли барномаи оддӣ: нишона дар экран, бо як пахш кушода мешавад", en: "Like a normal app: an icon on your screen that opens in one tap" },
+  install: { ru: "Установить", tj: "Насб кардан", en: "Install" },
+  notNow: { ru: "Не сейчас", tj: "Ҳоло не", en: "Not now" },
+  profileRow: { ru: "Установить Deve на телефон", tj: "Deve-ро ба телефон насб кунед", en: "Install Deve on your phone" },
+  done: { ru: "Готово! Ищите оранжевый значок Deve на экране телефона.", tj: "Тайёр! Нишонаи норинҷии Deve-ро дар экрани телефон ёбед.", en: "Done! Look for the orange Deve icon on your phone screen." },
+  stepsTitle: { ru: "Три шага", tj: "Се қадам", en: "Three steps" },
+  iosStep1: { ru: "Нажмите «Поделиться» внизу экрана", tj: "Тугмаи «Поделиться»-ро дар поёни экран пахш кунед", en: "Tap Share at the bottom of the screen" },
+  iosStep1Hint: { ru: "Нет такой кнопки? Нажмите ⋯ внизу, потом «Поделиться»", tj: "Чунин тугма нест? ⋯-ро дар поён, баъд «Поделиться»-ро пахш кунед", en: "No such button? Tap ⋯ at the bottom, then Share" },
+  iosStep2: { ru: "Выберите «На экран „Домой“»", tj: "«На экран „Домой“»-ро интихоб кунед", en: "Choose Add to Home Screen" },
+  iosStep2Hint: { ru: "Не видно? Прокрутите список вниз", tj: "Намебинед? Рӯйхатро ба поён кашед", en: "Can't see it? Scroll the list down" },
+  iosStep3: { ru: "Нажмите «Добавить» — и всё!", tj: "«Добавить»-ро пахш кунед — тамом!", en: "Tap Add, and that's it!" },
+  iosSignIn: { ru: "В приложении войдите ещё раз тем же именем и паролем.", tj: "Дар барнома бо ҳамон ном ва парол боз ворид шавед.", en: "In the app, log in again with the same username and password." },
+  inappTitle: { ru: "Сначала откройте Deve в браузере", tj: "Аввал Deve-ро дар браузер кушоед", en: "Open Deve in your browser first" },
+  inappWhy: { ru: "Instagram и другие приложения не умеют ставить Deve на телефон.", tj: "Instagram ва дигар барномаҳо Deve-ро ба телефон насб карда наметавонанд.", en: "Instagram and other apps can't put Deve on your phone." },
+  inappIos: { ru: "Нажмите ⋯ вверху справа и выберите «Открыть в браузере» (Safari).", tj: "⋯-ро дар боло аз рост пахш кунед ва «Открыть в браузере» (Safari)-ро интихоб кунед.", en: "Tap ⋯ at the top right and choose Open in browser (Safari)." },
+  openChrome: { ru: "Открыть в Chrome", tj: "Дар Chrome кушодан", en: "Open in Chrome" },
+  orCopy: { ru: "Или скопируйте ссылку и вставьте её в браузер:", tj: "Ё пайвандро нусха карда, ба браузер гузоред:", en: "Or copy the link and paste it into your browser:" },
+  copy: { ru: "Скопировать ссылку", tj: "Нусхаи пайванд", en: "Copy link" },
+  copied: { ru: "Ссылка скопирована", tj: "Пайванд нусха шуд", en: "Link copied" },
+  androidMenu1: { ru: "Нажмите ⋮ в углу браузера", tj: "⋮-ро дар кунҷи браузер пахш кунед", en: "Tap ⋮ in the corner of the browser" },
+  androidMenu2: { ru: "Выберите «Установить приложение» или «Добавить на главный экран»", tj: "«Установить приложение» ё «Добавить на главный экран»-ро интихоб кунед", en: "Choose Install app or Add to Home screen" },
 } as const;
 
 type Key = keyof typeof TEXT;
 
 function useText() {
   const { lang } = useLanguage();
-  return (k: Key) => (lang === "tj" ? TEXT[k].tj : TEXT[k].ru);
+  return (k: Key) => (lang === "tj" ? TEXT[k].tj : lang === "en" ? TEXT[k].en : TEXT[k].ru);
 }
 
 function useInstallWay(): InstallWay {

@@ -11,7 +11,7 @@ import { Explain } from "./HelpTip";
 export function TopBar() {
   const { user } = useUser();
   const { theme, toggleTheme } = useTheme();
-  const { lang, toggleLang } = useLanguage();
+  const { lang, toggleLang, l } = useLanguage();
   const { data: learning } = useLearning();
 
   if (!user) return null;
@@ -30,10 +30,10 @@ export function TopBar() {
 
         <div className="flex items-center gap-1.5">
           <Explain
-            title={`Серия: ${streak} дн.`}
+            title={l(`Серия: ${streak} дн.`, `Streak: ${streak} days`)}
             text={studied
-              ? "Сколько дней подряд вы занимаетесь. Сегодня вы уже занимались — огонёк горит."
-              : "Сколько дней подряд вы занимаетесь. Пройдите урок сегодня, чтобы серия не прервалась."}
+              ? l("Сколько дней подряд вы занимаетесь. Сегодня вы уже занимались — огонёк горит.", "How many days in a row you've studied. You've studied today, so the flame is lit.")
+              : l("Сколько дней подряд вы занимаетесь. Пройдите урок сегодня, чтобы серия не прервалась.", "How many days in a row you've studied. Do a lesson today to keep your streak.")}
             className={`flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold whitespace-nowrap ${studied ? "text-primary glow-text" : "text-muted-foreground"}`}
             testId="text-streak"
           >
@@ -41,8 +41,8 @@ export function TopBar() {
             {streak}
           </Explain>
           <Explain
-            title="Высота — ваш опыт"
-            text="За каждый урок и проверенное слово вы получаете опыт (XP) и поднимаетесь выше по тропе: от Хорога к пику Исмоили Сомони. Новые темы открываются по пути."
+            title={l("Высота — ваш опыт", "Altitude is your experience")}
+            text={l("За каждый урок и проверенное слово вы получаете опыт (XP) и поднимаетесь выше по тропе: от Хорога к пику Исмоили Сомони. Новые темы открываются по пути.", "Every lesson and checked word gives you experience (XP) and takes you higher up the trail, from Khorog to Ismoil Somoni Peak. New topics open along the way.")}
             className="flex items-center gap-1 h-8 px-2.5 rounded-full text-sm font-extrabold text-accent whitespace-nowrap"
             testId="text-altitude"
           >
@@ -54,22 +54,22 @@ export function TopBar() {
             onClick={toggleLang}
             className="h-8 px-2 rounded-full text-xs font-bold text-muted-foreground hover:text-foreground"
             data-testid="lang-toggle"
-            title="Язык интерфейса: русский, шугнанский, тоҷикӣ"
-            aria-label="Сменить язык интерфейса"
+            title={l("Язык интерфейса: русский, шугнанский, тоҷикӣ, English", "Screen language: Russian, Shugni, Tajik, English")}
+            aria-label={l("Сменить язык интерфейса", "Change interface language")}
           >
-            {lang === "ru" ? "РУ" : lang === "sgh" ? "ШУ" : "ТҶ"}
+            {lang === "ru" ? "РУ" : lang === "sgh" ? "ШУ" : lang === "tj" ? "ТҶ" : "EN"}
           </button>
           <button
             onClick={toggleTheme}
             className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
             data-testid="theme-toggle"
-            aria-label={theme === "dark" ? "Дневная тема" : "Ночная тема"}
+            aria-label={theme === "dark" ? l("Дневная тема", "Day theme") : l("Ночная тема", "Night theme")}
           >
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           {user.role === "moderator" && (
             <Link href="/mod">
-              <button className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" data-testid="mod-link" aria-label="Модерация">
+              <button className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" data-testid="mod-link" aria-label={l("Модерация", "Moderation")}>
                 <Shield size={16} />
               </button>
             </Link>

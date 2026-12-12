@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/queryClient";
+import { tr } from "@/lib/translations";
 
 export function pushSupported(): boolean {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -31,13 +32,13 @@ function keyToBytes(base64url: string): Uint8Array {
 export async function enableReminders(): Promise<string | null> {
   if (!pushSupported()) {
     return needsHomeScreenInstall()
-      ? "На iPhone добавьте Deve на экран «Домой» (Поделиться → На экран «Домой») и включите напоминания оттуда."
-      : "Этот браузер не поддерживает уведомления.";
+      ? tr("На iPhone добавьте Deve на экран «Домой» (Поделиться → На экран «Домой») и включите напоминания оттуда.", "On iPhone, add Deve to your Home Screen (Share → Add to Home Screen) and turn reminders on from there.")
+      : tr("Этот браузер не поддерживает уведомления.", "This browser doesn't support notifications.");
   }
   const permission = await Notification.requestPermission();
-  if (permission !== "granted") return "Уведомления запрещены в настройках браузера.";
+  if (permission !== "granted") return tr("Уведомления запрещены в настройках браузера.", "Notifications are blocked in your browser settings.");
   const reg = (await navigator.serviceWorker.getRegistration()) || (await registerServiceWorker());
-  if (!reg) return "Не удалось включить уведомления.";
+  if (!reg) return tr("Не удалось включить уведомления.", "Couldn't turn notifications on.");
   await navigator.serviceWorker.ready;
   const { publicKey } = await (await apiRequest("GET", "/api/push/key")).json();
   let sub = await reg.pushManager.getSubscription();

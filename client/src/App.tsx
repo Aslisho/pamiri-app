@@ -17,6 +17,7 @@ import { AboutYouDialog, useAbout } from "@/components/AboutYouDialog";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
+import { tr } from "@/lib/translations";
 
 // lazyPage, not React.lazy: after a new release it reloads instead of crashing
 const LandingPage = lazyPage(() => import("@/pages/landing"));
@@ -36,7 +37,7 @@ const GamesLockedPage = lazyPage(() => import("@/pages/games-locked"));
 function PageFallback() {
   return (
     <div className="pt-16 pb-20 px-4 max-w-lg mx-auto">
-      <div className="pt-4 text-sm text-muted-foreground">Загрузка…</div>
+      <div className="pt-4 text-sm text-muted-foreground">{tr("Загрузка…", "Loading…")}</div>
     </div>
   );
 }
@@ -80,7 +81,7 @@ function AppRouter() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" aria-label="Загрузка">
+      <div className="min-h-screen flex items-center justify-center" aria-label={tr("Загрузка", "Loading")}>
         <div className="w-10 h-10 border-[5px] border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );

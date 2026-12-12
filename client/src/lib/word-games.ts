@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Word } from "@shared/schema";
+import { savedLang } from "@/lib/translations";
 
 /** Shared bits of the word games: the word list, meanings, best scores, sharing. */
 
@@ -15,14 +16,15 @@ export function shuffle<T>(a: T[]): T[] {
   return b;
 }
 
-/** First meaning only, in the reader's language (Tajik when chosen and present) */
+/** First meaning only, in the reader's language (Tajik or English when chosen and present) */
 export function meaningOf(w: Word, lang: string) {
-  const main = lang === "tj" && w.tajik ? w.tajik : w.russian;
+  const main = lang === "tj" && w.tajik ? w.tajik : lang === "en" && w.english ? w.english : w.russian;
   return main.split(/[;,]/)[0].trim();
 }
 
-/** "1 слово", "3 слова", "7 слов" */
-export function wordsLabel(n: number) {
+/** "1 слово", "3 слова", "7 слов"; "1 word", "7 words" in English */
+export function wordsLabel(n: number, lang = "ru") {
+  if (lang === "en") return n === 1 ? "word" : "words";
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return "слово";
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "слова";
@@ -48,8 +50,10 @@ export function useGameWords(maxLength = 12) {
     return (query.data || []).filter((w) => {
       const latin = (w.latinPamiri || "").trim();
       const m = meaningOf(w, "ru").toLowerCase();
-      if (!latin || latin.length > maxLength || /\s/.test(latin) || !m || seen.has(m)) return false;
+      const e = "en:" + meaningOf(w, "en").toLowerCase();
+      if (!latin || latin.length > maxLength || /\s/.test(latin) || !m || seen.has(m) || seen.has(e)) return false;
       seen.add(m);
+      seen.add(e);
       return true;
     });
   }, [query.data, maxLength]);
@@ -83,7 +87,7 @@ export async function shareResult(text: string, toast: (t: { title: string }) =>
   }
   try {
     await navigator.clipboard.writeText(text);
-    toast({ title: "Результат скопирован, отправь друзьям" });
+    toast({ title: savedLang() === "en" ? "Result copied, send it to your friends" : "Результат скопирован, отправь друзьям" });
   } catch {
     toast({ title: text });
   }

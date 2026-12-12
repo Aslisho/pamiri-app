@@ -1,16 +1,18 @@
 import { Link } from "wouter";
 import { ArrowLeft, Timer } from "lucide-react";
 import { ROUND_SECONDS } from "@/lib/word-games";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 /** Top of a word game: back to the Games page, and the score and clock while playing */
 export function GameHeader(props: { playing: boolean; score: number; timeLeft: number; isLoggedIn: boolean; testid: string; icon: string }) {
   const { playing, score, timeLeft } = props;
+  const { l } = useLanguage();
   return (
     <>
       <header className="flex items-center justify-between h-8">
         <Link href="/games">
           <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground cursor-pointer" data-testid={`link-${props.testid}-back`}>
-            <ArrowLeft size={18} /> Игры
+            <ArrowLeft size={18} /> {l("Игры", "Games")}
           </span>
         </Link>
         {playing ? (
@@ -21,7 +23,7 @@ export function GameHeader(props: { playing: boolean; score: number; timeLeft: n
             </span>
           </div>
         ) : !props.isLoggedIn ? (
-          <Link href="/login"><span className="text-sm font-bold text-primary cursor-pointer">Войти</span></Link>
+          <Link href="/login"><span className="text-sm font-bold text-primary cursor-pointer">{l("Войти", "Log in")}</span></Link>
         ) : null}
       </header>
       {playing && (

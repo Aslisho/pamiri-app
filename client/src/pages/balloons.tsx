@@ -40,7 +40,7 @@ type Phase = "ready" | "playing" | "over";
 
 export default function BalloonsPage() {
   const { isLoggedIn } = useUser();
-  const { lang } = useLanguage();
+  const { lang, l } = useLanguage();
   const { toast } = useToast();
   const { pool, isError, refetch } = useGameWords(10);
   const { best, record } = useBest("deve-balloons-best");
@@ -203,7 +203,7 @@ export default function BalloonsPage() {
       // Every 5 in a row gives 2 more seconds
       if (s.combo % 5 === 0) {
         s.endAt += 2000;
-        setFlash({ text: `🔥 ${s.combo} подряд · +2 с`, good: true, key: now });
+        setFlash({ text: l(`🔥 ${s.combo} подряд · +2 с`, `🔥 ${s.combo} in a row · +2 s`), good: true, key: now });
       } else {
         setFlash({ text: "+1", good: true, key: now });
       }
@@ -213,7 +213,7 @@ export default function BalloonsPage() {
       s.endAt -= WRONG_PENALTY * 1000;
       s.combo = 0;
       setCombo(0);
-      setFlash({ text: `−${WRONG_PENALTY} с`, good: false, key: now });
+      setFlash({ text: `−${WRONG_PENALTY} ${l("с", "s")}`, good: false, key: now });
       if (navigator.vibrate) navigator.vibrate(60);
     }
     setBalloons([...s.balloons]);
@@ -221,7 +221,10 @@ export default function BalloonsPage() {
 
   const share = () =>
     shareResult(
-      `Deve · Шарики 🎈\nЯ лопнул(а) ${score} ${wordsLabel(score)} на шугнанском за ${ROUND_SECONDS} секунд.\nСможешь больше? ${gameLink("/balloons")}`,
+      l(
+        `Deve · Шарики 🎈\nЯ лопнул(а) ${score} ${wordsLabel(score)} на шугнанском за ${ROUND_SECONDS} секунд.\nСможешь больше? ${gameLink("/balloons")}`,
+        `Deve · Balloons 🎈\nI popped ${score} Shugni ${wordsLabel(score, "en")} in ${ROUND_SECONDS} seconds.\nCan you beat it? ${gameLink("/balloons")}`,
+      ),
       toast,
     );
 
@@ -238,18 +241,21 @@ export default function BalloonsPage() {
             <span className="game-bob" style={{ animationDelay: ".5s" }}>🎈</span>
             <span className="game-bob" style={{ animationDelay: "1s" }}>🎈</span>
           </div>
-          <h1 className="font-display font-black text-[32px] leading-tight">Шарики</h1>
+          <h1 className="font-display font-black text-[32px] leading-tight">{l("Шарики", "Balloons")}</h1>
           <p className="text-muted-foreground max-w-xs">
-            Шарики со словами летят вверх. Внизу написано значение: лопни шарик с этим шугнанским словом, пока он не улетел.
+            {l(
+              "Шарики со словами летят вверх. Внизу написано значение: лопни шарик с этим шугнанским словом, пока он не улетел.",
+              "Balloons with words float up. The meaning is at the bottom: pop the balloon with that Shugni word before it flies away.",
+            )}
           </p>
           <ul className="text-sm text-muted-foreground space-y-1">
-            <li>⏱ {ROUND_SECONDS} секунд</li>
-            <li>❌ Не тот шарик: −{WRONG_PENALTY} секунды</li>
-            <li>🔥 5 подряд: +2 секунды</li>
+            <li>⏱ {ROUND_SECONDS} {l("секунд", "seconds")}</li>
+            <li>❌ {l("Не тот шарик", "Wrong balloon")}: −{WRONG_PENALTY} {l("секунды", "seconds")}</li>
+            <li>🔥 {l("5 подряд: +2 секунды", "5 in a row: +2 seconds")}</li>
           </ul>
-          {best > 0 && <p className="mono-label">Рекорд: {best}</p>}
+          {best > 0 && <p className="mono-label">{l("Рекорд", "Best")}: {best}</p>}
           {isError ? (
-            <button className="btn-3d btn-snow px-6 h-12 mt-2 font-bold" onClick={() => refetch()}>Загрузить слова ещё раз</button>
+            <button className="btn-3d btn-snow px-6 h-12 mt-2 font-bold" onClick={() => refetch()}>{l("Загрузить слова ещё раз", "Load the words again")}</button>
           ) : (
             <button
               className="btn-3d btn-apricot w-full max-w-xs h-14 mt-2 font-display font-black text-lg"
@@ -257,7 +263,7 @@ export default function BalloonsPage() {
               disabled={!pool.length}
               data-testid="button-balloons-start"
             >
-              {pool.length ? "Начать" : "Загрузка…"}
+              {pool.length ? l("Начать", "Start") : l("Загрузка…", "Loading…")}
             </button>
           )}
         </div>
@@ -326,7 +332,7 @@ export default function BalloonsPage() {
           <div className="tile mt-3 px-4 py-3 flex items-center gap-3" data-testid="balloons-target">
             <span className="text-[34px] leading-none shrink-0" aria-hidden="true">{target?.emoji || "🎯"}</span>
             <div className="min-w-0">
-              <p className="mono-label">Лопни слово, которое значит</p>
+              <p className="mono-label">{l("Лопни слово, которое значит", "Pop the word that means")}</p>
               <p className="font-display font-black text-xl text-flame break-words" data-testid="text-balloons-meaning">
                 {target ? meaningOf(target, lang) : ""}
               </p>
@@ -338,7 +344,7 @@ export default function BalloonsPage() {
 
       {phase === "over" && (
         <GameResult
-          score={score} best={best} newBest={newBest} found={found} missed={missed} missedTitle="Улетели"
+          score={score} best={best} newBest={newBest} found={found} missed={missed} missedTitle={l("Улетели", "Flew away")}
           lang={lang} isLoggedIn={isLoggedIn} onShare={share} onAgain={start} testid="balloons"
         />
       )}

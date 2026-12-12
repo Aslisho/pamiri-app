@@ -16,6 +16,7 @@ import { getCategoryName } from "@shared/schema";
 import { useAbout } from "@/components/AboutYouDialog";
 import { HelpTip } from "@/components/HelpTip";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
+import { tr, isEnglish } from "@/lib/translations";
 
 // "Слова": the community words page. People scroll words like a social feed,
 // vote "верно / неверно", comment, and propose corrections. Pending words are
@@ -63,28 +64,28 @@ interface Correction {
   note: string; author: string; native: boolean; upVotes: number; downVotes: number; mine: boolean; userVoteType: string | null;
 }
 
-const TABS: { id: Tab; label: string; empty: string }[] = [
-  { id: "new", label: "Новые", empty: "Новых слов пока нет. Добавьте своё!" },
-  { id: "discuss", label: "Обсуждают", empty: "Пока никто не сомневается ни в одном слове." },
-  { id: "all", label: "Все", empty: "Ничего не нашлось." },
-  { id: "mine", label: "Мои", empty: "Здесь будут слова, которые вы добавили или исправили." },
+const TABS: { id: Tab; label: string; empty: string; labelEn: string; emptyEn: string }[] = [
+  { id: "new", label: "Новые", empty: "Новых слов пока нет. Добавьте своё!", labelEn: "New", emptyEn: "No new words yet. Add yours!" },
+  { id: "discuss", label: "Обсуждают", empty: "Пока никто не сомневается ни в одном слове.", labelEn: "Discussed", emptyEn: "Nobody doubts any word yet." },
+  { id: "all", label: "Все", empty: "Ничего не нашлось.", labelEn: "All", emptyEn: "Nothing found." },
+  { id: "mine", label: "Мои", empty: "Здесь будут слова, которые вы добавили или исправили.", labelEn: "Mine", emptyEn: "Words you added or corrected will be here." },
 ];
 
 export function timeAgo(iso: string | null | undefined): string {
   if (!iso) return "";
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 60) return "только что";
-  if (s < 3600) return `${Math.floor(s / 60)} мин назад`;
-  if (s < 86400) return `${Math.floor(s / 3600)} ч назад`;
+  if (s < 60) return tr("только что", "just now");
+  if (s < 3600) return tr(`${Math.floor(s / 60)} мин назад`, `${Math.floor(s / 60)} min ago`);
+  if (s < 86400) return tr(`${Math.floor(s / 3600)} ч назад`, `${Math.floor(s / 3600)} h ago`);
   const d = Math.floor(s / 86400);
-  if (d < 30) return `${d} дн назад`;
-  return new Date(iso).toLocaleDateString("ru-RU");
+  if (d < 30) return tr(`${d} дн назад`, `${d} d ago`);
+  return new Date(iso).toLocaleDateString(tr("ru-RU", "en-GB"));
 }
 
 function NativeBadge() {
   return (
-    <span className="text-[9px] font-bold uppercase tracking-wide bg-success/15 text-success rounded px-1 py-px" title="Шугнанский — родной язык">
-      носитель
+    <span className="text-[9px] font-bold uppercase tracking-wide bg-success/15 text-success rounded px-1 py-px" title={tr("Шугнанский — родной язык", "Shugni is their first language")}>
+      {tr("носитель", "native")}
     </span>
   );
 }
@@ -104,7 +105,7 @@ export function useChecking(enabled = true) {
   });
 }
 
-/** "Сообщество согласилось с вами": how your votes turned out since last time */
+/** tr("Сообщество согласилось с вами", "The community agreed with you"): how your votes turned out since last time */
 function CheckingResults() {
   const { data } = useChecking();
   const seen = useMutation({
@@ -113,7 +114,7 @@ function CheckingResults() {
   });
   const u = data?.unseen;
   if (!u || u.count === 0) return null;
-  const title = u.matched > 0 ? "Сообщество согласилось с вами" : "Сообщество решило иначе";
+  const title = u.matched > 0 ? tr("Сообщество согласилось с вами", "The community agreed with you") : tr("Сообщество решило иначе", "The community decided otherwise");
   return (
     <Card className="border-primary/40 bg-primary/5" data-testid="checking-results">
       <CardContent className="py-3 space-y-2">
@@ -121,12 +122,12 @@ function CheckingResults() {
           <div>
             <p className="text-sm font-semibold">{u.matched > 0 ? "🎯 " : ""}{title}</p>
             <p className="text-xs text-muted-foreground" data-testid="checking-summary">
-              {u.matched} из {u.count} {u.count === 1 ? "решения" : "решений"} — как вы голосовали
+              {u.matched} {tr("из", "of")} {u.count} {u.count === 1 ? tr("решения", "decision") : tr("решений", "decisions")} {tr("— как вы голосовали", "went your way")}
               {u.xp > 0 && <b className="text-primary"> · +{u.xp} XP</b>}
             </p>
           </div>
           {data.accuracy !== null && (
-            <span className="text-xs font-semibold text-primary shrink-0" data-testid="checking-accuracy">Точность {data.accuracy}%</span>
+            <span className="text-xs font-semibold text-primary shrink-0" data-testid="checking-accuracy">{tr("Точность", "Accuracy")} {data.accuracy}%</span>
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -138,10 +139,10 @@ function CheckingResults() {
               {it.matched ? "✓" : "✗"} {it.label}{it.kind === "correction" ? " ✏️" : ""}
             </span>
           ))}
-          {u.count > u.items.length && <span className="text-xs text-muted-foreground">и ещё {u.count - u.items.length}</span>}
+          {u.count > u.items.length && <span className="text-xs text-muted-foreground">{tr("и ещё", "and")} {u.count - u.items.length}{tr("", " more")}</span>}
         </div>
         <Button size="sm" className="h-8 w-full" disabled={seen.isPending} onClick={() => seen.mutate()} data-testid="button-checking-seen">
-          {u.matched > 0 ? "Отлично!" : "Понятно"}
+          {u.matched > 0 ? tr("Отлично!", "Great!") : tr("Понятно", "Got it")}
         </Button>
       </CardContent>
     </Card>
@@ -165,7 +166,7 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
     onSuccess: () => {
       setOpen(false);
       queryClient.invalidateQueries({ queryKey: ["/api/me/expert"] });
-      toast({ title: "Заявка улетела! 🚀", description: "Спасибо! Как только её примут, ваш голос станет решающим." });
+      toast({ title: tr("Заявка улетела! 🚀", "Request sent! 🚀"), description: tr("Спасибо! Как только её примут, ваш голос станет решающим.", "Thanks! Once it's accepted, your vote will decide.") });
     },
     onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
   });
@@ -174,21 +175,21 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
   useEffect(() => {
     if (status.trusted && !status.expert && localStorage.getItem(LEVEL_SEEN_KEY) !== "1") {
       localStorage.setItem(LEVEL_SEEN_KEY, "1");
-      toast({ title: "🎉 Новый уровень: Знаток языка!", description: `Вы так часто угадываете решение, что ваш голос теперь ×${status.trustedWeight}. +50 XP` });
+      toast({ title: tr("🎉 Новый уровень: Знаток языка!", "🎉 New level: Language expert!"), description: tr(`Вы так часто угадываете решение, что ваш голос теперь ×${status.trustedWeight}. +50 XP`, `You guess the decision so often that your vote now counts ×${status.trustedWeight}. +50 XP`) });
     }
   }, [status.trusted, status.expert, status.trustedWeight, toast]);
 
   if (status.expert) {
     return (
       <div className="rounded-xl bg-primary/10 px-3 py-2 text-xs" data-testid="text-expert-note">
-        <b>🏅 Эксперт словаря.</b> Ваш голос решающий: один 👍, и слово в словаре! Сомневаетесь? Смело листайте дальше.
+        <b>{tr("🏅 Эксперт словаря.", "🏅 Dictionary expert.")}</b> {tr("Ваш голос решающий: один 👍, и слово в словаре! Сомневаетесь? Смело листайте дальше.", "Your vote decides: one 👍 and the word is in the dictionary! Not sure? Just scroll on.")}
         <div className="mt-2"><ExpertVouches /></div>
       </div>
     );
   }
 
   const power = status.trusted ? `×${status.trustedWeight}` : level === "native" ? "×2" : level === "learner" ? "×½" : "×1";
-  const rank = status.trusted ? "Знаток языка" : level === "native" ? "Носитель" : level === "learner" ? "Ученик" : "Проверяющий";
+  const rank = status.trusted ? tr("Знаток языка", "Language expert") : level === "native" ? tr("Носитель", "Native speaker") : level === "learner" ? tr("Ученик", "Learner") : tr("Проверяющий", "Checker");
   const p = status.progress;
   const pct = p && !status.trusted ? Math.min(100, Math.round((p.decided / p.needDecided) * 100)) : 100;
   const left = p ? Math.max(0, p.needDecided - p.decided) : 0;
@@ -197,7 +198,7 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
     <div className="space-y-2">
       <div className="rounded-xl bg-muted/60 px-3 py-2 text-xs space-y-1.5" data-testid="text-vote-hint">
         <p>
-          <b>{rank}</b> · сила голоса <b data-testid="vote-power">{power}</b>
+          <b>{rank}</b> · {tr("сила голоса", "vote power")} <b data-testid="vote-power">{power}</b>
           {status.trusted && " 🎉"}
         </p>
         {!status.trusted && p && (
@@ -207,28 +208,28 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
             </div>
             <p className="text-muted-foreground">
               {left > 0
-                ? `До «Знатока языка» (голос ×${status.trustedWeight}): ещё ${left} решённых слов, угадывайте от ${p.needPercent}%.`
-                : `Почти «Знаток языка»! Нужно угадывать решение от ${p.needPercent}% — у вас пока ${p.decided ? Math.round((p.matched / p.decided) * 100) : 0}%.`}
+                ? tr(`До «Знатока языка» (голос ×${status.trustedWeight}): ещё ${left} решённых слов, угадывайте от ${p.needPercent}%.`, `To Language expert (vote ×${status.trustedWeight}): ${left} more decided words, guess ${p.needPercent}% or more.`)
+                : tr(`Почти «Знаток языка»! Нужно угадывать решение от ${p.needPercent}% — у вас пока ${p.decided ? Math.round((p.matched / p.decided) * 100) : 0}%.`, `Almost a Language expert! You need to guess ${p.needPercent}% or more, you have ${p.decided ? Math.round((p.matched / p.decided) * 100) : 0}% so far.`)}
             </p>
           </>
         )}
-        <p className="text-muted-foreground">Не знаете слово? Смело листайте 👉 Пропуск не отнимает очков, а точный голос приносит +8 XP.</p>
+        <p className="text-muted-foreground">{tr("Не знаете слово? Смело листайте 👉 Пропуск не отнимает очков, а точный голос приносит +8 XP.", "Don't know the word? Just scroll 👉 Skipping costs nothing, and a right vote gives +8 XP.")}</p>
       </div>
       {status.application === "new" ? (
-        <p className="text-xs text-muted-foreground" data-testid="text-expert-applied">✨ Заявка в эксперты отправлена — ждём ответа.</p>
+        <p className="text-xs text-muted-foreground" data-testid="text-expert-applied">{tr("✨ Заявка в эксперты отправлена — ждём ответа.", "✨ Expert request sent, waiting for an answer.")}</p>
       ) : (
         <Card className="border-dashed">
           <CardContent className="pt-3 pb-3 space-y-2 text-sm">
             {!open ? (
               <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground">🌟 Знаете шугнанский с детства? Станьте экспертом, и ваше слово будет решающим.</p>
+                <p className="text-xs text-muted-foreground">{tr("🌟 Знаете шугнанский с детства? Станьте экспертом, и ваше слово будет решающим.", "🌟 Know Shugni since childhood? Become an expert and your word will decide.")}</p>
                 <Button size="sm" variant="outline" className="shrink-0" onClick={() => setOpen(true)} data-testid="button-become-expert">
-                  Хочу! ✨
+                  {tr("Хочу! ✨", "I want to! ✨")}
                 </Button>
               </div>
             ) : (
               <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); apply.mutate(); }}>
-                <p className="text-xs text-muted-foreground">Пара слов о себе 🙂 Откуда вы? Говорите на шугнанском с детства? Пишете на нём?</p>
+                <p className="text-xs text-muted-foreground">{tr("Пара слов о себе 🙂 Откуда вы? Говорите на шугнанском с детства? Пишете на нём?", "A few words about yourself 🙂 Where are you from? Have you spoken Shugni since childhood? Do you write in it?")}</p>
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -238,8 +239,8 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
                   data-testid="input-expert-note"
                 />
                 <div className="flex gap-2 justify-end">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Отмена</Button>
-                  <Button type="submit" size="sm" disabled={apply.isPending || note.trim().length < 3} data-testid="button-send-expert">Отправить 🚀</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>{tr("Отмена", "Cancel")}</Button>
+                  <Button type="submit" size="sm" disabled={apply.isPending || note.trim().length < 3} data-testid="button-send-expert">{tr("Отправить 🚀", "Send 🚀")}</Button>
                 </div>
               </form>
             )}
@@ -289,21 +290,21 @@ export default function WordsPage() {
     <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-4">
       <div className="pt-2 flex items-center justify-between gap-3">
         <h2 className="text-xl font-bold flex items-center gap-1" data-testid="text-words-title">
-          Слова
-          <HelpTip title="Как это работает">
-            <p>👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.</p>
-            <p className="mt-1">✏️ — предложить, как правильно. 💬 — обсудить.</p>
-            <p className="mt-1">XP за проверку даётся, когда сообщество решит так же, как вы. Не уверены — просто пропустите слово.</p>
-            <p className="mt-1">Слово решается, когда с ним согласен хотя бы один носитель. Сила голоса: ученик ×½, проверяющий ×1, носитель ×2. Угадывайте решения — и станете Знатоком языка ×5! А эксперты 🏅 решают сразу.</p>
-            <p className="mt-1">Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.</p>
+          {tr("Слова", "Words")}
+          <HelpTip title={tr("Как это работает", "How it works")}>
+            <p>{tr("👍 / 👎 — верно ли слово. Когда сообщество согласно, новое слово попадает в словарь.", "👍 / 👎: is the word right? When the community agrees, a new word goes into the dictionary.")}</p>
+            <p className="mt-1">{tr("✏️ — предложить, как правильно. 💬 — обсудить.", "✏️: suggest the right way. 💬: discuss.")}</p>
+            <p className="mt-1">{tr("XP за проверку даётся, когда сообщество решит так же, как вы. Не уверены — просто пропустите слово.", "You get XP for checking when the community decides the same as you. Not sure? Just skip the word.")}</p>
+            <p className="mt-1">{tr("Слово решается, когда с ним согласен хотя бы один носитель. Сила голоса: ученик ×½, проверяющий ×1, носитель ×2. Угадывайте решения — и станете Знатоком языка ×5! А эксперты 🏅 решают сразу.", "A word is decided once at least one native speaker agrees. Vote power: learner ×½, checker ×1, native speaker ×2. Guess decisions and you'll become a Language expert ×5! Experts 🏅 decide right away.")}</p>
+            <p className="mt-1">{tr("Если носители говорят иначе, чем в словаре, сохраняются оба варианта — их видно в истории слова.", "If native speakers say it differently from the dictionary, both versions are kept and shown in the word's history.")}</p>
           </HelpTip>
         </h2>
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" className="h-9 w-9" aria-label="Найти слово" onClick={() => setShowSearch((v) => !v)}>
+          <Button size="icon" variant="ghost" className="h-9 w-9" aria-label={tr("Найти слово", "Find a word")} onClick={() => setShowSearch((v) => !v)}>
             <Search size={18} />
           </Button>
           <Link href="/add">
-            <Button size="icon" className="h-9 w-9 rounded-full" aria-label="Добавить слово" data-testid="button-add-word">
+            <Button size="icon" className="h-9 w-9 rounded-full" aria-label={tr("Добавить слово", "Add a word")} data-testid="button-add-word">
               <Plus size={18} />
             </Button>
           </Link>
@@ -317,7 +318,7 @@ export default function WordsPage() {
           autoFocus
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Найти слово"
+          placeholder={tr("Найти слово", "Find a word")}
           className="h-9 text-sm"
         />
       )}
@@ -332,7 +333,7 @@ export default function WordsPage() {
               tab === t.id ? "border-primary text-foreground font-semibold" : "border-transparent text-muted-foreground"
             }`}
           >
-            {t.label}
+            {tr(t.label, t.labelEn)}
           </button>
         ))}
       </div>
@@ -344,7 +345,7 @@ export default function WordsPage() {
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
         </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-10">{q ? "Ничего не нашлось." : tabInfo.empty}</p>
+        <p className="text-sm text-muted-foreground text-center py-10">{q ? tr("Ничего не нашлось.", "Nothing found.") : tr(tabInfo.empty, tabInfo.emptyEn)}</p>
       ) : (
         <div className="space-y-3">
           {items.map((w) => (
@@ -357,7 +358,7 @@ export default function WordsPage() {
               disabled={feed.isFetchingNextPage}
               onClick={() => feed.fetchNextPage()}
             >
-              Показать ещё
+              {tr("Показать ещё", "Show more")}
             </Button>
           )}
         </div>
@@ -396,13 +397,13 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
     onSuccess: (data) => {
       if (data.autoApproved) {
         setStatus("approved");
-        toast({ title: "Сообщество согласно — слово добавлено в словарь!" });
+        toast({ title: tr("Сообщество согласно — слово добавлено в словарь!", "The community agrees: the word is in the dictionary!") });
       } else if (data.autoRejected) {
         setStatus("removed");
-        toast({ title: "Сообщество решило: слово не прошло проверку." });
+        toast({ title: tr("Сообщество решило: слово не прошло проверку.", "The community decided the word didn't pass.") });
       }
-      if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
-      if (data.proposedSpelling) toast({ title: "✏️ Ваше написание отправлено", description: "Его увидят другие и проголосуют. Спасибо!" });
+      if (data.xpEarned > 0) toast({ title: tr(`🎯 +${data.xpEarned} XP — сообщество решило так же, как вы`, `🎯 +${data.xpEarned} XP, the community decided the same as you`) });
+      if (data.proposedSpelling) toast({ title: tr("✏️ Ваше написание отправлено", "✏️ Your spelling was sent"), description: tr("Его увидят другие и проголосуют. Спасибо!", "Others will see it and vote. Thanks!") });
       if (open === "why") setOpen(null);
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
@@ -420,7 +421,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
   if (status === "removed") {
     return (
       <p className="text-center text-xs text-muted-foreground py-3">
-        «{cap(word.latinPamiri)}» — сообщество решило убрать это слово.
+        «{cap(word.latinPamiri)}» {tr("— сообщество решило убрать это слово.", ": the community decided to remove this word.")}
       </p>
     );
   }
@@ -433,18 +434,18 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           <p className="text-xl font-bold word-text truncate">{cap(primary)}</p>
           <span
             className={`shrink-0 text-[10px] ${status === "approved" ? "text-success" : "text-primary"}`}
-            title={status === "approved" ? "В словаре" : "На проверке"}
+            title={status === "approved" ? tr("В словаре", "In the dictionary") : tr("На проверке", "In review")}
             data-testid="word-status"
           >
-            {word.settled ? "🏁 все согласны" : status === "approved" ? "● в словаре" : "● на проверке"}
+            {word.settled ? tr("🏁 все согласны", "🏁 everyone agrees") : status === "approved" ? tr("● в словаре", "● in the dictionary") : tr("● на проверке", "● in review")}
           </span>
         </div>
-        <p className="text-sm">{cap(word.russian)} <span className="text-muted-foreground">· {word.english}</span>{word.tajik && <span className="text-muted-foreground" data-testid="word-tajik"> · {word.tajik}</span>}</p>
+        <p className="text-sm">{cap(isEnglish() ? word.english : word.russian)} <span className="text-muted-foreground">· {isEnglish() ? word.russian : word.english}</span>{word.tajik && <span className="text-muted-foreground" data-testid="word-tajik"> · {word.tajik}</span>}</p>
         {(word.dictionaryForm || word.alsoForms.length > 0 || word.awaitingModerator) && (
           <p className="text-xs text-muted-foreground mt-0.5" data-testid="word-forms">
-            {word.dictionaryForm && <>В словаре: <b className="text-foreground">{cap(word.dictionaryForm)}</b> </>}
-            {word.alsoForms.length > 0 && <>Также говорят: <b className="text-foreground">{word.alsoForms.map(cap).join(", ")}</b> </>}
-            {word.awaitingModerator && <span className="text-primary">· ждёт решения модератора</span>}
+            {word.dictionaryForm && <>{tr("В словаре", "In the dictionary")}: <b className="text-foreground">{cap(word.dictionaryForm)}</b> </>}
+            {word.alsoForms.length > 0 && <>{tr("Также говорят", "Also said")}: <b className="text-foreground">{word.alsoForms.map(cap).join(", ")}</b> </>}
+            {word.awaitingModerator && <span className="text-primary">· {tr("ждёт решения модератора", "waiting for a moderator")}</span>}
           </p>
         )}
         {word.dictCheck && <DictLine check={word.dictCheck} />}
@@ -455,10 +456,10 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           {secondary && <p>{cap(secondary)}</p>}
           <p>{getCategoryName(word.category, lang)}</p>
           <p className="flex items-center gap-1.5">
-            {word.author?.name ?? "Словарь Deve"} {word.author?.native && <NativeBadge />}
-            · {timeAgo(word.editedAt ?? word.createdAt)}{word.editedAt ? " · исправлено" : ""}
+            {word.author?.name ?? tr("Словарь Deve", "Deve dictionary")} {word.author?.native && <NativeBadge />}
+            · {timeAgo(word.editedAt ?? word.createdAt)}{word.editedAt ? tr(" · исправлено", " · edited") : ""}
           </p>
-          {status === "pending" && <p>{totalVotes} из {required} голосов · нужно {approvePercent}% «верно»</p>}
+          {status === "pending" && <p>{totalVotes} {tr("из", "of")} {required} {tr("голосов · нужно", "votes · needs")} {approvePercent}% {tr("«верно»", "right")}</p>}
         </div>
       )}
 
@@ -477,7 +478,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           activeClass="text-success"
           disabled={isAuthor || vote.isPending}
           onClick={() => vote.mutate({ voteType: "up" })}
-          title={status === "pending" ? "Верно" : "Нравится"}
+          title={status === "pending" ? tr("Верно", "Right") : tr("Нравится", "Like")}
         >
           <ThumbsUp size={17} /> {counts.up || ""}
         </ActionButton>
@@ -487,27 +488,27 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           activeClass="text-destructive"
           disabled={isAuthor || vote.isPending}
           onClick={() => setOpen(open === "why" ? null : "why")}
-          title={status === "pending" ? "Неверно" : "Есть ошибка"}
+          title={status === "pending" ? tr("Неверно", "Wrong") : tr("Есть ошибка", "Has a mistake")}
         >
           <ThumbsDown size={17} /> {counts.down || ""}
         </ActionButton>
-        <ActionButton testId="open-comments" active={open === "comments"} activeClass="text-primary" onClick={() => setOpen(open === "comments" ? null : "comments")} title="Комментарии">
+        <ActionButton testId="open-comments" active={open === "comments"} activeClass="text-primary" onClick={() => setOpen(open === "comments" ? null : "comments")} title={tr("Комментарии", "Comments")}>
           <MessageCircle size={17} /> {word.comments || ""}
         </ActionButton>
-        <ActionButton testId="open-fix" active={open === "fix"} activeClass="text-primary" onClick={() => setOpen(open === "fix" ? null : "fix")} title="Исправить">
+        <ActionButton testId="open-fix" active={open === "fix"} activeClass="text-primary" onClick={() => setOpen(open === "fix" ? null : "fix")} title={tr("Исправить", "Correct")}>
           <Edit3 size={17} /> {word.corrections || ""}
         </ActionButton>
         {status === "approved" && (
-          <ActionButton testId="open-forms" active={open === "forms"} activeClass="text-primary" onClick={() => setOpen(open === "forms" ? null : "forms")} title="Как пишете вы?">
+          <ActionButton testId="open-forms" active={open === "forms"} activeClass="text-primary" onClick={() => setOpen(open === "forms" ? null : "forms")} title={tr("Как пишете вы?", "How do you write it?")}>
             <PenLine size={17} />
           </ActionButton>
         )}
         {word.hasHistory && (
-          <ActionButton testId="open-history" active={open === "history"} activeClass="text-primary" onClick={() => setOpen(open === "history" ? null : "history")} title="История слова">
+          <ActionButton testId="open-history" active={open === "history"} activeClass="text-primary" onClick={() => setOpen(open === "history" ? null : "history")} title={tr("История слова", "Word history")}>
             <History size={17} />
           </ActionButton>
         )}
-        {isAuthor && <span className="ml-auto text-[10px] text-muted-foreground pr-2">ваше слово</span>}
+        {isAuthor && <span className="ml-auto text-[10px] text-muted-foreground pr-2">{tr("ваше слово", "your word")}</span>}
       </div>
 
       {open === "why" && (
@@ -515,7 +516,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
           word={word.latinPamiri}
           pending={vote.isPending}
           onPick={(reason, fix) => vote.mutate({ voteType: "down", reason, fix })}
-          onSkip={() => { setOpen(null); toast({ title: "Правильно! 🙂 Не знаете — листайте дальше, это не стоит очков." }); }}
+          onSkip={() => { setOpen(null); toast({ title: tr("Правильно! 🙂 Не знаете — листайте дальше, это не стоит очков.", "Right! 🙂 If you don't know, scroll on, it costs nothing.") }); }}
         />
       )}
       {open === "forms" && <FormsPoll wordId={word.id} />}
@@ -529,8 +530,14 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
 const SOURCE_NAMES: Record<string, string> = {
   karamshoev: "словаре Карамшоева", zarubin: "словаре Зарубина", editors: "словаре pamiri.online", starting_list: "стартовом списке Deve",
 };
+const SOURCE_NAMES_EN: Record<string, string> = {
+  karamshoev: "Karamshoev's dictionary", zarubin: "Zarubin's dictionary", editors: "the pamiri.online dictionary", starting_list: "the Deve starting list",
+};
 const HEAD_START_NAMES: Record<string, string> = {
   karamshoev: "словарь Карамшоева", zarubin: "словарь Зарубина", editors: "pamiri.online", starting_list: "стартовый список",
+};
+const HEAD_START_NAMES_EN: Record<string, string> = {
+  karamshoev: "Karamshoev's dictionary", zarubin: "Zarubin's dictionary", editors: "pamiri.online", starting_list: "the starting list",
 };
 
 /** What the old dictionaries say about this word: a friendly hint, never a verdict */
@@ -540,15 +547,15 @@ function DictLine({ check }: { check: DictCheck }) {
   let text: React.ReactNode;
   if (status === "other_meaning") {
     const s = senses ?? "";
-    text = <>📙 В словарях есть <b className="text-foreground">{head}</b>, но там это «{s.slice(0, 60)}{s.length > 60 ? "…" : ""}»</>;
+    text = <>📙 {tr("В словарях есть", "The dictionaries have")} <b className="text-foreground">{head}</b>{tr(", но там это", ", but there it means")} «{s.slice(0, 60)}{s.length > 60 ? "…" : ""}»</>;
   } else if (status === "not_found") {
-    text = <>🔍 В старых словарях не нашли. Тут слово за носителями!</>;
+    text = <>🔍 {tr("В старых словарях не нашли. Тут слово за носителями!", "Not found in the old dictionaries. Native speakers decide this one!")}</>;
   } else {
     text = (
       <>
-        📗 Есть в {SOURCE_NAMES[status]}
-        {head && match && match !== "exact" ? <> (там пишут <b className="text-foreground">{head}</b>)</> : null}
-        {" · "}<span className="text-success">+{check.points} к «верно»</span>
+        📗 {tr("Есть в", "Found in")} {(isEnglish() ? SOURCE_NAMES_EN : SOURCE_NAMES)[status]}
+        {head && match && match !== "exact" ? <> ({tr("там пишут", "written there as")} <b className="text-foreground">{head}</b>)</> : null}
+        {" · "}<span className="text-success">+{check.points} {tr("к «верно»", "toward right")}</span>
       </>
     );
   }
@@ -566,20 +573,20 @@ function DownReasons({ word, pending, onPick, onSkip }: {
   const chip = "rounded-full border border-border px-3 py-1.5 text-xs hover:bg-muted transition-colors disabled:opacity-50";
   return (
     <div className="rounded-xl bg-muted/50 px-3 py-2.5 space-y-2" data-testid="down-reasons">
-      <p className="text-xs font-medium">Что не так? 🤔</p>
+      <p className="text-xs font-medium">{tr("Что не так? 🤔", "What's wrong? 🤔")}</p>
       <div className="flex flex-wrap gap-1.5">
-        <button className={chip} disabled={pending} onClick={() => pick("not_shugni")} data-testid="reason-not_shugni">🚫 Нет такого слова</button>
-        <button className={chip} disabled={pending} onClick={() => pick("meaning")} data-testid="reason-meaning">🔀 Другое значение</button>
-        <button className={chip} disabled={pending} onClick={() => { setSpelling(true); setFix(word); setTimeout(() => ref.current?.focus(), 0); }} data-testid="reason-spelling">✏️ Пишется иначе</button>
-        <button className={chip} disabled={pending} onClick={() => pick("other")} data-testid="reason-other">🤷 Другое</button>
-        <button className={`${chip} text-muted-foreground`} onClick={onSkip} data-testid="reason-skip">🙂 Не знаю</button>
+        <button className={chip} disabled={pending} onClick={() => pick("not_shugni")} data-testid="reason-not_shugni">{tr("🚫 Нет такого слова", "🚫 No such word")}</button>
+        <button className={chip} disabled={pending} onClick={() => pick("meaning")} data-testid="reason-meaning">{tr("🔀 Другое значение", "🔀 Different meaning")}</button>
+        <button className={chip} disabled={pending} onClick={() => { setSpelling(true); setFix(word); setTimeout(() => ref.current?.focus(), 0); }} data-testid="reason-spelling">{tr("✏️ Пишется иначе", "✏️ Spelled differently")}</button>
+        <button className={chip} disabled={pending} onClick={() => pick("other")} data-testid="reason-other">{tr("🤷 Другое", "🤷 Other")}</button>
+        <button className={`${chip} text-muted-foreground`} onClick={onSkip} data-testid="reason-skip">{tr("🙂 Не знаю", "🙂 I don't know")}</button>
       </div>
       {spelling && (
         <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (fix.trim()) onPick("spelling", fix.trim()); }}>
-          <p className="text-xs text-muted-foreground">Как пишете вы? Ваш вариант уйдёт на голосование, а слово не потеряется.</p>
+          <p className="text-xs text-muted-foreground">{tr("Как пишете вы? Ваш вариант уйдёт на голосование, а слово не потеряется.", "How do you write it? Your version goes to a vote, and the word won't get lost.")}</p>
           <div className="flex gap-2">
             <Input ref={ref} value={fix} onChange={(e) => setFix(e.target.value)} maxLength={60} className="h-9 word-text" data-testid="input-spelling-fix" />
-            <Button type="submit" size="sm" className="h-9 shrink-0" disabled={pending || !fix.trim()} data-testid="button-send-spelling">Отправить</Button>
+            <Button type="submit" size="sm" className="h-9 shrink-0" disabled={pending || !fix.trim()} data-testid="button-send-spelling">{tr("Отправить", "Send")}</Button>
           </div>
           <PamiriKeyboard script="latin" onKeyPress={(c) => insertAtCursor(ref.current, fix, c, setFix)} />
         </form>
@@ -597,7 +604,7 @@ interface FormPollData {
   rule: { share: number; minPickers: number; days: number };
 }
 
-/** "Как пишете вы?": speakers pick the spelling; the favourite is shown first and settles over time */
+/** tr("Как пишете вы?", "How do you write it?"): speakers pick the spelling; the favourite is shown first and settles over time */
 function FormsPoll({ wordId }: { wordId: number }) {
   const { user } = useUser();
   const { toast } = useToast();
@@ -608,7 +615,7 @@ function FormsPoll({ wordId }: { wordId: number }) {
     onSuccess: (d) => {
       queryClient.setQueryData(key, d);
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
-      toast({ title: d.xpEarned ? `✍️ +${d.xpEarned} XP — ваш голос за написание учтён!` : "✍️ Выбор обновлён" });
+      toast({ title: d.xpEarned ? tr(`✍️ +${d.xpEarned} XP — ваш голос за написание учтён!`, `✍️ +${d.xpEarned} XP, your spelling vote counted!`) : tr("✍️ Выбор обновлён", "✍️ Choice updated") });
     },
     onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
   });
@@ -616,8 +623,8 @@ function FormsPoll({ wordId }: { wordId: number }) {
   const left = Math.max(0, data.rule.minPickers - data.pickers);
   return (
     <div className="rounded-xl bg-muted/50 px-3 py-2.5 space-y-2" data-testid="forms-poll">
-      <p className="text-xs font-medium">✍️ Как пишете вы?</p>
-      {data.forms.length < 2 && <p className="text-xs text-muted-foreground">Пока одно написание. Пишете иначе? Нажмите ✏️ и предложите своё.</p>}
+      <p className="text-xs font-medium">{tr("✍️ Как пишете вы?", "✍️ How do you write it?")}</p>
+      {data.forms.length < 2 && <p className="text-xs text-muted-foreground">{tr("Пока одно написание. Пишете иначе? Нажмите ✏️ и предложите своё.", "Only one spelling so far. Write it differently? Tap ✏️ and suggest yours.")}</p>}
       <div className="space-y-1.5">
         {data.forms.map((f) => (
           <button
@@ -631,28 +638,28 @@ function FormsPoll({ wordId }: { wordId: number }) {
             <span className="relative flex items-center justify-between gap-2">
               <span className="font-semibold word-text">
                 {f.mine && "✓ "}{cap(f.latinPamiri)}
-                {f.settled && <span className="ml-1.5 text-[10px] font-normal text-success" data-testid="form-settled">🏁 принято</span>}
+                {f.settled && <span className="ml-1.5 text-[10px] font-normal text-success" data-testid="form-settled">{tr("🏁 принято", "🏁 agreed")}</span>}
               </span>
               <span className="text-xs text-muted-foreground shrink-0">{f.picks} 🙋</span>
             </span>
             {(f.headStart > 0 || f.region) && (
               <span className="relative block text-[11px] text-muted-foreground">
-                {f.headStart > 0 && f.headStartFrom && <>📗 +{f.headStart} за {HEAD_START_NAMES[f.headStartFrom] ?? "словарь"} </>}
-                {f.region && <>· также говорят: {f.region}</>}
+                {f.headStart > 0 && f.headStartFrom && <>📗 +{f.headStart} {tr("за", "for")} {(isEnglish() ? HEAD_START_NAMES_EN : HEAD_START_NAMES)[f.headStartFrom] ?? tr("словарь", "dictionary")} </>}
+                {f.region && <>· {tr("также говорят", "also said in")}: {f.region}</>}
               </span>
             )}
           </button>
         ))}
       </div>
       {!user ? (
-        <p className="text-xs text-muted-foreground">Войдите, чтобы выбрать.</p>
+        <p className="text-xs text-muted-foreground">{tr("Войдите, чтобы выбрать.", "Log in to choose.")}</p>
       ) : !data.canPick ? (
-        <p className="text-xs text-muted-foreground" data-testid="forms-cant-pick">Выбирают носители и те, кто понимает шугнанский. Отметьте это в профиле 🙂</p>
+        <p className="text-xs text-muted-foreground" data-testid="forms-cant-pick">{tr("Выбирают носители и те, кто понимает шугнанский. Отметьте это в профиле 🙂", "Native speakers and those who understand Shugni choose. Mark it in your profile 🙂")}</p>
       ) : data.settled ? (
-        <p className="text-xs text-muted-foreground">🏁 Сообщество договорилось! Передумали? Выбор можно поменять.</p>
+        <p className="text-xs text-muted-foreground">{tr("🏁 Сообщество договорилось! Передумали? Выбор можно поменять.", "🏁 The community agreed! Changed your mind? You can change your choice.")}</p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          {left > 0 ? `Ещё ${left} 🙋, и написание может стать общим 🏁` : `Если лидер продержится ${data.rule.days} дней, написание станет общим 🏁`}
+          {left > 0 ? tr(`Ещё ${left} 🙋, и написание может стать общим 🏁`, `${left} more 🙋 and the spelling can become the shared one 🏁`) : tr(`Если лидер продержится ${data.rule.days} дней, написание станет общим 🏁`, `If the leader holds for ${data.rule.days} days, it becomes the shared spelling 🏁`)}
         </p>
       )}
     </div>
@@ -672,23 +679,23 @@ function ExpertVouches() {
     mutationFn: async (id: string) => (await apiRequest("POST", `/api/experts/applications/${id}/vouch`, {})).json(),
     onSuccess: (d) => {
       queryClient.invalidateQueries({ queryKey: ["/api/experts/applications"] });
-      toast({ title: d.accepted ? "🎉 Новый эксперт в команде!" : "🤝 Вы поручились! Ждём ещё одного эксперта." });
+      toast({ title: d.accepted ? tr("🎉 Новый эксперт в команде!", "🎉 A new expert on the team!") : tr("🤝 Вы поручились! Ждём ещё одного эксперта.", "🤝 You vouched! Waiting for one more expert.") });
     },
     onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
   });
   if (!data?.enabled || data.applications.length === 0) return null;
   return (
     <div className="rounded-xl border border-dashed px-3 py-2.5 space-y-2" data-testid="expert-vouches">
-      <p className="text-xs font-medium">🤝 Хотят в эксперты. Знаете человека и его шугнанский? Поручитесь!</p>
+      <p className="text-xs font-medium">{tr("🤝 Хотят в эксперты. Знаете человека и его шугнанский? Поручитесь!", "🤝 They want to be experts. Know the person and their Shugni? Vouch for them!")}</p>
       {data.applications.map((a) => (
         <div key={a.id} className="flex items-start justify-between gap-2 text-xs">
           <div className="min-w-0">
-            <p><b>{a.username}</b>{a.native && " · носитель"}{a.hometown && ` · ${a.hometown}`}</p>
+            <p><b>{a.username}</b>{a.native && tr(" · носитель", " · native")}{a.hometown && ` · ${a.hometown}`}</p>
             {a.note && <p className="text-muted-foreground break-words">«{a.note}»</p>}
-            <p className="text-muted-foreground">{a.vouches} из {data.needed} 🤝</p>
+            <p className="text-muted-foreground">{a.vouches} {tr("из", "of")} {data.needed} 🤝</p>
           </div>
           <Button size="sm" variant="outline" className="h-7 shrink-0" disabled={a.mine || vouch.isPending} onClick={() => vouch.mutate(a.id)} data-testid={`button-vouch-${a.username}`}>
-            {a.mine ? "✓ Вы поручились" : "Поручиться 🤝"}
+            {a.mine ? tr("✓ Вы поручились", "✓ You vouched") : tr("Поручиться 🤝", "Vouch 🤝")}
           </Button>
         </div>
       ))}
@@ -732,6 +739,10 @@ interface Version {
   author: string | null; native: boolean; createdAt: string;
 }
 const ORIGIN_LABEL: Record<Version["origin"], string> = { dictionary: "Словарь", community: "Сообщество", moderator: "Модератор" };
+const ORIGIN_LABEL_EN: Record<Version["origin"], string> = { dictionary: "Dictionary", community: "Community", moderator: "Moderator" };
+const STATUS_LABEL_EN: Record<Version["status"], string> = {
+  main: "shown now", also: "also right", old: "earlier version", proposed: "waiting for a decision", declined: "dictionary kept",
+};
 const STATUS_LABEL: Record<Version["status"], string> = {
   main: "показывается сейчас", also: "тоже верно", old: "прежний вариант", proposed: "ждёт решения", declined: "оставлен словарный",
 };
@@ -747,7 +758,7 @@ function Versions({ wordId }: { wordId: number }) {
   const makeMain = useMutation({
     mutationFn: async (id: string) => (await apiRequest("POST", `/api/admin/versions/${id}/main`)).json(),
     onSuccess: () => {
-      toast({ title: "Теперь показывается этот вариант" });
+      toast({ title: tr("Теперь показывается этот вариант", "This version is shown now") });
       queryClient.invalidateQueries({ queryKey: key });
       queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
@@ -757,18 +768,18 @@ function Versions({ wordId }: { wordId: number }) {
   if (!data) return <Skeleton className="h-16" />;
   return (
     <div className="space-y-1.5" data-testid="versions">
-      <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">История слова</p>
+      <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{tr("История слова", "Word history")}</p>
       {data.map((v) => (
         <div key={v.id} className={`rounded-lg p-2.5 text-xs space-y-0.5 ${v.status === "main" ? "bg-success/10 border border-success/30" : "bg-muted/40"}`}>
           <div className="flex items-center gap-1.5 text-[10px]">
-            <span className="font-bold uppercase">{ORIGIN_LABEL[v.origin]}</span>
-            <span className="text-muted-foreground">· {STATUS_LABEL[v.status]} · {timeAgo(v.createdAt)}</span>
+            <span className="font-bold uppercase">{(isEnglish() ? ORIGIN_LABEL_EN : ORIGIN_LABEL)[v.origin]}</span>
+            <span className="text-muted-foreground">· {(isEnglish() ? STATUS_LABEL_EN : STATUS_LABEL)[v.status]} · {timeAgo(v.createdAt)}</span>
           </div>
           <p><b className="text-sm">{cap(v.latinPamiri)}</b>{v.cyrillicPamiri && <span className="text-muted-foreground"> · {v.cyrillicPamiri}</span>} — {v.russian} / {v.english}{v.tajik && ` / ${v.tajik}`}</p>
           {v.source && <p className="text-[10px] text-muted-foreground flex items-center gap-1">{v.source}{v.native && <NativeBadge />}</p>}
           {user?.role === "moderator" && v.status !== "main" && (
             <button className="text-[11px] text-primary font-semibold" onClick={() => makeMain.mutate(v.id)} disabled={makeMain.isPending}>
-              Показывать этот вариант
+              {tr("Показывать этот вариант", "Show this version")}
             </button>
           )}
         </div>
@@ -811,10 +822,10 @@ function Comments({ wordId }: { wordId: number }) {
             <div className="flex items-center gap-1.5 text-[11px]">
               <span className="font-semibold">{c.author}</span>
               {c.native && <NativeBadge />}
-              {c.moderator && <span className="text-[9px] font-bold uppercase text-primary">модератор</span>}
+              {c.moderator && <span className="text-[9px] font-bold uppercase text-primary">{tr("модератор", "moderator")}</span>}
               <span className="text-muted-foreground">· {timeAgo(c.createdAt)}</span>
               {c.mine && (
-                <button className="ml-auto text-muted-foreground hover:text-destructive" aria-label="Удалить" onClick={() => remove.mutate(c.id)}>
+                <button className="ml-auto text-muted-foreground hover:text-destructive" aria-label={tr("Удалить", "Delete")} onClick={() => remove.mutate(c.id)}>
                   <Trash2 size={11} />
                 </button>
               )}
@@ -823,7 +834,7 @@ function Comments({ wordId }: { wordId: number }) {
           </div>
         ))
       ) : (
-        <p className="text-[11px] text-muted-foreground">Пока нет комментариев. Как говорят у вас?</p>
+        <p className="text-[11px] text-muted-foreground">{tr("Пока нет комментариев. Как говорят у вас?", "No comments yet. How do people say it where you're from?")}</p>
       )}
       <div className="flex gap-1.5">
         <Input
@@ -831,11 +842,11 @@ function Comments({ wordId }: { wordId: number }) {
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) send.mutate(); }}
-          placeholder="Написать комментарий"
+          placeholder={tr("Написать комментарий", "Write a comment")}
           className="h-8 text-xs"
           data-testid="comment-input"
         />
-        <Button size="sm" className="h-8 w-8 p-0 shrink-0" disabled={!text.trim() || send.isPending} onClick={() => send.mutate()} aria-label="Отправить" data-testid="comment-send">
+        <Button size="sm" className="h-8 w-8 p-0 shrink-0" disabled={!text.trim() || send.isPending} onClick={() => send.mutate()} aria-label={tr("Отправить", "Send")} data-testid="comment-send">
           <Send size={13} />
         </Button>
       </div>
@@ -857,8 +868,8 @@ function Corrections({ word }: { word: FeedItem }) {
     mutationFn: async ({ id, voteType }: { id: number; voteType: "up" | "down" }) =>
       (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType })).json(),
     onSuccess: (data) => {
-      if (data.decision === "approved") toast({ title: "Сообщество согласно — слово исправлено!" });
-      if (data.xpEarned > 0) toast({ title: `🎯 +${data.xpEarned} XP — сообщество решило так же, как вы` });
+      if (data.decision === "approved") toast({ title: tr("Сообщество согласно — слово исправлено!", "The community agrees: the word is corrected!") });
+      if (data.xpEarned > 0) toast({ title: tr(`🎯 +${data.xpEarned} XP — сообщество решило так же, как вы`, `🎯 +${data.xpEarned} XP, the community decided the same as you`) });
       queryClient.invalidateQueries({ queryKey: key });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
       queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
@@ -873,8 +884,8 @@ function Corrections({ word }: { word: FeedItem }) {
     <div className="space-y-2" data-testid="corrections">
       {list && list.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Предложенные исправления</p>
-          <p className="text-[10px] text-muted-foreground">Словарный вариант не заменяется: модератор покажет оба.</p>
+          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{tr("Предложенные исправления", "Suggested corrections")}</p>
+          <p className="text-[10px] text-muted-foreground">{tr("Словарный вариант не заменяется: модератор покажет оба.", "The dictionary version isn't replaced: a moderator will show both.")}</p>
           {list.map((s) => (
             <div key={s.id} className="bg-muted/40 rounded-lg p-2.5 space-y-1.5 text-xs">
               <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -882,11 +893,11 @@ function Corrections({ word }: { word: FeedItem }) {
                 {s.native && <NativeBadge />}
               </div>
               <div className="space-y-0.5">
-                <Diff label="Слово" from={word.latinPamiri} to={s.latinPamiri} show={changed(s.latinPamiri, word.latinPamiri)} />
-                <Diff label="Кириллица" from={word.cyrillicPamiri} to={s.cyrillicPamiri} show={changed(s.cyrillicPamiri, word.cyrillicPamiri)} />
-                <Diff label="Русский" from={word.russian} to={s.russian} show={changed(s.russian, word.russian)} />
+                <Diff label={tr("Слово", "Word")} from={word.latinPamiri} to={s.latinPamiri} show={changed(s.latinPamiri, word.latinPamiri)} />
+                <Diff label={tr("Кириллица", "Cyrillic")} from={word.cyrillicPamiri} to={s.cyrillicPamiri} show={changed(s.cyrillicPamiri, word.cyrillicPamiri)} />
+                <Diff label={tr("Русский", "Russian")} from={word.russian} to={s.russian} show={changed(s.russian, word.russian)} />
                 <Diff label="English" from={word.english} to={s.english} show={changed(s.english, word.english)} />
-                <Diff label="Тоҷикӣ" from={word.tajik} to={s.tajik ?? ""} show={changed(s.tajik, word.tajik)} />
+                <Diff label={tr("Тоҷикӣ", "Tajik")} from={word.tajik} to={s.tajik ?? ""} show={changed(s.tajik, word.tajik)} />
               </div>
               {s.note && <p className="text-[11px] italic text-muted-foreground">«{s.note}»</p>}
               <div className="flex items-center gap-2">
@@ -896,7 +907,7 @@ function Corrections({ word }: { word: FeedItem }) {
                   disabled={s.mine || vote.isPending}
                   onClick={() => vote.mutate({ id: s.id, voteType: "up" })}
                 >
-                  <ThumbsUp size={12} /> Согласен · {s.upVotes}
+                  <ThumbsUp size={12} /> {tr("Согласен", "Agree")} · {s.upVotes}
                 </Button>
                 <Button
                   size="sm" variant="ghost"
@@ -904,9 +915,9 @@ function Corrections({ word }: { word: FeedItem }) {
                   disabled={s.mine || vote.isPending}
                   onClick={() => vote.mutate({ id: s.id, voteType: "down" })}
                 >
-                  <ThumbsDown size={12} /> Нет · {s.downVotes}
+                  <ThumbsDown size={12} /> {tr("Нет", "No")} · {s.downVotes}
                 </Button>
-                {s.mine && <span className="text-[10px] text-muted-foreground">ваше исправление</span>}
+                {s.mine && <span className="text-[10px] text-muted-foreground">{tr("ваше исправление", "your correction")}</span>}
               </div>
             </div>
           ))}
@@ -916,7 +927,7 @@ function Corrections({ word }: { word: FeedItem }) {
         <CorrectionForm word={word} onClose={() => setShowForm(false)} />
       ) : (
         <Button variant="outline" size="sm" className="w-full h-9 text-xs gap-1" onClick={() => setShowForm(true)} data-testid="button-propose-fix">
-          <Edit3 size={13} /> Предложить исправление
+          <Edit3 size={13} /> {tr("Предложить исправление", "Suggest a correction")}
         </Button>
       )}
     </div>
@@ -953,7 +964,7 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
       russian: f.russian.trim(), english: f.english.trim(), tajik: f.tajik.trim(), note: f.note.trim(),
     })).json(),
     onSuccess: () => {
-      toast({ title: "Исправление отправлено. Сообщество проголосует за него." });
+      toast({ title: tr("Исправление отправлено. Сообщество проголосует за него.", "Correction sent. The community will vote on it.") });
       queryClient.invalidateQueries({ queryKey: ["/api/words", word.id, "suggestions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
       onClose();
@@ -964,23 +975,23 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
   return (
     <div className="space-y-2 pt-1" data-testid="correction-form">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold">Как правильно?</span>
-        <button onClick={onClose} aria-label="Закрыть"><X size={14} /></button>
+        <span className="text-xs font-semibold">{tr("Как правильно?", "What's right?")}</span>
+        <button onClick={onClose} aria-label={tr("Закрыть", "Close")}><X size={14} /></button>
       </div>
       <div className="space-y-2">
-        <Input ref={latinRef} value={f.latinPamiri} onChange={set("latinPamiri")} placeholder="Шугнанский" className="h-9 text-sm" data-testid="fix-latin" />
+        <Input ref={latinRef} value={f.latinPamiri} onChange={set("latinPamiri")} placeholder={tr("Шугнанский", "Shugni")} className="h-9 text-sm" data-testid="fix-latin" />
         <PamiriKeyboard onKeyPress={(c) => insertAtCursor(latinRef.current, f.latinPamiri, c, (v) => setF((p) => ({ ...p, latinPamiri: v })))} />
-        <Input value={f.russian} onChange={set("russian")} placeholder="Русский" className="h-9 text-sm" />
+        <Input value={f.russian} onChange={set("russian")} placeholder={tr("Русский", "Russian")} className="h-9 text-sm" />
         {moreFields ? (
           <>
-            <Input value={f.cyrillicPamiri} onChange={set("cyrillicPamiri")} placeholder="Шугнанский (кириллица)" className="h-9 text-sm" />
+            <Input value={f.cyrillicPamiri} onChange={set("cyrillicPamiri")} placeholder={tr("Шугнанский (кириллица)", "Shugni (Cyrillic)")} className="h-9 text-sm" />
             <Input value={f.english} onChange={set("english")} placeholder="English" className="h-9 text-sm" />
-            <Input value={f.tajik} onChange={set("tajik")} placeholder="Тоҷикӣ" className="h-9 text-sm" />
+            <Input value={f.tajik} onChange={set("tajik")} placeholder={tr("Тоҷикӣ", "Tajik")} className="h-9 text-sm" />
           </>
         ) : (
-          <button className="text-[11px] text-muted-foreground" onClick={() => setMoreFields(true)}>+ кириллица, English, тоҷикӣ</button>
+          <button className="text-[11px] text-muted-foreground" onClick={() => setMoreFields(true)}>{tr("+ кириллица, English, тоҷикӣ", "+ Cyrillic, English, Tajik")}</button>
         )}
-        <Input value={f.note} onChange={set("note")} maxLength={300} placeholder="Почему? Источник (словарь, кишлак…)" className="h-9 text-sm" />
+        <Input value={f.note} onChange={set("note")} maxLength={300} placeholder={tr("Почему? Источник (словарь, кишлак…)", "Why? Source (dictionary, village…)")} className="h-9 text-sm" />
       </div>
       <Button
         size="sm"
@@ -989,7 +1000,7 @@ function CorrectionForm({ word, onClose }: { word: FeedItem; onClose: () => void
         onClick={() => send.mutate()}
         data-testid="fix-send"
       >
-        <Send size={12} /> Отправить на голосование
+        <Send size={12} /> {tr("Отправить на голосование", "Send to a vote")}
       </Button>
     </div>
   );

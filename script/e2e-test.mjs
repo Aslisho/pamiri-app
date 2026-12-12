@@ -132,6 +132,15 @@ if (phase === "main") {
   check(gw.status === 200 && playable.length >= 20, `games get enough words without login (${playable.length})`, gw.status);
   check(playable.every((w) => typeof w.id === "number" && typeof w.category === "string"), "game words carry id and topic");
 
+  section("English messages");
+  const loginBody = JSON.stringify({ username: `nobody_${rand(8)}`, password: "wrongpass1" });
+  const ruLogin = await fetch(base + "/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.9.9.1" }, body: loginBody });
+  const enLogin = await fetch(base + "/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.9.9.2", "X-Deve-Lang": "en" }, body: loginBody });
+  const ruErr = (await ruLogin.json().catch(() => ({}))).error || "";
+  const enErr = (await enLogin.json().catch(() => ({}))).error || "";
+  check(/[А-Яа-яЁё]/.test(ruErr), "a wrong log in is explained in Russian by default", ruErr);
+  check(enErr && !/[А-Яа-яЁё]/.test(enErr), "with English chosen, the same message comes in English", enErr);
+
   section("Registration validation");
   const bad = [
     [{ username: "ab", displayName: "A", password: "secret1" }, "too-short username"],

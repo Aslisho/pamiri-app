@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { HelpCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { tr } from "@/lib/translations";
 
 /**
  * A short explanation for a button or number that isn't obvious.
@@ -14,7 +15,7 @@ export function HelpTip({ title, children, className = "" }: { title?: string; c
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={title ? `Что это: ${title}` : "Подсказка"}
+          aria-label={title ? `${tr("Что это", "What is this")}: ${title}` : tr("Подсказка", "Help")}
           className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-muted-foreground hover:text-foreground align-middle shrink-0 ${className}`}
           onClick={(e) => e.stopPropagation()}
           data-testid="help-tip"

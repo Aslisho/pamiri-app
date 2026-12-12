@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { tr } from "@/lib/translations";
 
 /*
  * Special Shugni letters, always shown together with how each one sounds and an
@@ -8,18 +9,18 @@ import { Button } from "@/components/ui/button";
  * add new Shugni examples here unless a native speaker gives them.
  */
 export const LATIN_LETTERS = [
-  { char: "ā", sound: "ā", example: "āga / agā", meaning: "если / пробужд." },
-  { char: "č", sound: "ch · ч", example: "čodar", meaning: "простыня" },
-  { char: "ê", sound: "э", example: "mênat", meaning: "труд" },
-  { char: "š", sound: "sh · ш", example: "šamol", meaning: "ветер" },
-  { char: "ž", sound: "zh · ж", example: "žow", meaning: "корова" },
-  { char: "ů", sound: "ū · ӯ", example: "ůn", meaning: "да" },
-  { char: "ẋ", sound: "х̌", example: "ẋac", meaning: "вода" },
-  { char: "ɣ", sound: "ғ", example: "ɣulla", meaning: "большой" },
-  { char: "ɣ̌", sound: "гь", example: "ɣ̌inik", meaning: "женщина" },
-  { char: "δ", sound: "дь", example: "δusten", meaning: "руки" },
-  { char: "ϑ", sound: "тh", example: "ϑir", meaning: "пепел" },
-  { char: "ʓ", sound: "зь", example: "ʓulik", meaning: "маленький" },
+  { char: "ā", sound: "ā", example: "āga / agā", meaning: "если / пробужд.", en: "if / awake" },
+  { char: "č", sound: "ch · ч", example: "čodar", meaning: "простыня", en: "sheet" },
+  { char: "ê", sound: "э", example: "mênat", meaning: "труд", en: "work" },
+  { char: "š", sound: "sh · ш", example: "šamol", meaning: "ветер", en: "wind" },
+  { char: "ž", sound: "zh · ж", example: "žow", meaning: "корова", en: "cow" },
+  { char: "ů", sound: "ū · ӯ", example: "ůn", meaning: "да", en: "yes" },
+  { char: "ẋ", sound: "х̌", example: "ẋac", meaning: "вода", en: "water" },
+  { char: "ɣ", sound: "ғ", example: "ɣulla", meaning: "большой", en: "big" },
+  { char: "ɣ̌", sound: "гь", example: "ɣ̌inik", meaning: "женщина", en: "woman" },
+  { char: "δ", sound: "дь", example: "δusten", meaning: "руки", en: "hands" },
+  { char: "ϑ", sound: "тh", example: "ϑir", meaning: "пепел", en: "ash" },
+  { char: "ʓ", sound: "зь", example: "ʓulik", meaning: "маленький", en: "small" },
 ];
 
 const CYRILLIC_SPECIAL = [
@@ -83,10 +84,10 @@ export function PamiriKeyboard({ script = "latin", onKeyPress }: PamiriKeyboardP
   return (
     <div className="bg-muted/60 border border-border rounded-xl p-2" data-testid="pamiri-keyboard">
       <p className="text-[11px] text-muted-foreground px-0.5 pb-1.5">
-        Особые буквы · звук · пример. Нажмите букву, чтобы вставить её.
+        {tr("Особые буквы · звук · пример. Нажмите букву, чтобы вставить её.", "Special letters · sound · example. Tap a letter to type it.")}
       </p>
       <div className="grid grid-cols-2 gap-1">
-        {LATIN_LETTERS.map(({ char, sound, example, meaning }) => (
+        {LATIN_LETTERS.map(({ char, sound, example, meaning, en }) => (
           <button
             key={char}
             type="button"
@@ -94,14 +95,14 @@ export function PamiriKeyboard({ script = "latin", onKeyPress }: PamiriKeyboardP
             onClick={() => onKeyPress(char)}
             className="flex items-center gap-2 rounded-lg bg-background border border-border px-2 py-1 text-left active:scale-[0.98] hover:border-primary/50 transition"
             data-testid={`key-${char}`}
-            aria-label={`Вставить ${char}, звук ${sound}, например ${example}`}
+            aria-label={tr(`Вставить ${char}, звук ${sound}, например ${example}`, `Type ${char}, sound ${sound}, for example ${example}`)}
           >
             <span className="text-lg font-bold w-6 text-center shrink-0 leading-none">{char}</span>
             <span className="min-w-0 leading-tight">
-              <span className="block text-[11px] text-muted-foreground truncate">как {sound}</span>
+              <span className="block text-[11px] text-muted-foreground truncate">{tr("как", "like")} {sound}</span>
               <span className="block text-[11px] leading-snug">
                 <b className="font-semibold">{example}</b>
-                <span className="text-muted-foreground"> — {meaning}</span>
+                <span className="text-muted-foreground"> — {tr(meaning, en)}</span>
               </span>
             </span>
           </button>
