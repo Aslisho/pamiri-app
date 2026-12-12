@@ -29,7 +29,7 @@ export default function GamesLockedPage() {
           Игры открываются <span className="text-flame">после регистрации</span>
         </h1>
         <p className="text-muted-foreground mt-2 max-w-xs">
-          Зарегистрируйся за минуту, и Барсик пустит тебя играть. Рекорды и выученные слова сохранятся.
+          Зарегистрируйся за минуту, и Барсик пустит тебя играть. После входа ты сразу вернёшься к игре.
         </p>
 
         <div className="w-full mt-5 space-y-2.5 text-left">
