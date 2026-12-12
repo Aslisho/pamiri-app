@@ -11,6 +11,24 @@ import { useUser } from "@/contexts/UserContext";
 import { apiRequest } from "@/lib/queryClient";
 import { FeedbackButton } from "@/components/FeedbackDialog";
 
+/**
+ * Turn a failed request into words for the person. apiRequest throws
+ * "status: message", with the server's own message already taken out of the
+ * JSON, so show that message. When the server can't be reached or is down
+ * (no status, or 5xx with an HTML page from the host), say so plainly instead
+ * of "wrong password", so nobody is told their password is wrong when it isn't.
+ */
+function loginErrorText(err: Error, fallback: string): string {
+  const m = /^(\d{3}):\s*([\s\S]*)$/.exec(err?.message || "");
+  if (!m) return "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.";
+  const status = Number(m[1]);
+  const text = m[2].trim();
+  if (status >= 500 || text.startsWith("<")) {
+    return "Сервер Deve сейчас не отвечает. Попробуйте чуть позже.";
+  }
+  return text && text.length < 300 ? text : fallback;
+}
+
 export default function LoginPage() {
   const [, navigate] = useHashLocation();
   const { setUser } = useUser();
@@ -36,12 +54,7 @@ export default function LoginPage() {
       navigate("/learn");
     },
     onError: (err: Error) => {
-      try {
-        const body = JSON.parse(err.message.substring(err.message.indexOf("{")));
-        setError(body.error || "Что-то пошло не так");
-      } catch {
-        setError("Неверное имя пользователя или пароль");
-      }
+      setError(loginErrorText(err, "Неверное имя пользователя или пароль"));
     },
   });
 
@@ -63,12 +76,7 @@ export default function LoginPage() {
       navigate("/learn");
     },
     onError: (err: Error) => {
-      try {
-        const body = JSON.parse(err.message.substring(err.message.indexOf("{")));
-        setError(body.error || "Что-то пошло не так");
-      } catch {
-        setError("Ошибка регистрации");
-      }
+      setError(loginErrorText(err, "Ошибка регистрации"));
     },
   });
 
