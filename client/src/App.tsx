@@ -30,6 +30,7 @@ const WordsPage = lazyPage(() => import("@/pages/words"));
 const GamesPage = lazyPage(() => import("@/pages/games"));
 const BalloonsPage = lazyPage(() => import("@/pages/balloons"));
 const ChallengePage = lazyPage(() => import("@/pages/challenge"));
+const WhatsNewPage = lazyPage(() => import("@/pages/whats-new"));
 
 function PageFallback() {
   return (
@@ -61,6 +62,7 @@ const Words = lazyWrap(WordsPage);
 const Games = lazyWrap(GamesPage);
 const Balloons = lazyWrap(BalloonsPage);
 const Challenge = lazyWrap(ChallengePage);
+const WhatsNew = lazyWrap(WhatsNewPage);
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
@@ -92,6 +94,7 @@ function AppRouter() {
         <Route path="/games" component={Games} />
         <Route path="/balloons" component={Balloons} />
         <Route path="/challenge" component={Challenge} />
+        <Route path="/new" component={WhatsNew} />
         <Route><Redirect to="/" /></Route>
       </Switch>
     );
@@ -113,6 +116,7 @@ function AppRouter() {
         <Route path="/games" component={Games} />
         <Route path="/balloons" component={Balloons} />
         <Route path="/challenge" component={Challenge} />
+        <Route path="/new" component={WhatsNew} />
         <Route component={NotFound} />
       </Switch>
       <BottomNav />

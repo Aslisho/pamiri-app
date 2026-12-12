@@ -120,6 +120,9 @@ export default function LandingPage() {
             <span className="text-primary font-black text-lg" aria-hidden="true">→</span>
           </div>
         </Link>
+        <Link href="/new">
+          <span className="mt-2 block text-center text-sm font-bold text-primary cursor-pointer" data-testid="link-landing-whats-new">✨ Что нового в обновлении</span>
+        </Link>
 
         <div className="mt-auto pt-7 space-y-3">
           <Link href="/login">

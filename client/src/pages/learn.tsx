@@ -901,6 +901,14 @@ function Trail(props: {
             <span className="ml-auto text-primary font-black" aria-hidden="true">→</span>
           </span>
         </Link>
+        <Link href="/new">
+          <span className="mt-1.5 w-full flex items-center gap-2 text-left text-sm cursor-pointer" data-testid="link-learn-whats-new">
+            <span className="shrink-0" aria-hidden="true">✨</span>
+            <span className="font-bold">Что нового</span>
+            <span className="text-muted-foreground truncate">· в этом обновлении</span>
+            <span className="ml-auto text-primary font-black" aria-hidden="true">→</span>
+          </span>
+        </Link>
         {/* Put Deve on the phone's home screen */}
         <InstallBar />
       </div>

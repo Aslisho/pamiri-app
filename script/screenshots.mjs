@@ -85,6 +85,7 @@ await attempt("night-full", async () => {
   await go("/", 2000); await snap("01-landing");
   await go("/login"); await snap("02-login");
   await go("/dictionary"); await snap("03-dictionary-guest");
+  await go("/new", 1500); await snap("03b-whats-new");
   await go("/games", 1500); await snap("04-games");
   await go("/balloons", 1500); await snap("05-balloons-start");
   await page.click('[data-testid="button-balloons-start"]').catch(() => {});
