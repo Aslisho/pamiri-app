@@ -1,0 +1,81 @@
+import { Link } from "wouter";
+import { ArrowLeft } from "lucide-react";
+import { useUser } from "@/contexts/UserContext";
+import { Barsik } from "@/components/Barsik";
+
+/** The Games page: quick word games, open without signing in */
+
+const GAMES = [
+  {
+    href: "/balloons",
+    testid: "balloons",
+    icon: "🎈",
+    title: "Шарики",
+    text: "Шарики со словами летят вверх. Лопни тот, что подходит к значению.",
+    best: "deve-balloons-best",
+    glow: "rgba(249,115,22,.22)",
+  },
+  {
+    href: "/challenge",
+    testid: "challenge",
+    icon: "⏱",
+    title: "Минута слов",
+    text: "Шугнанское слово и четыре ответа. Сколько угадаешь за минуту?",
+    best: "deve-challenge-best",
+    glow: "rgba(139,92,246,.22)",
+  },
+];
+
+function bestOf(key: string) {
+  try { return Number(localStorage.getItem(key) || 0) || 0; } catch { return 0; }
+}
+
+export default function GamesPage() {
+  const { isLoggedIn } = useUser();
+  return (
+    <div className={`${isLoggedIn ? "pt-16 pb-24" : "pt-4 pb-8"} px-4 max-w-lg mx-auto`} data-testid="page-games">
+      <header className="flex items-center justify-between h-8">
+        <Link href="/">
+          <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground cursor-pointer" data-testid="link-games-back">
+            <ArrowLeft size={18} /> Назад
+          </span>
+        </Link>
+        {!isLoggedIn && (
+          <Link href="/login"><span className="text-sm font-bold text-primary cursor-pointer">Войти</span></Link>
+        )}
+      </header>
+
+      <div className="flex items-end gap-3 mt-4">
+        <div className="min-w-0 flex-1">
+          <p className="mono-label">Шугнанский играючи</p>
+          <h1 className="font-display font-black text-[34px] leading-tight">Игры</h1>
+          <p className="text-muted-foreground text-sm mt-1">Минута на игру. Побей свой рекорд и отправь друзьям.</p>
+        </div>
+        <Barsik mood="happy" size={72} />
+      </div>
+
+      <div className="mt-5 space-y-3">
+        {GAMES.map((g) => {
+          const best = bestOf(g.best);
+          return (
+            <Link key={g.href} href={g.href}>
+              <div
+                className="tile px-4 py-4 flex items-center gap-4 cursor-pointer border-primary/40 mb-3"
+                style={{ boxShadow: `0 0 26px ${g.glow}` }}
+                data-testid={`link-games-${g.testid}`}
+              >
+                <span className="text-[44px] leading-none game-bob shrink-0" aria-hidden="true">{g.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display font-black text-lg">{g.title}</span>
+                  <span className="block text-sm text-muted-foreground">{g.text}</span>
+                  {best > 0 && <span className="block mono-label mt-1">Рекорд: {best}</span>}
+                </span>
+                <span className="text-primary font-black text-xl" aria-hidden="true">→</span>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -85,21 +85,13 @@ await attempt("night-full", async () => {
   await go("/", 2000); await snap("01-landing");
   await go("/login"); await snap("02-login");
   await go("/dictionary"); await snap("03-dictionary-guest");
-  await go("/game", 2000); await snap("04-game-help");
-  await page.click('[data-testid="button-game-help-close"]').catch(() => {});
-  // Two guesses so the colours show, then a finished game
-  const puzzle = await page.evaluate(async () => (await fetch("/api/game/daily")).json());
-  const wrong = puzzle.tiles.filter((l) => !puzzle.letters.includes(l));
-  for (const guess of [[...puzzle.letters].reverse(), puzzle.letters.map((l, i) => (i % 2 ? wrong[i] : l))]) {
-    for (const l of guess) await page.click(`[data-testid="game-tile-${l}"]`).catch(() => {});
-    await page.click('[data-testid="button-game-check"]').catch(() => {});
-    await page.waitForTimeout(2200);
-  }
-  await snap("05-game-board");
-  for (const l of puzzle.letters) await page.click(`[data-testid="game-tile-${l}"]`).catch(() => {});
-  await page.click('[data-testid="button-game-check"]').catch(() => {});
-  await page.waitForTimeout(3000);
-  await snap("06-game-won");
+  await go("/games", 1500); await snap("04-games");
+  await go("/balloons", 1500); await snap("05-balloons-start");
+  await page.click('[data-testid="button-balloons-start"]').catch(() => {});
+  await page.waitForTimeout(2500); await snap("06-balloons-play");
+  await go("/challenge", 1500);
+  await page.click('[data-testid="button-challenge-start"]').catch(() => {});
+  await page.waitForTimeout(800); await snap("07-challenge-play");
   await signUp(page, "day");
   await go("/learn", 1800); await snap("10-trail");
   await page.click('[data-testid="camp-0"]').catch(() => {});

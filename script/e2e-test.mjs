@@ -126,19 +126,11 @@ if (phase === "main") {
   const unauthComplete = await anon.req("POST", "/api/quiz/complete", {});
   check(unauthComplete.status === 401, "quiz completion requires login");
 
-  section("Word game (Угадай слово)");
-  const g1 = await anon.req("GET", "/api/game/daily");
-  const g2 = await anon.req("GET", "/api/game/daily");
-  const gp = g1.data || {};
-  check(g1.status === 200 && typeof gp.answer === "string" && gp.answer.length > 0, "daily game open without login", g1);
-  check(g2.data?.wordId === gp.wordId, "everyone gets the same daily word");
-  check(Array.isArray(gp.letters) && gp.letters.length >= 3 && gp.letters.length <= 6, `daily word has 3-6 letters (${gp.letters?.length})`);
-  check(gp.letters?.join("") === gp.answer, "letters spell the answer");
-  check(Array.isArray(gp.tiles) && gp.tiles.length === 14 && new Set(gp.tiles).size === 14, "14 different letter tiles");
-  check(gp.letters?.every((l) => gp.tiles.includes(l)), "every letter of the answer is on a tile");
-  check(gp.russian && gp.maxTries === 6 && typeof gp.number === "number", "clue, tries and day number");
-  const pr = await anon.req("GET", `/api/game/practice?skip=${gp.wordId}`);
-  check(pr.status === 200 && pr.data?.mode === "practice" && pr.data?.wordId !== gp.wordId, "practice gives another word", pr.data?.wordId);
+  section("Word games (Шарики, Минута слов)");
+  const gw = await anon.req("GET", "/api/words");
+  const playable = (gw.data || []).filter((w) => w.latinPamiri && w.latinPamiri.trim().length <= 12 && !/\s/.test(w.latinPamiri.trim()) && w.russian);
+  check(gw.status === 200 && playable.length >= 20, `games get enough words without login (${playable.length})`, gw.status);
+  check(playable.every((w) => typeof w.id === "number" && typeof w.category === "string"), "game words carry id and topic");
 
   section("Registration validation");
   const bad = [

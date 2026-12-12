@@ -4,7 +4,6 @@ import bcrypt from "bcryptjs";
 import { clampPage, leaderboardPage, rankedCount, rankOf, LEADERBOARD_PAGE } from "./leaderboard";
 import { foldText } from "@shared/text";
 import { storage } from "./storage";
-import { registerGameRoutes } from "./game";
 import { sendStreakReminder, sendPasswordResetEmail } from "./email";
 import { randomBytes } from "crypto";
 import { initMonitor, report, listEvents, countNewEvents, setEventStatus } from "./monitor";
@@ -242,7 +241,6 @@ export async function registerRoutes(
   registerEmojiRoutes(app, { requireModerator });
   registerExpertRoutes(app, { requireAuth, requireModerator });
   registerSourceRoutes(app);
-  registerGameRoutes(app);
   registerWordSystemRoutes(app, { requireAuth });
   // A word found in the dictionaries has more evidence: decide it again
   startSourceLookups(async (latin) => {
