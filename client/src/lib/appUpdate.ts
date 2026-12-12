@@ -5,8 +5,8 @@
 // for one when it starts, every time it comes back to the screen, when the
 // connection returns, and every 30 minutes while open.
 //
-// The service worker (vite-plugin-pwa, autoUpdate) takes over as soon as a
-// new version is downloaded. Then:
+// The service worker (vite-plugin-pwa, skipWaiting + clientsClaim) takes over
+// as soon as a new version is downloaded. Then:
 //  - if the app was opened or brought back in the last 20 seconds, it reloads
 //    at once: the person has not started anything yet;
 //  - otherwise it shows a small "Обновить" bar, so a lesson or a game in
@@ -70,6 +70,14 @@ export function startAppUpdates(): void {
     }
     if (!reg) return;
     const r = reg;
+    // A version that is downloaded but waiting (the service worker of an older
+    // release waits until every copy of the app is closed): let it take over now.
+    const skipWaiting = (w: ServiceWorker | null) => { try { w?.postMessage({ type: "SKIP_WAITING" }); } catch { /* ignore */ } };
+    skipWaiting(r.waiting);
+    r.addEventListener("updatefound", () => {
+      const w = r.installing;
+      w?.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) skipWaiting(w); });
+    });
     void check(r, true);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible") return;

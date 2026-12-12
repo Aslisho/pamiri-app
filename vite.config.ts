@@ -14,6 +14,11 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // A new version takes over as soon as it has downloaded. Without this it
+        // waits until every copy of the app is closed, which an app on an iPhone
+        // home screen almost never is, so people kept seeing the old version.
+        skipWaiting: true,
+        clientsClaim: true,
         // Daily reminders: the push handler lives in public/push-sw.js
         importScripts: ["push-sw.js"],
         // Links to the server (like /api/admin/backup) must reach it, not open the app
