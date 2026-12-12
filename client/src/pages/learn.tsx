@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { Link } from "wouter";
 import { InstallBar } from "@/components/InstallApp";
 import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -891,23 +890,6 @@ function Trail(props: {
           </button>
         )}
         {newsOpen && latestNews?.content && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line">{latestNews.content}</p>}
-        {/* Word games */}
-        <Link href="/games">
-          <span className="mt-2 w-full flex items-center gap-2 text-left text-sm cursor-pointer" data-testid="link-learn-games">
-            <span className="shrink-0" aria-hidden="true">🎈</span>
-            <span className="font-bold">{tr("Игры", "Games")}</span>
-            <span className="text-muted-foreground truncate">{tr("· Шарики, Минута слов", "· Balloons, Word Minute")}</span>
-            <span className="ml-auto text-primary font-black" aria-hidden="true">→</span>
-          </span>
-        </Link>
-        <Link href="/new">
-          <span className="mt-1.5 w-full flex items-center gap-2 text-left text-sm cursor-pointer" data-testid="link-learn-whats-new">
-            <span className="shrink-0" aria-hidden="true">✨</span>
-            <span className="font-bold">{tr("Что нового", "What's new")}</span>
-            <span className="text-muted-foreground truncate">{tr("· в этом обновлении", "· in this update")}</span>
-            <span className="ml-auto text-primary font-black" aria-hidden="true">→</span>
-          </span>
-        </Link>
         {/* Put Deve on the phone's home screen */}
         <InstallBar />
       </div>

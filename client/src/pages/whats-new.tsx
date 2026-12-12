@@ -64,7 +64,7 @@ export default function WhatsNewPage() {
   return (
     <div className={`${isLoggedIn ? "pt-16 pb-24" : "pt-4 pb-8"} px-4 max-w-lg mx-auto flex flex-col min-h-[100dvh]`} data-testid="page-whats-new">
       <header className="flex items-center justify-between h-8">
-        <Link href="/">
+        <Link href={isLoggedIn ? "/games" : "/"}>
           <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground cursor-pointer" data-testid="link-whats-new-back">
             <ArrowLeft size={18} /> {l("Назад", "Back")}
           </span>

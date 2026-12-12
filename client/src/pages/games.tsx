@@ -36,16 +36,16 @@ export default function GamesPage() {
   const { l } = useLanguage();
   return (
     <div className={`${isLoggedIn ? "pt-16 pb-24" : "pt-4 pb-8"} px-4 max-w-lg mx-auto`} data-testid="page-games">
-      <header className="flex items-center justify-between h-8">
-        <Link href="/">
-          <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground cursor-pointer" data-testid="link-games-back">
-            <ArrowLeft size={18} /> {l("Назад", "Back")}
-          </span>
-        </Link>
-        {!isLoggedIn && (
+      {!isLoggedIn && (
+        <header className="flex items-center justify-between h-8">
+          <Link href="/">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground cursor-pointer" data-testid="link-games-back">
+              <ArrowLeft size={18} /> {l("Назад", "Back")}
+            </span>
+          </Link>
           <Link href="/login"><span className="text-sm font-bold text-primary cursor-pointer">{l("Войти", "Log in")}</span></Link>
-        )}
-      </header>
+        </header>
+      )}
 
       <div className="flex items-end gap-3 mt-4">
         <div className="min-w-0 flex-1">
@@ -78,6 +78,12 @@ export default function GamesPage() {
           );
         })}
       </div>
+
+      <Link href="/new">
+        <span className="mt-2 flex items-center justify-center gap-1.5 text-sm font-bold text-primary cursor-pointer" data-testid="link-games-whats-new">
+          ✨ {l("Что нового в обновлении", "What's new in this update")}
+        </span>
+      </Link>
     </div>
   );
 }
