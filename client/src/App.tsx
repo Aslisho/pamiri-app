@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { UserProvider, useUser } from "@/contexts/UserContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
@@ -141,6 +142,7 @@ function App() {
             <TooltipProvider>
               <NightSky />
               <Toaster />
+              <UpdateBanner />
               <Router hook={useHashLocation}>
                 <AppRouter />
               </Router>

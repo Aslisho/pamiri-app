@@ -126,6 +126,24 @@ if (phase === "main") {
   const unauthComplete = await anon.req("POST", "/api/quiz/complete", {});
   check(unauthComplete.status === 401, "quiz completion requires login");
 
+  section("Installed app picks up new versions");
+  {
+    const page = await fetch(base + "/");
+    const html = await page.text();
+    check(page.status === 200 && /no-cache|no-store/.test(page.headers.get("cache-control") || ""), "index.html is re-checked on every visit", page.headers.get("cache-control"));
+    check(!html.includes("registerSW.js"), "the app registers its service worker itself (no injected registerSW.js)");
+    const sw = await fetch(base + "/sw.js");
+    const swText = await sw.text();
+    check(sw.status === 200 && /no-cache|no-store/.test(sw.headers.get("cache-control") || ""), "sw.js is re-checked on every visit", `${sw.status} ${sw.headers.get("cache-control")}`);
+    check(/skipWaiting/.test(swText) && /clientsClaim/.test(swText), "a new version takes over at once (skipWaiting + clientsClaim)");
+    check(swText.includes("push-sw.js"), "daily reminders still load in the service worker");
+    const asset = (html.match(/assets\/[^"']+\.js/) || [])[0];
+    if (asset) {
+      const a = await fetch(base + "/" + asset);
+      check(/immutable/.test(a.headers.get("cache-control") || ""), "hashed page files are cached long", a.headers.get("cache-control"));
+    }
+  }
+
   section("Word games (Шарики, Минута слов)");
   const gw = await anon.req("GET", "/api/words");
   const playable = (gw.data || []).filter((w) => w.latinPamiri && w.latinPamiri.trim().length <= 12 && !/\s/.test(w.latinPamiri.trim()) && w.russian);
