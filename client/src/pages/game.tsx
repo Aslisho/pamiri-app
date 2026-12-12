@@ -449,7 +449,7 @@ export default function GamePage() {
                 <button
                   key={l}
                   onClick={() => type(l)}
-                  className={`btn-3d btn-snow h-12 !rounded-xl word-text text-xl ${st ? `game-${st}` : ""}`}
+                  className={`btn-3d h-12 !rounded-xl word-text text-xl border-[1.5px] ${st ? `game-${st}` : "btn-snow"}`}
                   data-testid={`game-tile-${l}`}
                 >
                   {l}
