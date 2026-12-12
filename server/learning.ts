@@ -5,6 +5,8 @@
 // same on SQLite and PostgreSQL.
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
+import { expertVerdict, voteWeightSql, knowsSql, isTrusted, TRUSTED } from "./experts";
+import { sourceSummary } from "./sources";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -324,7 +326,9 @@ export const CONSENSUS = {
   /** Share of the community active in the last 30 days whose votes are needed */
   quorumShare: 0.15,
   minVotes: 3,
-  maxVotes: 30,
+  /** Was 30: with ~370 active people no word could reach it, so nothing was
+   *  decided after 6 Dec. Lowered to 10 by the owner on 9 Dec 2026. */
+  maxVotes: 10,
   /** Accept when at least this share of votes is "yes" */
   approveShare: 0.75,
   /** Turn down when less than this share is "yes" */
@@ -396,6 +400,15 @@ async function grantCheckerBadges(userId: string) {
   }
 }
 
+/** Level-up: the first time someone becomes a trusted checker they get a badge and XP */
+export const TRUSTED_LEVEL_UP_XP = 50;
+async function crownTrustedChecker(userId: string) {
+  if (await storage.hasBadge(userId, "trusted_checker")) return;
+  if (!(await isTrusted(userId))) return;
+  await storage.createBadge({ userId, badgeType: "trusted_checker" });
+  await awardXp(userId, TRUSTED_LEVEL_UP_XP, "level_up", `🎉 Новый уровень: Знаток языка — ваш голос теперь ×${TRUSTED.weight}`);
+}
+
 /**
  * A word or correction was decided: remember for every voter whether they
  * were right, and give XP to those who were. Safe to call twice.
@@ -404,7 +417,10 @@ export async function settleVoters(
   table: "word_votes" | "suggestion_votes", idCol: string, id: number,
   side: "up" | "down", kind: "word" | "correction", label: string,
 ) {
-  const voters = await storage.sqlAll(`SELECT user_id, vote_type FROM ${table} WHERE ${idCol} = ?`, [id]);
+  // "Пишется иначе" was neither a yes nor a no: it proposed a spelling, which is
+  // decided on its own. It is never counted as a miss (it would hurt accuracy and trust).
+  const voters = await storage.sqlAll(
+    `SELECT user_id, vote_type FROM ${table} WHERE ${idCol} = ? AND (reason IS NULL OR reason <> 'spelling')`, [id]);
   const now = new Date().toISOString();
   for (const v of voters) {
     const matched = v.vote_type === side;
@@ -419,23 +435,65 @@ export async function settleVoters(
         side === "up" ? `Сообщество согласилось с вами: ${label}` : `Сообщество согласилось убрать: ${label}`);
     }
     await grantCheckerBadges(v.user_id);
+    await crownTrustedChecker(v.user_id);
   }
+}
+
+/**
+ * The crowd alone can't decide: at least one native speaker or trusted checker
+ * must have voted the winning way (owner, 9 Dec 2026: excited newcomers vote on
+ * words they don't know). Experts still decide on their own.
+ */
+export function needsKnower(d: Decision, knowers: { up: number; down: number }): Decision {
+  if (d === "approved" && knowers.up === 0) return "pending";
+  if (d === "rejected" && knowers.down === 0) return "pending";
+  return d;
+}
+
+/**
+ * Dictionary points are evidence, not a voter: a word or correction is accepted
+ * only when at least one person also said yes.
+ */
+export function needsPerson(d: Decision, peopleUp: number): Decision {
+  return d === "approved" && peopleUp === 0 ? "pending" : d;
+}
+
+export type SettleOptions = {
+  /** Only accept, never turn down (used when re-checking the waiting list at start-up) */
+  approveOnly?: boolean;
+};
+
+/** A trusted expert's vote decides at once; otherwise the community's votes do */
+async function withExperts(
+  community: Decision, table: "word_votes" | "suggestion_votes", idCol: "word_id" | "suggestion_id", id: number,
+  opts: SettleOptions,
+): Promise<Decision> {
+  const expert = await expertVerdict(table, idCol, id);
+  const decision: Decision = expert === "up" ? "approved" : expert === "down" ? "rejected" : community;
+  return opts.approveOnly && decision === "rejected" ? "pending" : decision;
 }
 
 /**
  * Check a pending community word after a vote. Applies the decision exactly once,
  * even when many votes arrive at the same moment.
  */
-export async function settleWord(wordId: number, onApproved: (w: Word) => Promise<void>): Promise<Decision> {
+export async function settleWord(wordId: number, onApproved: (w: Word) => Promise<void>, opts: SettleOptions = {}): Promise<Decision> {
   const word = await storage.getWordById(wordId);
   if (!word || word.verified) return word?.verified ? "approved" : "pending";
+  if (word.source === "rejected") return "rejected";
   const votes = await storage.sqlAll(
-    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
-     FROM word_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.word_id = ? GROUP BY v.vote_type`, [wordId]);
-  const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
+    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c,
+            SUM(CASE WHEN ${knowsSql()} THEN 1 ELSE 0 END) AS k
+     FROM word_votes v LEFT JOIN users u ON u.id = v.user_id
+     WHERE v.word_id = ? AND (v.reason IS NULL OR v.reason <> 'spelling') GROUP BY v.vote_type`, [wordId]);
+  // A dictionary match is evidence too: it adds points and counts as someone who knows
+  const source = await sourceSummary(word.latinPamiri, word.russian);
+  const up = num(votes.find((v: any) => v.vote_type === "up")?.c) + source.points;
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
+  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k) + (source.points > 0 ? 1 : 0), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
-  const decision = decide(up, down, required);
+  const peopleUp = num(votes.find((v: any) => v.vote_type === "up")?.c);
+  const decision = await withExperts(needsPerson(needsKnower(decide(up, down, required), knowers), peopleUp), "word_votes", "word_id", wordId, opts);
   if (decision === "approved") {
     const claimed = await storage.sqlRun("UPDATE words SET verified = 1 WHERE id = ? AND verified = 0", [wordId]);
     if (claimed === 1) {
@@ -444,25 +502,33 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
     }
   } else if (decision === "rejected") {
     // Reward first, then remove the word and its votes
+    // Kept as "not confirmed" (owner plan, 9 Dec 2026): hidden from lessons and
+    // the waiting list, but not deleted, so it can come back with new evidence
     const stillThere = await storage.sqlRun("UPDATE words SET source = 'rejected' WHERE id = ? AND verified = 0 AND source <> 'rejected'", [wordId]);
     if (stillThere === 1) {
       await settleVoters("word_votes", "word_id", wordId, "down", "word", word.latinPamiri);
-      await storage.deleteWord(wordId);
+      await closeCorrectionsOf(wordId);
     }
   }
   return decision;
 }
 
-export async function settleSuggestion(suggestionId: number, onApproved: () => Promise<void>): Promise<Decision> {
+export async function settleSuggestion(suggestionId: number, onApproved: () => Promise<void>, opts: SettleOptions = {}): Promise<Decision> {
   const s = await storage.getSuggestionById(suggestionId);
   if (!s || s.status !== "pending") return "pending";
   const votes = await storage.sqlAll(
-    `SELECT v.vote_type, SUM(CASE WHEN u.speaker_level = 'native' THEN ${CONSENSUS.nativeWeight} ELSE 1 END) AS c
-     FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id WHERE v.suggestion_id = ? GROUP BY v.vote_type`, [suggestionId]);
-  const up = num(votes.find((v: any) => v.vote_type === "up")?.c);
+    `SELECT v.vote_type, SUM(${voteWeightSql(CONSENSUS.nativeWeight)}) AS c,
+            SUM(CASE WHEN ${knowsSql()} THEN 1 ELSE 0 END) AS k
+     FROM suggestion_votes v LEFT JOIN users u ON u.id = v.user_id
+     WHERE v.suggestion_id = ? AND (v.reason IS NULL OR v.reason <> 'spelling') GROUP BY v.vote_type`, [suggestionId]);
+  // A dictionary match is evidence too: it adds points and counts as someone who knows
+  const source = await sourceSummary(s.latinPamiri, s.russian);
+  const up = num(votes.find((v: any) => v.vote_type === "up")?.c) + source.points;
   const down = num(votes.find((v: any) => v.vote_type === "down")?.c);
+  const knowers = { up: num(votes.find((v: any) => v.vote_type === "up")?.k) + (source.points > 0 ? 1 : 0), down: num(votes.find((v: any) => v.vote_type === "down")?.k) };
   const { required } = await requiredVotes();
-  const decision = decide(up, down, required);
+  const peopleUp = num(votes.find((v: any) => v.vote_type === "up")?.c);
+  const decision = await withExperts(needsPerson(needsKnower(decide(up, down, required), knowers), peopleUp), "suggestion_votes", "suggestion_id", suggestionId, opts);
   if (decision === "approved") {
     await onApproved();
     await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "up", "correction", s.latinPamiri);
@@ -471,6 +537,11 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
     if (claimed === 1) await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "down", "correction", s.latinPamiri);
   }
   return decision;
+}
+
+/** A word that was turned down: its open corrections can't be decided any more */
+export async function closeCorrectionsOf(wordId: number) {
+  await storage.sqlRun("UPDATE word_suggestions SET status = 'rejected' WHERE word_id = ? AND status = 'pending'", [wordId]);
 }
 
 /** Mark a suggestion as taken; returns false if someone else already applied it */
