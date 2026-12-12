@@ -419,6 +419,19 @@
 .chorkhona-spin     { animation: chorkhona-spin 90s linear infinite; transform-box: fill-box; transform-origin: center; }
 .chorkhona-spin-rev { animation: chorkhona-spin 70s linear infinite reverse; transform-box: fill-box; transform-origin: center; }
 
+/* "Угадай слово" game: tiles pop when typed, flip when checked, row shakes on a short guess */
+@keyframes game-pop { 0% { transform: scale(1); } 45% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes game-flip { 0% { transform: rotateX(0); } 50% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+@keyframes game-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@keyframes game-win { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-10px); } }
+.game-pop { animation: game-pop .14s ease-out; }
+.game-flip { animation: game-flip .5s ease-in-out both; }
+.game-shake { animation: game-shake .4s ease-in-out; }
+.game-win { animation: game-win .5s ease-in-out both; }
+.game-correct { background: linear-gradient(135deg, #fb923c, #f59e0b); color: #1a0d03; border-color: transparent !important; box-shadow: 0 0 16px rgba(249,115,22,.45); }
+.game-present { background: #8b5cf6; color: #fff; border-color: transparent !important; box-shadow: 0 0 14px rgba(139,92,246,.4); }
+.game-absent { background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); border-color: transparent !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

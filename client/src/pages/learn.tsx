@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Link } from "wouter";
 import { InstallBar } from "@/components/InstallApp";
 import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -891,6 +892,15 @@ function Trail(props: {
           </button>
         )}
         {newsOpen && latestNews?.content && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line">{latestNews.content}</p>}
+        {/* Today's word game */}
+        <Link href="/game">
+          <span className="mt-2 w-full flex items-center gap-2 text-left text-sm cursor-pointer" data-testid="link-learn-game">
+            <span className="w-4 h-4 rounded-[4px] game-correct shrink-0" aria-hidden="true" />
+            <span className="font-bold">Угадай слово дня</span>
+            <span className="text-muted-foreground truncate">· 6 попыток</span>
+            <span className="ml-auto text-primary font-black" aria-hidden="true">→</span>
+          </span>
+        </Link>
         {/* Put Deve on the phone's home screen */}
         <InstallBar />
       </div>

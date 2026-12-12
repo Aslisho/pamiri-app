@@ -109,6 +109,22 @@ export default function LandingPage() {
           </div>
         )}
 
+        {/* Today's word game: open to everyone, no sign-in needed */}
+        <Link href="/game">
+          <div className="tile mt-4 px-4 py-3 flex items-center gap-3 cursor-pointer border-primary/50 shadow-[0_0_22px_rgba(249,115,22,.18)]" data-testid="link-landing-game">
+            <span className="flex gap-1" aria-hidden="true">
+              {["game-correct", "game-present", "game-absent"].map((c, i) => (
+                <span key={c} className={`w-6 h-6 rounded-md border-2 ${c} flex items-center justify-center word-text text-[13px]`}>{"dev"[i]}</span>
+              ))}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display font-black text-[15px]">Угадай слово дня</span>
+              <span className="block text-sm text-muted-foreground">Шугнанское слово за 6 попыток</span>
+            </span>
+            <span className="text-primary font-black text-lg" aria-hidden="true">→</span>
+          </div>
+        </Link>
+
         <div className="mt-auto pt-7 space-y-3">
           <Link href="/login">
             <button className="btn-3d btn-apricot w-full h-14 text-base font-display font-black" data-testid="button-start">

@@ -27,6 +27,7 @@ const RanksPage = lazyPage(() => import("@/pages/ranks"));
 const ProfilePage = lazyPage(() => import("@/pages/profile"));
 const ModPage = lazyPage(() => import("@/pages/mod"));
 const WordsPage = lazyPage(() => import("@/pages/words"));
+const GamePage = lazyPage(() => import("@/pages/game"));
 
 function PageFallback() {
   return (
@@ -55,6 +56,7 @@ const Ranks = lazyWrap(RanksPage);
 const Profile = lazyWrap(ProfilePage);
 const Mod = lazyWrap(ModPage);
 const Words = lazyWrap(WordsPage);
+const Game = lazyWrap(GamePage);
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
@@ -83,6 +85,7 @@ function AppRouter() {
         <Route path="/login" component={LoginPage} />
         <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={Dictionary} />
+        <Route path="/game" component={Game} />
         <Route><Redirect to="/" /></Route>
       </Switch>
     );
@@ -101,6 +104,7 @@ function AppRouter() {
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />
         <Route path="/mod" component={Mod} />
+        <Route path="/game" component={Game} />
         <Route component={NotFound} />
       </Switch>
       <BottomNav />
