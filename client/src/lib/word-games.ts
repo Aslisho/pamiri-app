@@ -101,7 +101,7 @@ export function gameLink(path: string) {
 // page, and comes back to the game they wanted once signed in.
 const RETURN_KEY = "deve-after-login";
 const MODE_KEY = "deve-login-mode";
-const GAME_PATHS = ["/games", "/balloons", "/challenge"];
+const GAME_PATHS = ["/games", "/balloons", "/challenge", "/snake"];
 
 export function goToLoginThenBack(path: string, mode: "register" | "login") {
   try {
