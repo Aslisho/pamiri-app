@@ -13,6 +13,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
+import { ScriptSetting } from "@/components/ScriptSetting";
 import { InstallRow } from "@/components/InstallApp";
 import { FeedbackButton } from "@/components/FeedbackDialog";
 import { AboutYouDialog, useAbout, SPEAKER_OPTIONS, PLACE_EN } from "@/components/AboutYouDialog";
@@ -236,6 +237,7 @@ export default function ProfilePage() {
 
       <h3 className="text-sm font-semibold pt-2">{tr("Настройки", "Settings")}</h3>
       <InstallRow />
+      <ScriptSetting />
       <StudySettings />
 
       <AboutYouEntry />

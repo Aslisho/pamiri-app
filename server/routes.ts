@@ -24,6 +24,8 @@ import {
 } from "./security";
 import { endUserSessions } from "./sessions";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
+import { registerCyrillicRoutes, autoCyrillicOn } from "./cyrillic";
+import { shugniFor } from "@shared/cyrillic";
 import { migrateExperts, registerExpertRoutes } from "./experts";
 import { migrateSources, registerSourceRoutes, startSourceLookups, dictForm } from "./sources";
 import { migrateWordSystem, registerWordSystemRoutes, startFormSettling, suggestionKind, markVariant, applyVariant, DOWN_REASONS } from "./wordSystem";
@@ -239,6 +241,7 @@ export async function registerRoutes(
   });
   registerCommunityRoutes(app, { requireAuth, requireModerator });
   registerEmojiRoutes(app, { requireModerator });
+  registerCyrillicRoutes(app, { requireModerator });
   registerExpertRoutes(app, { requireAuth, requireModerator });
   registerSourceRoutes(app);
   registerWordSystemRoutes(app, { requireAuth });
@@ -958,7 +961,8 @@ export async function registerRoutes(
     const quizWords = picks.map((p) => p.word);
 
     const emojiOf = await emojiResolver();
-    const shugniOf = (w: Word) => (script === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri);
+    const autoCyrillic = await autoCyrillicOn();
+    const shugniOf = (w: Word) => shugniFor(w, script, autoCyrillic);
     const meaningOf = (w: Word) => ({ russian: w.russian, tajik: w.tajik, english: w.english });
     const shuffle = <T,>(a: T[]) => [...a].sort(() => Math.random() - 0.5);
     const withPicture = pool.filter((w) => emojiOf(w));

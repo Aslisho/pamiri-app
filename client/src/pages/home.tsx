@@ -10,6 +10,7 @@ import { getXpForNextLevel, getXpForLevel, getCategoryName, type Word } from "@s
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
+import { useShugni } from "@/hooks/use-shugni";
 import { tr } from "@/lib/translations";
 
 
@@ -96,7 +97,7 @@ export default function HomePage() {
     ? ((totalXp - xpForCurrent) / (xpForNext - xpForCurrent)) * 100
     : 100;
 
-  const script = user.preferredScript;
+  const shugni = useShugni();
 
   // Next recommended category
   const nextCategory = categories?.find((c: any) => c.unlocked && c.wordCount >= 4);
@@ -223,9 +224,7 @@ export default function HomePage() {
               {!flipped ? (
                 <>
                   <p className="text-2xl font-bold">
-                    {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                      ? wordOfTheDay.cyrillicPamiri
-                      : wordOfTheDay.latinPamiri)}
+                    {cap(shugni.show(wordOfTheDay))}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">{t("home.tapToFlip")}</p>
                 </>
@@ -238,9 +237,7 @@ export default function HomePage() {
                     <p className="text-sm text-muted-foreground mt-0.5">{wordOfTheDay.tajik}</p>
                   )}
                   <p className="text-xs text-muted-foreground mt-1">
-                    {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                      ? wordOfTheDay.cyrillicPamiri
-                      : wordOfTheDay.latinPamiri)}
+                    {cap(shugni.show(wordOfTheDay))}
                   </p>
                 </>
               )}

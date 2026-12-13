@@ -11,6 +11,7 @@ import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { Barsik, type Mood } from "@/components/Barsik";
 import { Chorkhona } from "@/components/Chorkhona";
 import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
+import { useShugni } from "@/hooks/use-shugni";
 import { tr, isEnglish } from "@/lib/translations";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
@@ -234,7 +235,8 @@ export default function LearnPage() {
 
   // ── Helpers ──────────────────────────────────────────────────────
   const norm = (s: string) => (s || "").trim().normalize("NFC").toLowerCase();
-  const shugni = (w: Word) => (user?.preferredScript === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri);
+  const shugniScript = useShugni();
+  const shugni = (w: Word) => shugniScript.show(w);
   const busy = startQuizMutation.isPending || startMatchMutation.isPending || introMutation.isPending;
 
   const exitToTrail = () => { setConfirmExit(false); setQuizResult(null); setView("trail"); };
@@ -382,8 +384,8 @@ export default function LearnPage() {
             <span className="mono-label">{tr("Шугнанский", "Shugni")} · {introIndex + 1} {tr("из", "of")} {introWords.length}</span>
             {w.emoji && <p className="text-[64px] leading-none mt-3 select-none" aria-hidden="true">{w.emoji}</p>}
             <p className="word-text text-[44px] leading-[1.05] mt-2 lang-sh break-words">{shugni(w)}</p>
-            {user.preferredScript !== "cyrillic" && w.cyrillicPamiri && (
-              <p className="text-muted-foreground font-semibold mt-1">{w.cyrillicPamiri}</p>
+            {shugniScript.other(w) && (
+              <p className="text-muted-foreground font-semibold mt-1">{shugniScript.other(w)}</p>
             )}
           </div>
           {introRevealed ? (
