@@ -96,7 +96,7 @@ export function AboutYouDialog({ initial, onDone }: { initial?: About; onDone: (
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm font-semibold">{tr("Откуда вы или ваша семья?", "Where are you or your family from?")} <span className="text-[11px] font-normal text-muted-foreground">{tr("видит только модератор", "only moderators see this")}</span></p>
+            <p className="text-sm font-semibold">{tr("Откуда вы или ваша семья?", "Where are you or your family from?")} <span className="text-xs font-normal text-muted-foreground">{tr("видит только модератор", "only moderators see this")}</span></p>
             <div className="flex flex-wrap gap-1.5">
               {[...PLACES, "other"].map((p) => (
                 <button

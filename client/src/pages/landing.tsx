@@ -86,7 +86,7 @@ export default function LandingPage() {
               style={{ left: `${o.x}%`, top: `${o.y}%` }}
             >
               <span className={`block word-text text-[13px] leading-tight ${i === lit ? "text-flame" : "text-foreground/85"}`}>{o.sgh}</span>
-              {i === lit && <span className="block text-[11px] text-muted-foreground font-medium">{tr(o.ru, o.en)}</span>}
+              {i === lit && <span className="block text-xs text-muted-foreground font-medium">{tr(o.ru, o.en)}</span>}
             </div>
           ))}
           <div className="absolute right-0 bottom-[-8px]">
@@ -141,7 +141,7 @@ export default function LandingPage() {
         </Link>
 
         <div className="mt-auto pt-7 space-y-3">
-          <Link href="/login">
+          <Link href="/signup">
             <button className="btn-3d btn-apricot w-full h-14 text-base font-display font-black" data-testid="button-start">
               {tr("Учить шугнанский", "Learn Shugni")}
             </button>

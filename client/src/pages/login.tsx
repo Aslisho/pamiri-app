@@ -31,15 +31,16 @@ function loginErrorText(err: Error, fallback: string): string {
   return text && text.length < 300 ? text : fallback;
 }
 
-export default function LoginPage() {
+// Sign in and sign up (simplified 10 Dec 2026: two big choices at the top,
+// fewer fields, plain words). #/signup opens straight on "Я здесь впервые".
+export default function LoginPage({ startMode }: { startMode?: "login" | "register" }) {
   const [, navigate] = useHashLocation();
   const { setUser } = useUser();
-  const [mode, setMode] = useState<"login" | "register">(takeLoginMode);
+  const [mode, setMode] = useState<"login" | "register">(() => { const m = takeLoginMode(); return startMode ?? m; });
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [script, setScript] = useState<"latin" | "cyrillic">("latin");
   const [error, setError] = useState<string | null>(null);
 
   const loginMutation = useMutation({
@@ -67,7 +68,7 @@ export default function LoginPage() {
         displayName: displayName.trim() || username.trim(),
         password,
         preferredLanguage: "ru",
-        preferredScript: script,
+        preferredScript: "latin",
         ...(email.trim() ? { email: email.trim() } : {}),
       });
       return res.json();
@@ -87,7 +88,7 @@ export default function LoginPage() {
   // Cyrillic or too-short username is explained before the form is sent
   const usernameProblem =
     mode !== "register" || username.trim().length === 0 ? null
-    : !/^[A-Za-z0-9_.-]+$/.test(username.trim()) ? tr("Только латинские буквы, цифры и _ . - (без пробелов)", "Only Latin letters, numbers and _ . - (no spaces)")
+    : !/^[A-Za-z0-9_.-]+$/.test(username.trim()) ? tr("Только английские буквы и цифры, без пробелов. Например: farida77", "Only English letters and numbers, no spaces. For example: farida77")
     : username.trim().length < 3 ? tr("Минимум 3 символа", "At least 3 characters")
     : username.trim().length > 32 ? tr("Максимум 32 символа", "At most 32 characters")
     : null;
@@ -112,25 +113,57 @@ export default function LoginPage() {
           <Barsik mood={mode === "login" ? "happy" : "cheer"} size={92} />
           <div className="relative tile flex-1 px-4 py-3 mb-6">
             <span className="absolute -left-[7px] bottom-4 w-3 h-3 rotate-45 bg-card border-l-2 border-b-2 border-border" aria-hidden="true" />
-            <p className="font-display font-bold text-base leading-tight">{mode === "login" ? tr("С возвращением!", "Welcome back!") : tr("Давайте знакомиться", "Let's get to know you")}</p>
-            <p className="text-sm text-muted-foreground font-semibold">{mode === "login" ? tr("Тропа ждёт вас.", "The trail is waiting for you.") : tr("Аккаунт нужен, чтобы сохранять путь.", "An account keeps your progress saved.")}</p>
+            <p className="font-display font-bold text-base leading-tight">{mode === "login" ? tr("С возвращением!", "Welcome back!") : tr("Привет! Я Барсик 🐾", "Hi! I'm Barsik 🐾")}</p>
+            <p className="text-sm text-muted-foreground font-semibold">{mode === "login" ? tr("Введите имя и пароль.", "Enter your name and password.") : tr("Придумайте имя и пароль — и начнём учить шугнанский.", "Pick a name and a password, and let's start learning Shugni.")}</p>
           </div>
         </div>
 
         <Card>
           <CardContent className="pt-6 space-y-5">
+            {/* Two big choices instead of a small link at the bottom */}
+            <div className="grid grid-cols-2 gap-1 bg-muted rounded-2xl p-1" role="tablist">
+              {([["register", tr("Я здесь впервые", "I'm new here")], ["login", tr("У меня есть аккаунт", "I have an account")]] as const).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m}
+                  data-testid={`tab-${m}`}
+                  onClick={() => { setMode(m); setError(null); }}
+                  className={`rounded-xl py-2.5 px-1 text-sm font-extrabold leading-tight transition-colors ${mode === m ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Name to show - register only, the first and friendliest question */}
+            {mode === "register" && (
+              <div className="space-y-1.5">
+                <label htmlFor="display-name" className="text-base font-bold">{tr("Как вас зовут?", "What's your name?")}</label>
+                <Input
+                  id="display-name"
+                  placeholder={tr("Например: Фарида", "For example: Farida")}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="h-12 text-base"
+                  data-testid="input-display-name"
+                />
+              </div>
+            )}
+
             {/* Username */}
             <div className="space-y-1.5">
-              <label htmlFor="username" className="text-sm font-medium">
-                {mode === "register" ? tr("Имя пользователя", "Username") : tr("Имя пользователя или email", "Username or email")}
+              <label htmlFor="username" className="text-base font-bold">
+                {mode === "register" ? tr("Придумайте имя для входа", "Pick a name to log in with") : tr("Имя для входа или email", "Login name or email")}
               </label>
               <Input
                 id="username"
                 data-testid="input-username"
-                placeholder={mode === "register" ? tr("Например: aslisho_99", "For example: aslisho_99") : tr("Введите имя пользователя или email", "Enter your username or email")}
+                placeholder={mode === "register" ? tr("Например: farida77", "For example: farida77") : tr("Ваше имя для входа", "Your login name")}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className={`h-11 ${usernameProblem ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                className={`h-12 text-base ${usernameProblem ? "border-destructive focus-visible:ring-destructive" : ""}`}
                 autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -141,90 +174,46 @@ export default function LoginPage() {
               />
               {mode === "register" && (
                 <p id="username-hint" className={`text-xs ${usernameProblem ? "text-destructive font-semibold" : "text-muted-foreground"}`}>
-                  {usernameProblem ?? tr("Латинские буквы, цифры и _ . - · от 3 символов", "Latin letters, numbers and _ . - · 3 characters or more")}
+                  {usernameProblem ?? tr("Английскими буквами, можно с цифрами. Запишите его, чтобы не забыть.", "English letters, numbers are fine. Write it down so you don't forget.")}
                 </p>
               )}
             </div>
 
-            {/* Display Name - register only */}
-            {mode === "register" && (
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">{tr("Отображаемое имя", "Display name")}</label>
-                <Input
-                  placeholder={tr("Как вас называть? (необязательно)", "What should we call you? (optional)")}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="h-11"
-                />
-              </div>
-            )}
-
             {/* Email - register only, optional */}
             {mode === "register" && (
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">
-                  Email <span className="text-muted-foreground font-normal">{tr("(необязательно)", "(optional)")}</span>
+                <label className="text-base font-bold">
+                  Email <span className="text-muted-foreground font-normal text-sm">{tr("(можно пропустить)", "(you can skip it)")}</span>
                 </label>
                 <Input
                   type="email"
-                  placeholder={tr("Для напоминаний о серии", "For streak reminders")}
+                  placeholder={tr("Поможет, если забудете пароль", "Helps if you forget your password")}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-11"
+                  className="h-12 text-base"
                 />
               </div>
             )}
 
             {/* Password */}
             <div className="space-y-1.5">
-              <label htmlFor="password" className="text-sm font-medium">{tr("Пароль", "Password")}</label>
+              <label htmlFor="password" className="text-base font-bold">{mode === "register" ? tr("Придумайте пароль", "Pick a password") : tr("Пароль", "Password")}</label>
               <Input
                 id="password"
                 data-testid="input-password"
                 type="password"
                 autoComplete={mode === "register" ? "new-password" : "current-password"}
-                placeholder={mode === "register" ? tr("Минимум 6 символов", "At least 6 characters") : tr("Введите пароль", "Enter your password")}
+                placeholder={mode === "register" ? tr("Не меньше 6 букв или цифр", "At least 6 letters or numbers") : tr("Ваш пароль", "Your password")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="h-11"
+                className="h-12 text-base"
                 onKeyDown={(e) => e.key === "Enter" && canSubmit && handleSubmit()}
               />
             </div>
 
-            {/* Script Selection - register only */}
-            {mode === "register" && (
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  {tr("Шугнанское письмо", "Shugni script")}
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={script === "latin" ? "default" : "secondary"}
-                    size="sm"
-                    onClick={() => setScript("latin")}
-                    data-testid="script-latin"
-                    className="h-9"
-                  >
-                    {tr("Латиница", "Latin")}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={script === "cyrillic" ? "default" : "secondary"}
-                    size="sm"
-                    onClick={() => setScript("cyrillic")}
-                    data-testid="script-cyrillic"
-                    className="h-9"
-                  >
-                    {tr("Кириллица", "Cyrillic")}
-                  </Button>
-                </div>
-              </div>
-            )}
-
             {/* Error */}
             {error && (
-              <p className="text-destructive text-xs text-center" data-testid="login-error">
+              <p className="text-destructive text-sm font-semibold text-center" data-testid="login-error">
                 {error}
               </p>
             )}
@@ -236,40 +225,14 @@ export default function LoginPage() {
               disabled={!canSubmit || isPending}
               onClick={handleSubmit}
             >
-              {isPending ? tr("Секунду…", "One moment…") : mode === "login" ? tr("Войти", "Log in") : tr("Создать аккаунт", "Create account")}
+              {isPending ? tr("Секунду…", "One moment…") : mode === "login" ? tr("Войти", "Log in") : tr("Начать! 🚀", "Let's go! 🚀")}
             </button>
 
-            {/* Toggle mode */}
-            <p className="text-center text-sm text-muted-foreground">
-              {mode === "login" ? (
-                <>
-                  {tr("Нет аккаунта?", "No account?")}{" "}
-                  <button
-                    type="button"
-                    className="text-primary underline-offset-4 hover:underline font-extrabold"
-                    onClick={() => { setMode("register"); setError(null); }}
-                  >
-                    {tr("Зарегистрироваться", "Sign up")}
-                  </button>
-                </>
-              ) : (
-                <>
-                  {tr("Уже есть аккаунт?", "Already have an account?")}{" "}
-                  <button
-                    type="button"
-                    className="text-primary underline-offset-4 hover:underline font-extrabold"
-                    onClick={() => { setMode("login"); setError(null); }}
-                  >
-                    {tr("Войти", "Log in")}
-                  </button>
-                </>
-              )}
-            </p>
           </CardContent>
         </Card>
 
         {/* Trouble signing in? Message the owner without an account */}
-        <FeedbackButton variant="link" className="mt-3" />
+        <FeedbackButton variant="link" />
       </div>
     </div>
   );

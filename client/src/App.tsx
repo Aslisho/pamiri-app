@@ -92,7 +92,8 @@ function AppRouter() {
     return (
       <Switch>
         <Route path="/" component={Landing} />
-        <Route path="/login" component={LoginPage} />
+        <Route path="/login">{() => <LoginPage />}</Route>
+        <Route path="/signup">{() => <LoginPage startMode="register" />}</Route>
         <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={Dictionary} />
         {/* Games open only after sign-up */}
