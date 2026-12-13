@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState, useEffect, type ComponentType } from "react";
+import { Suspense, useState, useEffect, type ComponentType } from "react";
+import { lazyPage } from "@/lib/lazyPage";
 import { Switch, Route, Router, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -8,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { UserProvider, useUser } from "@/contexts/UserContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { Onboarding, hasCompletedOnboarding } from "@/components/Onboarding";
@@ -16,20 +18,27 @@ import { AboutYouDialog, useAbout } from "@/components/AboutYouDialog";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
+import { tr } from "@/lib/translations";
 
-const LandingPage = lazy(() => import("@/pages/landing"));
-const LearnPage = lazy(() => import("@/pages/learn"));
-const AddPage = lazy(() => import("@/pages/add"));
-const DictionaryPage = lazy(() => import("@/pages/dictionary"));
-const RanksPage = lazy(() => import("@/pages/ranks"));
-const ProfilePage = lazy(() => import("@/pages/profile"));
-const ModPage = lazy(() => import("@/pages/mod"));
-const WordsPage = lazy(() => import("@/pages/words"));
+// lazyPage, not React.lazy: after a new release it reloads instead of crashing
+const LandingPage = lazyPage(() => import("@/pages/landing"));
+const LearnPage = lazyPage(() => import("@/pages/learn"));
+const AddPage = lazyPage(() => import("@/pages/add"));
+const DictionaryPage = lazyPage(() => import("@/pages/dictionary"));
+const RanksPage = lazyPage(() => import("@/pages/ranks"));
+const ProfilePage = lazyPage(() => import("@/pages/profile"));
+const ModPage = lazyPage(() => import("@/pages/mod"));
+const WordsPage = lazyPage(() => import("@/pages/words"));
+const GamesPage = lazyPage(() => import("@/pages/games"));
+const BalloonsPage = lazyPage(() => import("@/pages/balloons"));
+const ChallengePage = lazyPage(() => import("@/pages/challenge"));
+const WhatsNewPage = lazyPage(() => import("@/pages/whats-new"));
+const GamesLockedPage = lazyPage(() => import("@/pages/games-locked"));
 
 function PageFallback() {
   return (
     <div className="pt-16 pb-20 px-4 max-w-lg mx-auto">
-      <div className="pt-4 text-sm text-muted-foreground">Загрузка…</div>
+      <div className="pt-4 text-sm text-muted-foreground">{tr("Загрузка…", "Loading…")}</div>
     </div>
   );
 }
@@ -53,6 +62,11 @@ const Ranks = lazyWrap(RanksPage);
 const Profile = lazyWrap(ProfilePage);
 const Mod = lazyWrap(ModPage);
 const Words = lazyWrap(WordsPage);
+const Games = lazyWrap(GamesPage);
+const Balloons = lazyWrap(BalloonsPage);
+const Challenge = lazyWrap(ChallengePage);
+const WhatsNew = lazyWrap(WhatsNewPage);
+const GamesLocked = lazyWrap(GamesLockedPage);
 
 function AppRouter() {
   const { isLoggedIn, isLoading } = useUser();
@@ -68,7 +82,7 @@ function AppRouter() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" aria-label="Загрузка">
+      <div className="min-h-screen flex items-center justify-center" aria-label={tr("Загрузка", "Loading")}>
         <div className="w-10 h-10 border-[5px] border-primary border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -81,6 +95,11 @@ function AppRouter() {
         <Route path="/login" component={LoginPage} />
         <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={Dictionary} />
+        {/* Games open only after sign-up */}
+        <Route path="/games" component={GamesLocked} />
+        <Route path="/balloons" component={GamesLocked} />
+        <Route path="/challenge" component={GamesLocked} />
+        <Route path="/new" component={WhatsNew} />
         <Route><Redirect to="/" /></Route>
       </Switch>
     );
@@ -99,6 +118,10 @@ function AppRouter() {
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />
         <Route path="/mod" component={Mod} />
+        <Route path="/games" component={Games} />
+        <Route path="/balloons" component={Balloons} />
+        <Route path="/challenge" component={Challenge} />
+        <Route path="/new" component={WhatsNew} />
         <Route component={NotFound} />
       </Switch>
       <BottomNav />
@@ -119,6 +142,7 @@ function App() {
             <TooltipProvider>
               <NightSky />
               <Toaster />
+              <UpdateBanner />
               <Router hook={useHashLocation}>
                 <AppRouter />
               </Router>

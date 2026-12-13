@@ -73,7 +73,8 @@ export async function saveVoteReason(kind: "word" | "correction", itemId: number
     await storage.sqlRun("UPDATE word_votes SET reason = ?, fix = ? WHERE word_id = ? AND user_id = ?",
       [why, spelling || null, itemId, userId]);
   } else {
-    await storage.sqlRun("UPDATE suggestion_votes SET reason = ? WHERE suggestion_id = ? AND user_id = ?", [why, itemId, userId]);
+    // "spelling" on a correction would stop the vote counting (see settleSuggestion): not offered there
+    await storage.sqlRun("UPDATE suggestion_votes SET reason = ? WHERE suggestion_id = ? AND user_id = ?", [why === "spelling" ? "other" : why, itemId, userId]);
   }
 }
 
@@ -96,13 +97,16 @@ async function feedbackFor(kind: "word" | "correction", itemId: number, wordId: 
       if (same) same.count += 1;
       else fixes.push({ text: t, russian: russian.trim(), count: 1 });
     };
-    const voteFixes = await storage.sqlAll("SELECT fix FROM word_votes WHERE word_id = ? AND vote_type = 'down' AND fix IS NOT NULL AND fix <> ''", [itemId]);
+    const voteFixes = await storage.sqlAll("SELECT user_id, fix FROM word_votes WHERE word_id = ? AND vote_type = 'down' AND fix IS NOT NULL AND fix <> ''", [itemId]);
     for (const v of voteFixes) add(v.fix, "");
+    // A "пишется иначе" vote also files the spelling as a correction: count it once
+    const fromVotes = new Set(voteFixes.map((v: any) => `${v.user_id}|${String(v.fix).trim().toLowerCase()}`));
     // Corrections other people proposed for the word while it was waiting
     const word = (await storage.sqlAll("SELECT latin_pamiri, russian FROM words WHERE id = ?", [wordId]))[0];
     const sugg = await storage.sqlAll(
-      "SELECT latin_pamiri, russian FROM word_suggestions WHERE word_id = ? AND status IN ('pending', 'applying', 'disputed')", [wordId]);
+      "SELECT user_id, latin_pamiri, russian FROM word_suggestions WHERE word_id = ? AND status IN ('pending', 'applying', 'disputed')", [wordId]);
     for (const s of sugg) {
+      if (fromVotes.has(`${s.user_id}|${String(s.latin_pamiri).trim().toLowerCase()}`)) continue;
       const ru = word && String(s.russian).trim() !== String(word.russian).trim() ? String(s.russian) : "";
       const sameSpelling = word && String(s.latin_pamiri).trim() === String(word.latin_pamiri).trim();
       if (!sameSpelling || ru) add(s.latin_pamiri, ru);
@@ -241,7 +245,7 @@ export async function loadMyWords(userId: string) {
 
   // Words I added that still exist (waiting or in the dictionary)
   const words = await storage.sqlAll(
-    "SELECT * FROM words WHERE added_by_user_id = ? AND source = 'community'", [userId]);
+    "SELECT * FROM words WHERE added_by_user_id = ? AND source IN ('community', 'rejected')", [userId]);
   const wordVotes = words.length
     ? await storage.sqlAll(
       `SELECT word_id, vote_type, COUNT(*) AS c FROM word_votes WHERE word_id IN (${words.map(() => "?").join(",")}) GROUP BY word_id, vote_type`,
@@ -257,7 +261,16 @@ export async function loadMyWords(userId: string) {
     seenKeys.add(key);
     const d = decided.get(key);
     const live = { latinPamiri: w.latin_pamiri, cyrillicPamiri: w.cyrillic_pamiri || "", russian: w.russian, english: w.english, tajik: w.tajik || "", category: w.category, wordLatin: w.latin_pamiri };
-    if (num(w.verified)) {
+    if (w.source === "rejected") {
+      const oldFeedback = d ? null : await feedbackFor("word", id, id);
+      // Turned down (kept as "not confirmed" since 9 Dec). Older ones have no
+      // record here, but their votes are still there to show what people said.
+      items.push(d ? fromDecision(d, live) : {
+        key, kind: "word", id, wordId: id, ...live, status: "rejected", decidedBy: null, reason: topReason(oldFeedback!), note: "",
+        feedback: oldFeedback!, ...tally(wordVotes, "word_id", id),
+        createdAt: w.created_at, decidedAt: null, isNew: false,
+      });
+    } else if (num(w.verified)) {
       items.push(d ? fromDecision(d, live) : {
         key, kind: "word", id, wordId: id, ...live, status: "approved", decidedBy: null, reason: null, note: "",
         feedback: { reasons: [], fixes: [], comments: [] }, ...tally(wordVotes, "word_id", id),

@@ -286,8 +286,10 @@ export function MyWordsNews({ onOpen }: { onOpen: () => void }) {
  * moderator turns a word or correction down (mode "moderator"). The reason is
  * optional for voters; it goes to the author.
  */
-export function ReasonPicker({ mode, withFix = false, busy = false, submitLabel, onSubmit, onCancel }: {
+export function ReasonPicker({ mode, withFix = false, busy = false, submitLabel, options = REJECT_REASONS, onSubmit, onCancel }: {
   mode: "vote" | "moderator";
+  /** Which reasons to offer (voters get the ones the vote counting knows) */
+  options?: readonly RejectReason[];
   submitLabel?: string;
   withFix?: boolean;
   busy?: boolean;
@@ -296,7 +298,7 @@ export function ReasonPicker({ mode, withFix = false, busy = false, submitLabel,
 }) {
   const [reason, setReason] = useState<RejectReason | null>(null);
   const [extra, setExtra] = useState("");
-  const showInput = mode === "moderator" || (withFix && (reason === "spelling" || reason === "meaning"));
+  const showInput = mode === "moderator" || (withFix && reason === "spelling");
   return (
     <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-2" data-testid="reason-picker">
       <div className="flex items-center justify-between">
@@ -304,7 +306,7 @@ export function ReasonPicker({ mode, withFix = false, busy = false, submitLabel,
         <button onClick={onCancel} aria-label="Отмена"><X size={14} /></button>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {REJECT_REASONS.map((r) => (
+        {options.map((r) => (
           <button
             key={r}
             data-testid={`reason-${r}`}
@@ -322,7 +324,7 @@ export function ReasonPicker({ mode, withFix = false, busy = false, submitLabel,
           value={extra}
           onChange={(e) => setExtra(e.target.value)}
           maxLength={mode === "moderator" ? 300 : 120}
-          placeholder={mode === "moderator" ? "Комментарий для автора (необязательно)" : "Как правильно? (необязательно)"}
+          placeholder={mode === "moderator" ? "Комментарий для автора (необязательно)" : "Как пишете вы?"}
           className="h-9 text-sm bg-background"
           data-testid="reason-extra"
         />
@@ -331,11 +333,11 @@ export function ReasonPicker({ mode, withFix = false, busy = false, submitLabel,
         size="sm"
         variant="destructive"
         className="w-full h-9 text-xs"
-        disabled={busy}
+        disabled={busy || (mode === "vote" && withFix && reason === "spelling" && !extra.trim())}
         onClick={() => onSubmit(reason, extra.trim())}
         data-testid="reason-submit"
       >
-        {submitLabel ?? (mode === "vote" ? (reason ? "Отправить «неверно»" : "Неверно, без причины") : "Не добавлять")}
+        {submitLabel ?? (mode === "vote" ? (reason === "spelling" ? "Предложить написание" : reason ? "Отправить «неверно»" : "Неверно, без причины") : "Не добавлять")}
       </Button>
     </div>
   );

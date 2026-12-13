@@ -12,15 +12,25 @@ import { cap } from "@/lib/utils";
 import { ReviewQueue } from "@/pages/add";
 import { ReasonPicker } from "@/components/MyWords";
 import type { Word, User, WordSuggestion } from "@shared/schema";
+import { tr, isEnglish } from "@/lib/translations";
 
 type Tab = "review" | "suggestions" | "disputed" | "emoji" | "users" | "reports";
+
+const TAB_HELP_EN: Record<Tab, string> = {
+  review: "New words from learners. Add to the dictionary accepts a word at once, without a vote.",
+  suggestions: "Corrections that are still being voted on. You can accept or decline them at once.",
+  disputed: "The community wants to change a dictionary word. Compare the versions and decide what to show.",
+  emoji: "Pictures for words in lessons. A picture is picked by the word's meaning; here you can change or remove it.",
+  users: "Who is in the community: native speakers, where people are from, experts and the list of all learners.",
+  reports: "App errors and messages from learners. Mark the ones that are solved.",
+};
 
 const TAB_HELP: Record<Tab, string> = {
   review: "Новые слова от участников. «Добавить в словарь» принимает слово сразу, без голосования.",
   suggestions: "Исправления, за которые ещё голосуют. Вы можете принять или отклонить их сразу.",
   disputed: "Сообщество хочет изменить словарное слово. Сравните варианты и решите, что показывать.",
   emoji: "Картинки к словам для уроков. Картинка подбирается по значению слова; здесь её можно заменить или убрать.",
-  users: "Кто в сообществе: носители, откуда люди, и список всех участников.",
+  users: "Кто в сообществе: носители, откуда люди, эксперты и список всех участников.",
   reports: "Ошибки в приложении и сообщения от участников. Отметьте решённые.",
 };
 
@@ -31,25 +41,25 @@ export default function ModPage() {
   if (!user || user.role !== "moderator") {
     return (
       <div className="pt-16 pb-20 px-4 max-w-lg mx-auto text-center py-20">
-        <p className="text-muted-foreground">Доступ запрещён</p>
+        <p className="text-muted-foreground">{tr("Доступ запрещён", "Access denied")}</p>
       </div>
     );
   }
 
   const tabs: { id: Tab; label: string; icon: typeof Shield }[] = [
-    { id: "review", label: "Слова", icon: BookOpen },
-    { id: "suggestions", label: "Исправл.", icon: Edit3 },
-    { id: "disputed", label: "Спорные", icon: Scale },
-    { id: "emoji", label: "Эмодзи", icon: Smile },
-    { id: "users", label: "Юзеры", icon: Users },
-    { id: "reports", label: "Отчёты", icon: Inbox },
+    { id: "review", label: tr("Слова", "Words"), icon: BookOpen },
+    { id: "suggestions", label: tr("Исправл.", "Fixes"), icon: Edit3 },
+    { id: "disputed", label: tr("Спорные", "Disputed"), icon: Scale },
+    { id: "emoji", label: tr("Эмодзи", "Emoji"), icon: Smile },
+    { id: "users", label: tr("Юзеры", "Users"), icon: Users },
+    { id: "reports", label: tr("Отчёты", "Reports"), icon: Inbox },
   ];
 
   return (
     <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-4">
       <div className="pt-4 flex items-center gap-2">
         <Shield size={20} className="text-primary" />
-        <h2 className="text-lg font-bold" data-testid="text-mod-title">Панель модератора</h2>
+        <h2 className="text-lg font-bold" data-testid="text-mod-title">{tr("Панель модератора", "Moderator panel")}</h2>
       </div>
 
       {/* Tab switcher */}
@@ -71,13 +81,13 @@ export default function ModPage() {
         ))}
       </div>
 
-      <p className="text-xs text-muted-foreground">{TAB_HELP[activeTab]}</p>
+      <p className="text-xs text-muted-foreground">{(isEnglish() ? TAB_HELP_EN : TAB_HELP)[activeTab]}</p>
 
       {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
       {activeTab === "suggestions" && <SuggestionsTab />}
       {activeTab === "disputed" && <DisputedTab />}
       {activeTab === "emoji" && <EmojiTab />}
-      {activeTab === "users" && <><CommunitySummary /><UsersTab /></>}
+      {activeTab === "users" && <><CommunitySummary /><ExpertsCard /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
   );
@@ -94,14 +104,137 @@ function CommunitySummary() {
   return (
     <Card>
       <CardContent className="pt-4 pb-4 space-y-2 text-sm">
-        <p className="font-semibold">Кто в сообществе</p>
+        <p className="font-semibold">{tr("Кто в сообществе", "Who is in the community")}</p>
         <p className="text-xs text-muted-foreground">
-          Носители: <b className="text-foreground">{l.native ?? 0}</b> · Понимают: <b className="text-foreground">{l.understand ?? 0}</b> · Учат с нуля: <b className="text-foreground">{l.learner ?? 0}</b> · Не ответили: <b className="text-foreground">{l.none ?? 0}</b>
+          {tr("Носители", "Native")}: <b className="text-foreground">{l.native ?? 0}</b> · {tr("Понимают", "Understand")}: <b className="text-foreground">{l.understand ?? 0}</b> · {tr("Учат с нуля", "From zero")}: <b className="text-foreground">{l.learner ?? 0}</b> · {tr("Не ответили", "No answer")}: <b className="text-foreground">{l.none ?? 0}</b>
         </p>
         {data.places.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {data.places.map((p) => (
               <span key={p.place} className="text-[11px] bg-muted rounded-full px-2 py-0.5">{p.place} · {p.count}</span>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ===== TRUSTED EXPERTS: their vote decides a word at once ===== */
+interface ExpertRow { id: string; username: string; displayName: string; hometown: string }
+interface CandidateRow extends ExpertRow { votes: number; decided: number; matched: number }
+interface ApplicationRow extends CandidateRow { note: string; native: boolean }
+
+function ExpertsCard() {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const { data } = useQuery<{
+    experts: (ExpertRow & { addedAt: string })[]; candidates: CandidateRow[]; applications: ApplicationRow[]; trusted: ExpertRow[];
+    trustedRule: { weight: number; native: { decided: number; matchedPercent: number }; other: { decided: number; matchedPercent: number } };
+  }>({
+    queryKey: ["/api/admin/experts"],
+    queryFn: async () => (await apiRequest("GET", "/api/admin/experts")).json(),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/admin/experts"] });
+  const add = useMutation({
+    mutationFn: async (username: string) => (await apiRequest("POST", "/api/admin/experts", { username })).json(),
+    onSuccess: () => { setName(""); setError(""); refresh(); },
+    onError: (e: any) => setError(String(e?.message || tr("Не получилось", "Didn't work")).replace(/^\d+:\s*/, "")),
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/admin/experts/${id}`)).json(),
+    onSuccess: refresh,
+  });
+  const decline = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("POST", `/api/admin/experts/applications/${id}/decline`)).json(),
+    onSuccess: refresh,
+  });
+  if (!data) return null;
+  return (
+    <Card data-testid="experts-card">
+      <CardContent className="pt-4 pb-4 space-y-3 text-sm">
+        <div>
+          <p className="font-semibold">{tr("Эксперты", "Experts")}</p>
+          <p className="text-xs text-muted-foreground">
+            {tr("Голос эксперта решает сразу: 👍 добавляет новое слово или исправление, 👎 убирает его. Люди подают заявку сами в «Слова»; вам остаётся нажать «Принять».", "An expert's vote decides at once: 👍 adds a new word or correction, 👎 removes it. People apply themselves on the Words page; you just tap Accept.")}
+          </p>
+        </div>
+        {data.applications.length > 0 && (
+          <div className="space-y-2" data-testid="expert-applications">
+            <p className="text-xs font-semibold">{tr("Заявки", "Requests")} ({data.applications.length})</p>
+            {data.applications.map((a) => (
+              <div key={a.id} className="rounded-lg bg-muted p-2 space-y-1">
+                <p className="text-xs">
+                  <b>{a.username}</b>{a.native && tr(" · носитель", " · native")}{a.hometown && ` · ${a.hometown}`}
+                  <span className="text-muted-foreground"> · {tr("голосов", "votes")} {a.votes}{a.decided > 0 && tr(`, совпало ${a.matched} из ${a.decided}`, `, matched ${a.matched} of ${a.decided}`)}</span>
+                </p>
+                <p className="text-xs text-muted-foreground whitespace-pre-wrap">{a.note}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" className="h-7 px-3 text-xs" disabled={add.isPending} onClick={() => add.mutate(a.username)} data-testid={`accept-expert-${a.username}`}>
+                    {tr("Принять", "Accept")}
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-3 text-xs" disabled={decline.isPending} onClick={() => decline.mutate(a.id)}>
+                    {tr("Не сейчас", "Not now")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {data.experts.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{tr("Пока нет экспертов.", "No experts yet.")}</p>
+        ) : (
+          <div className="space-y-1">
+            {data.experts.map((x) => (
+              <div key={x.id} className="flex items-center justify-between gap-2" data-testid={`expert-${x.username}`}>
+                <span className="truncate">{x.username}{x.hometown && <span className="text-muted-foreground text-xs"> · {x.hometown}</span>}</span>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-destructive" disabled={remove.isPending}
+                  onClick={() => { if (confirm(tr(`Убрать ${x.username} из экспертов?`, `Remove ${x.username} from experts?`))) remove.mutate(x.id); }}>
+                  {tr("Убрать", "Remove")}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate(name.trim()); }}>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={tr("Имя пользователя", "Username")}
+            className="flex-1 min-w-0 rounded-md border border-border bg-background px-2 py-1 text-sm"
+            data-testid="input-expert-username"
+          />
+          <Button type="submit" size="sm" disabled={add.isPending || !name.trim()} data-testid="button-add-expert">{tr("Добавить", "Add")}</Button>
+        </form>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <div className="space-y-1">
+          <p className="text-xs font-semibold">{tr("Знатоки языка (появляются сами, голос ×5)", "Language experts (appear on their own, vote ×5)")}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {tr(
+              `Носители, у которых не меньше ${data.trustedRule.native.decided} решённых слов и ${data.trustedRule.native.matchedPercent}% совпадений с решением (остальные: ${data.trustedRule.other.decided} слов и ${data.trustedRule.other.matchedPercent}%). Их голос считается за ${data.trustedRule.weight}. Ничего делать не нужно.`,
+              `Native speakers with at least ${data.trustedRule.native.decided} decided words and ${data.trustedRule.native.matchedPercent}% matching the decision (others: ${data.trustedRule.other.decided} words and ${data.trustedRule.other.matchedPercent}%). Their vote counts as ${data.trustedRule.weight}. Nothing to do.`,
+            )}
+          </p>
+          {data.trusted.length === 0
+            ? <p className="text-xs text-muted-foreground">{tr("Пока никого: появятся, когда слова начнут решаться.", "Nobody yet: they'll appear once words start being decided.")}</p>
+            : <div className="flex flex-wrap gap-1">{data.trusted.map((t) => (
+                <span key={t.id} className="text-[11px] bg-muted rounded-full px-2 py-0.5">{t.username}</span>
+              ))}</div>}
+        </div>
+        {data.candidates.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-xs font-semibold">{tr("Носители, которые проверяют больше всех", "Native speakers who check the most")}</p>
+            {data.candidates.slice(0, 10).map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate">
+                  {c.username}{c.hometown && <span className="text-muted-foreground"> · {c.hometown}</span>}
+                  <span className="text-muted-foreground"> · {tr("голосов", "votes")} {c.votes}{c.decided > 0 && tr(`, совпало ${c.matched} из ${c.decided}`, `, matched ${c.matched} of ${c.decided}`)}</span>
+                </span>
+                <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" disabled={add.isPending}
+                  onClick={() => add.mutate(c.username)}>
+                  {tr("Сделать экспертом", "Make expert")}
+                </Button>
+              </div>
             ))}
           </div>
         )}
@@ -149,7 +282,7 @@ function EmojiTab() {
       setDrafts((d) => { const n = { ...d }; delete n[v.id]; return n; });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
     },
-    onError: () => setError("Не сохранилось. Только эмодзи, например 🍞"),
+    onError: () => setError(tr("Не сохранилось. Только эмодзи, например 🍞", "Didn't save. Emoji only, for example 🍞")),
   });
   if (isLoading) return <Skeleton className="h-40 w-full" />;
   const f = filter.trim().toLowerCase();
@@ -159,11 +292,11 @@ function EmojiTab() {
   const withPic = (words || []).filter((w) => w.emoji).length;
   return (
     <div className="space-y-3" data-testid="emoji-tab">
-      <p className="text-sm text-muted-foreground">С картинкой: {withPic} из {(words || []).length}. Слова без картинки учатся только текстом.</p>
+      <p className="text-sm text-muted-foreground">{tr("С картинкой", "With a picture")}: {withPic} {tr("из", "of")} {(words || []).length}. {tr("Слова без картинки учатся только текстом.", "Words without a picture are learned as text only.")}</p>
       <div className="flex gap-2 items-center">
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Поиск слова" className="flex-1 h-10 rounded-lg border-2 border-border bg-card px-3 text-sm" data-testid="input-emoji-filter" />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={tr("Поиск слова", "Search for a word")} className="flex-1 h-10 rounded-lg border-2 border-border bg-card px-3 text-sm" data-testid="input-emoji-filter" />
         <label className="text-xs flex items-center gap-1 whitespace-nowrap">
-          <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> без картинки
+          <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> {tr("без картинки", "no picture")}
         </label>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -181,23 +314,23 @@ function EmojiTab() {
                   value={draft}
                   onChange={(e) => setDrafts((d) => ({ ...d, [w.id]: e.target.value }))}
                   className={`w-16 h-12 text-center text-2xl rounded-lg border-2 bg-card ${valid ? "border-border" : "border-destructive"}`}
-                  aria-label={`Эмодзи для ${w.russian}`}
+                  aria-label={tr(`Эмодзи для ${w.russian}`, `Emoji for ${w.english}`)}
                   data-testid={`input-emoji-${w.id}`}
                 />
                 <div className="min-w-0 flex-1">
                   <p className="font-bold break-words">{w.latinPamiri}</p>
                   <p className="text-xs text-muted-foreground break-words">{w.russian} · {w.english}</p>
-                  {current !== def && <p className="text-[11px] text-muted-foreground">Изменено модератором{def ? ` (было ${def})` : ""}</p>}
+                  {current !== def && <p className="text-[11px] text-muted-foreground">{tr("Изменено модератором", "Changed by a moderator")}{def ? ` (${tr("было", "was")} ${def})` : ""}</p>}
                 </div>
                 <div className="flex flex-col gap-1">
                   {changed && (
                     <Button size="sm" disabled={!valid || save.isPending} onClick={() => save.mutate({ id: w.id, emoji: draft.trim() })} data-testid={`button-save-emoji-${w.id}`}>
-                      Сохранить
+                      {tr("Сохранить", "Save")}
                     </Button>
                   )}
                   {!changed && current !== def && (
                     <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ id: w.id, emoji: null })}>
-                      Вернуть
+                      {tr("Вернуть", "Restore")}
                     </Button>
                   )}
                 </div>
@@ -229,14 +362,14 @@ function DisputedTab() {
   if (!data || data.length === 0) {
     return (
       <p className="text-sm text-muted-foreground text-center py-10">
-        Спорных слов нет. Сюда попадают исправления словарных слов, за которые проголосовало сообщество.
+        {tr("Спорных слов нет. Сюда попадают исправления словарных слов, за которые проголосовало сообщество.", "No disputed words. Corrections to dictionary words that the community voted for land here.")}
       </p>
     );
   }
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        Сообщество проголосовало за другой вариант словарного слова. Выберите, что показывать. Оба варианта сохраняются, решение можно изменить в «Истории слова».
+        {tr("Сообщество проголосовало за другой вариант словарного слова. Выберите, что показывать. Оба варианта сохраняются, решение можно изменить в «Истории слова».", "The community voted for another version of a dictionary word. Choose what to show. Both versions are kept, and you can change the decision in Word history.")}
       </p>
       {data.map((d) => {
         const v = d.votes;
@@ -244,22 +377,22 @@ function DisputedTab() {
           <Card key={d.suggestionId} data-testid={`disputed-${d.suggestionId}`}>
             <CardContent className="pt-4 pb-4 space-y-3">
               <div className="grid grid-cols-2 gap-2">
-                <FormBox title="Сейчас (словарь)" f={d.current} tone="bg-muted/60" />
-                <FormBox title="Предлагают носители" f={{ ...d.proposed, source: `${d.author}${d.authorNative ? " · носитель" : ""}` }} tone="bg-success/10" />
+                <FormBox title={tr("Сейчас (словарь)", "Now (dictionary)")} f={d.current} tone="bg-muted/60" />
+                <FormBox title={tr("Предлагают носители", "Native speakers suggest")} f={{ ...d.proposed, source: `${d.author}${d.authorNative ? tr(" · носитель", " · native") : ""}` }} tone="bg-success/10" />
               </div>
               {d.note && <p className="text-xs italic text-muted-foreground">«{d.note}»</p>}
               <p className="text-xs">
-                За: <b>{v.nativeUp}</b> носит. + <b>{v.otherUp}</b> др. · Против: <b>{v.nativeDown}</b> носит. + <b>{v.otherDown}</b> др.
+                {tr("За", "For")}: <b>{v.nativeUp}</b> {tr("носит.", "native")} + <b>{v.otherUp}</b> {tr("др.", "other")} · {tr("Против", "Against")}: <b>{v.nativeDown}</b> {tr("носит.", "native")} + <b>{v.otherDown}</b> {tr("др.", "other")}
               </p>
               <div className="grid grid-cols-1 gap-1.5">
                 <Button size="sm" className="h-9" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: d.suggestionId, how: "community" })}>
-                  Показывать вариант носителей
+                  {tr("Показывать вариант носителей", "Show the native speakers' version")}
                 </Button>
                 <Button size="sm" variant="outline" className="h-9" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: d.suggestionId, how: "both" })}>
-                  Оба верны («также говорят»)
+                  {tr("Оба верны («также говорят»)", "Both are right (also said)")}
                 </Button>
                 <Button size="sm" variant="ghost" className="h-9" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: d.suggestionId, how: "dictionary" })}>
-                  Оставить словарный
+                  {tr("Оставить словарный", "Keep the dictionary one")}
                 </Button>
               </div>
             </CardContent>
@@ -316,7 +449,7 @@ function SuggestionsTab() {
   if (!suggestions || suggestions.length === 0) {
     return (
       <div className="text-center py-12 text-muted-foreground text-sm">
-        Нет предложенных исправлений
+        {tr("Нет предложенных исправлений", "No suggested corrections")}
       </div>
     );
   }
@@ -324,7 +457,7 @@ function SuggestionsTab() {
   return (
     <div className="space-y-3">
       <div className="text-xs text-muted-foreground">
-        {suggestions.length} исправлений ожидают проверки
+        {suggestions.length} {tr("исправлений ожидают проверки", "corrections waiting for review")}
       </div>
       {suggestions.map(s => {
         const orig = s.originalWord;
@@ -342,13 +475,13 @@ function SuggestionsTab() {
               {/* Original word */}
               {orig && (
                 <div className="space-y-1">
-                  <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Текущее:</span>
+                  <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{tr("Текущее:", "Current:")}</span>
                   <div className="text-xs grid grid-cols-2 gap-1">
                     <div className={changed.latin ? "line-through text-muted-foreground" : ""}>
-                      <span className="text-muted-foreground">Лат: </span>{cap(orig.latinPamiri)}
+                      <span className="text-muted-foreground">{tr("Лат", "Lat")}: </span>{cap(orig.latinPamiri)}
                     </div>
                     <div className={changed.cyrillic ? "line-through text-muted-foreground" : ""}>
-                      <span className="text-muted-foreground">Кир: </span>{orig.cyrillicPamiri ? cap(orig.cyrillicPamiri) : "—"}
+                      <span className="text-muted-foreground">{tr("Кир", "Cyr")}: </span>{orig.cyrillicPamiri ? cap(orig.cyrillicPamiri) : "—"}
                     </div>
                     <div className={changed.english ? "line-through text-muted-foreground" : ""}>
                       <span className="text-muted-foreground">EN: </span>{cap(orig.english)}
@@ -367,13 +500,13 @@ function SuggestionsTab() {
 
               {/* Suggested changes */}
               <div className="space-y-1">
-                <span className="text-[10px] font-medium text-primary uppercase tracking-wider">Предложение:</span>
+                <span className="text-[10px] font-medium text-primary uppercase tracking-wider">{tr("Предложение:", "Suggested:")}</span>
                 <div className="text-xs grid grid-cols-2 gap-1">
                   <div className={changed.latin ? "font-bold text-success dark:text-success" : ""}>
-                    <span className="text-muted-foreground">Лат: </span>{cap(s.latinPamiri)}
+                    <span className="text-muted-foreground">{tr("Лат", "Lat")}: </span>{cap(s.latinPamiri)}
                   </div>
                   <div className={changed.cyrillic ? "font-bold text-success dark:text-success" : ""}>
-                    <span className="text-muted-foreground">Кир: </span>{s.cyrillicPamiri ? cap(s.cyrillicPamiri) : "—"}
+                    <span className="text-muted-foreground">{tr("Кир", "Cyr")}: </span>{s.cyrillicPamiri ? cap(s.cyrillicPamiri) : "—"}
                   </div>
                   <div className={changed.english ? "font-bold text-success dark:text-success" : ""}>
                     <span className="text-muted-foreground">EN: </span>{cap(s.english)}
@@ -403,7 +536,7 @@ function SuggestionsTab() {
                     onClick={() => approveMutation.mutate(s.id)}
                     disabled={approveMutation.isPending}
                   >
-                    <Check size={12} className="mr-0.5" /> Принять
+                    <Check size={12} className="mr-0.5" /> {tr("Принять", "Accept")}
                   </Button>
                   <Button
                     variant="destructive"
@@ -412,7 +545,7 @@ function SuggestionsTab() {
                     onClick={() => setRejecting(rejecting === s.id ? null : s.id)}
                     disabled={rejectMutation.isPending}
                   >
-                    <X size={12} className="mr-0.5" /> Отклонить
+                    <X size={12} className="mr-0.5" /> {tr("Отклонить", "Decline")}
                   </Button>
                 </div>
               </div>
@@ -465,7 +598,7 @@ function UsersTab() {
   if (!users || users.length === 0) {
     return (
       <div className="text-center py-12 text-muted-foreground text-sm">
-        Нет пользователей
+        {tr("Нет пользователей", "No users")}
       </div>
     );
   }
@@ -473,7 +606,7 @@ function UsersTab() {
   return (
     <div className="space-y-2">
       <div className="text-xs text-muted-foreground mb-1">
-        Всего: {users.length} пользователей
+        {tr("Всего", "Total")}: {users.length} {tr("пользователей", "users")}
       </div>
       {users.map(u => (
         <Card key={u.id} data-testid={`user-${u.id}`}>
@@ -483,13 +616,13 @@ function UsersTab() {
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-semibold truncate">{u.username}</p>
                   {u.role === "moderator" && (
-                    <Badge variant="secondary" className="text-[10px]">Модератор</Badge>
+                    <Badge variant="secondary" className="text-[10px]">{tr("Модератор", "Moderator")}</Badge>
                   )}
                 </div>
                 <div className="flex items-center gap-3 mt-1 text-[10px] text-muted-foreground">
-                  <span>Ур. {u.level}</span>
+                  <span>{tr("Ур.", "Lv.")} {u.level}</span>
                   <span>{u.totalXp} XP</span>
-                  <span>Серия: {u.currentStreak}</span>
+                  <span>{tr("Серия", "Streak")}: {u.currentStreak}</span>
                   <span>{new Date(u.createdAt).toLocaleDateString("ru-RU")}</span>
                 </div>
               </div>
@@ -499,7 +632,7 @@ function UsersTab() {
                   size="sm"
                   className="h-8 px-2 text-destructive hover:text-destructive shrink-0"
                   onClick={() => {
-                    if (confirm(`Удалить пользователя "${u.username}"? Все данные будут потеряны.`)) {
+                    if (confirm(tr(`Удалить пользователя "${u.username}"? Все данные будут потеряны.`, `Delete user "${u.username}"? All their data will be lost.`))) {
                       deleteMutation.mutate(u.id);
                     }
                   }}
@@ -530,6 +663,12 @@ interface AppEvent {
   createdAt: string;
 }
 
+const KIND_LABEL_EN: Record<AppEvent["kind"], string> = {
+  feedback: "💬 Feedback",
+  client_error: "🟠 App error",
+  server_error: "🔴 Server error",
+};
+
 const KIND_LABEL: Record<AppEvent["kind"], string> = {
   feedback: "💬 Отзыв",
   client_error: "🟠 Ошибка в приложении",
@@ -558,7 +697,7 @@ function ReportsTab() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch {
-      window.alert("Не удалось скачать копию базы");
+      window.alert(tr("Не удалось скачать копию базы", "Couldn't download the database copy"));
     } finally {
       setDownloading(false);
     }
@@ -590,10 +729,10 @@ function ReportsTab() {
   });
 
   const filters: { id: "" | AppEvent["kind"]; label: string }[] = [
-    { id: "", label: "Все" },
-    { id: "feedback", label: `Отзывы${counts?.feedback ? ` (${counts.feedback})` : ""}` },
-    { id: "client_error", label: `Приложение${counts?.client_error ? ` (${counts.client_error})` : ""}` },
-    { id: "server_error", label: `Сервер${counts?.server_error ? ` (${counts.server_error})` : ""}` },
+    { id: "", label: tr("Все", "All") },
+    { id: "feedback", label: `${tr("Отзывы", "Feedback")}${counts?.feedback ? ` (${counts.feedback})` : ""}` },
+    { id: "client_error", label: `${tr("Приложение", "App")}${counts?.client_error ? ` (${counts.client_error})` : ""}` },
+    { id: "server_error", label: `${tr("Сервер", "Server")}${counts?.server_error ? ` (${counts.server_error})` : ""}` },
   ];
 
   return (
@@ -612,10 +751,10 @@ function ReportsTab() {
         ))}
       </div>
       <div className="flex gap-1.5">
-        <Button size="sm" variant={status === "new" ? "default" : "outline"} onClick={() => setStatus("new")}>Новые</Button>
-        <Button size="sm" variant={status === "done" ? "default" : "outline"} onClick={() => setStatus("done")}>Решённые</Button>
+        <Button size="sm" variant={status === "new" ? "default" : "outline"} onClick={() => setStatus("new")}>{tr("Новые", "New")}</Button>
+        <Button size="sm" variant={status === "done" ? "default" : "outline"} onClick={() => setStatus("done")}>{tr("Решённые", "Solved")}</Button>
         <Button size="sm" variant="outline" className="ml-auto" onClick={downloadBackup} disabled={downloading} data-testid="download-backup">
-          {downloading ? "Готовим…" : "Копия базы"}
+          {downloading ? tr("Готовим…", "Preparing…") : tr("Копия базы", "Database copy")}
         </Button>
       </div>
 
@@ -623,12 +762,12 @@ function ReportsTab() {
         <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
       ) : isError ? (
         <div className="text-center py-8 space-y-2">
-          <p className="text-sm text-muted-foreground">Не удалось загрузить отчёты</p>
-          <Button variant="secondary" size="sm" onClick={() => refetch()}>Повторить</Button>
+          <p className="text-sm text-muted-foreground">{tr("Не удалось загрузить отчёты", "Couldn't load reports")}</p>
+          <Button variant="secondary" size="sm" onClick={() => refetch()}>{tr("Повторить", "Try again")}</Button>
         </div>
       ) : !events || events.length === 0 ? (
         <p className="text-center py-8 text-sm text-muted-foreground" data-testid="reports-empty">
-          {status === "new" ? "Новых отчётов нет 🎉" : "Пока ничего"}
+          {status === "new" ? tr("Новых отчётов нет 🎉", "No new reports 🎉") : tr("Пока ничего", "Nothing yet")}
         </p>
       ) : (
         <div className="space-y-2">
@@ -636,20 +775,20 @@ function ReportsTab() {
             <Card key={ev.id} data-testid={`report-${ev.id}`}>
               <CardContent className="pt-3 pb-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Badge variant="secondary" className="text-[10px]">{KIND_LABEL[ev.kind] ?? ev.kind}</Badge>
+                  <Badge variant="secondary" className="text-[10px]">{(isEnglish() ? KIND_LABEL_EN : KIND_LABEL)[ev.kind] ?? ev.kind}</Badge>
                   <span className="text-[10px] text-muted-foreground">
                     {new Date(ev.createdAt).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" })}
                   </span>
                 </div>
                 <p className="text-sm whitespace-pre-wrap break-words">{ev.message}</p>
-                {ev.page && <p className="text-[11px] text-muted-foreground break-all">Страница: {ev.page}</p>}
+                {ev.page && <p className="text-[11px] text-muted-foreground break-all">{tr("Страница", "Page")}: {ev.page}</p>}
                 {ev.details && (
                   <button
                     type="button"
                     className="text-[11px] text-primary"
                     onClick={() => setOpenId(openId === ev.id ? null : ev.id)}
                   >
-                    {openId === ev.id ? "Скрыть детали" : "Детали"}
+                    {openId === ev.id ? tr("Скрыть детали", "Hide details") : tr("Детали", "Details")}
                   </button>
                 )}
                 {openId === ev.id && (
@@ -665,7 +804,7 @@ function ReportsTab() {
                   onClick={() => statusMutation.mutate({ id: ev.id, next: ev.status === "new" ? "done" : "new" })}
                   data-testid={`button-report-status-${ev.id}`}
                 >
-                  {ev.status === "new" ? <><Check size={14} /> Решено</> : <><RotateCcw size={14} /> Вернуть в новые</>}
+                  {ev.status === "new" ? <><Check size={14} /> {tr("Решено", "Solved")}</> : <><RotateCcw size={14} /> {tr("Вернуть в новые", "Back to new")}</>}
                 </Button>
               </CardContent>
             </Card>

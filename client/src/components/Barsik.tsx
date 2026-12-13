@@ -2,6 +2,7 @@
 // Geometric shapes only, so moods are easy to read and to animate.
 // He wears a toqi, the embroidered Pamiri cap.
 export type Mood = "idle" | "happy" | "sad" | "cheer" | "think";
+import { tr } from "@/lib/translations";
 
 export function Barsik({ mood = "idle", size = 96, className = "", hat = true }: { mood?: Mood; size?: number; className?: string; hat?: boolean }) {
   const ink = "#1D2B36";
@@ -15,7 +16,7 @@ export function Barsik({ mood = "idle", size = 96, className = "", hat = true }:
       viewBox="0 0 120 120"
       className={`barsik barsik-${mood} ${className}`}
       role="img"
-      aria-label="Барсик, снежный барс"
+      aria-label={tr("Барсик, снежный барс", "Barsik the snow leopard")}
     >
       {/* tail curling behind */}
       <path d="M96 104 C116 96 118 74 104 70" fill="none" stroke={ink} strokeWidth="10" strokeLinecap="round" />

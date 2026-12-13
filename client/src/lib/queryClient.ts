@@ -1,4 +1,10 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { isEnglish } from "@/lib/translations";
+
+/** Ask the server for English messages when the screen is in English */
+function langHeaders(): Record<string, string> {
+  return isEnglish() ? { "X-Deve-Lang": "en" } : {};
+}
 
 const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
 
@@ -31,7 +37,7 @@ export async function apiRequest(
 ): Promise<Response> {
   const res = await fetch(`${API_BASE}${url}`, {
     method,
-    headers: data ? { "Content-Type": "application/json" } : {},
+    headers: { ...(data ? { "Content-Type": "application/json" } : {}), ...langHeaders() },
     body: data ? JSON.stringify(data) : undefined,
     credentials: "include",
   });
@@ -48,6 +54,7 @@ export const getQueryFn: <T>(options: {
   async ({ queryKey }) => {
     const res = await fetch(`${API_BASE}${queryKey.join("/")}`, {
       credentials: "include",
+      headers: langHeaders(),
     });
 
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {
