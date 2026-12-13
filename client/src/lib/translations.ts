@@ -1,3 +1,4 @@
+import { getSaved } from "@/lib/storage";
 // UI translations for Russian (ru), Shughni (sgh), Tajik (tj) and English (en)
 // Shughni translations provided by native speakers
 // Russian is the default/fallback language
@@ -166,7 +167,7 @@ export type TranslationKey = keyof typeof translations;
 /** The saved interface language, for code outside React (toasts, helpers) */
 export function savedLang(): UILanguage {
   try {
-    const s = localStorage.getItem("deve-ui-lang");
+    const s = getSaved("deve-ui-lang");
     return s === "sgh" || s === "tj" || s === "en" ? s : "ru";
   } catch {
     return "ru";

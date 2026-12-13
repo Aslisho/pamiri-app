@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { getSaved, setSaved } from "@/lib/storage";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users, PenLine } from "lucide-react";
@@ -17,6 +18,7 @@ import { useAbout } from "@/components/AboutYouDialog";
 import { HelpTip } from "@/components/HelpTip";
 import { Barsik } from "@/components/Barsik";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
+import { MyWords, MyWordsNews, ReasonPicker, useMyWordsSummary, WORDS_TAB_KEY } from "@/components/MyWords";
 import { tr, isEnglish } from "@/lib/translations";
 
 // "Слова": the community words page. People scroll words like a social feed,
@@ -70,7 +72,7 @@ interface Correction {
 const TABS: { id: Tab; label: string; empty: string; labelEn: string; emptyEn: string }[] = [
   { id: "new", label: "Проверить", empty: "Все слова проверены! 🎉 Добавьте своё слово.", labelEn: "Check", emptyEn: "All words are checked! 🎉 Add your own word." },
   { id: "all", label: "Все слова", empty: "Ничего не нашлось.", labelEn: "All words", emptyEn: "Nothing found." },
-  { id: "mine", label: "Мои", empty: "Здесь будут слова, которые вы добавили или исправили.", labelEn: "Mine", emptyEn: "Words you added or corrected will be here." },
+  { id: "mine", label: "Мои", empty: "", labelEn: "Mine", emptyEn: "" },
 ];
 
 export function timeAgo(iso: string | null | undefined): string {
@@ -175,8 +177,8 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
 
   // Celebrate the level-up once
   useEffect(() => {
-    if (status.trusted && !status.expert && localStorage.getItem(LEVEL_SEEN_KEY) !== "1") {
-      localStorage.setItem(LEVEL_SEEN_KEY, "1");
+    if (status.trusted && !status.expert && getSaved(LEVEL_SEEN_KEY) !== "1") {
+      setSaved(LEVEL_SEEN_KEY, "1");
       toast({ title: tr("🎉 Новый уровень: Знаток языка!", "🎉 New level: Language expert!"), description: tr(`Вы так часто угадываете решение, что ваш голос теперь ×${status.trustedWeight}. +50 XP`, `You guess the decision so often that your vote now counts ×${status.trustedWeight}. +50 XP`) });
     }
   }, [status.trusted, status.expert, status.trustedWeight, toast]);
@@ -253,7 +255,16 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
 
 export default function WordsPage() {
   const { user } = useUser();
-  const [tab, setTab] = useState<Tab>("new");
+  const [tab, setTab] = useState<Tab>(() => {
+    // Profile's "Мои слова" opens this page on the "Мои" tab
+    try {
+      const t = sessionStorage.getItem(WORDS_TAB_KEY);
+      sessionStorage.removeItem(WORDS_TAB_KEY);
+      if (t === "mine") return "mine";
+    } catch { /* storage blocked */ }
+    return "new";
+  });
+  const { data: mySummary } = useMyWordsSummary(!!user);
   const [search, setSearch] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const q = useDeferredValue(search.trim());
@@ -276,6 +287,7 @@ export default function WordsPage() {
     queryFn: async ({ pageParam }) =>
       (await apiRequest("GET", `/api/feed?tab=${tab}&offset=${pageParam}&q=${encodeURIComponent(q)}`)).json(),
     getNextPageParam: (last) => last.nextOffset ?? undefined,
+    enabled: tab !== "mine",
     // Words get accepted elsewhere (other voters, the moderator panel), and the
     // home-screen app stays open for days: refresh when the page is opened or the
     // app comes back to the front, instead of showing a list from hours ago
@@ -324,6 +336,7 @@ export default function WordsPage() {
       </Link>
 
       {user && <CheckingResults />}
+      {user && tab !== "mine" && <MyWordsNews onOpen={() => setTab("mine")} />}
 
       {showSearch && (
         <Input
@@ -348,13 +361,18 @@ export default function WordsPage() {
             }`}
           >
             {tr(t.label, t.labelEn)}
+            {t.id === "mine" && tab !== "mine" && (mySummary?.unseen ?? 0) > 0 && (
+              <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" data-testid="mine-dot" />
+            )}
           </button>
         ))}
       </div>
 
       {user && tab === "new" && expert && <ExpertNote status={expert} level={about?.speakerLevel ?? null} />}
 
-      {feed.isLoading ? (
+      {tab === "mine" ? (
+        <MyWords />
+      ) : feed.isLoading ? (
         <div className="space-y-3">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
         </div>
@@ -421,6 +439,7 @@ function WordPost({ word, required, approvePercent }: { word: FeedItem; required
       if (open === "why") setOpen(null);
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/words"] });
     },
     onError: (e, _v, prev) => {
       if (prev) { setMyVote(prev.myVote); setCounts(prev.counts); }
@@ -880,19 +899,21 @@ function Comments({ wordId }: { wordId: number }) {
 function Corrections({ word }: { word: FeedItem }) {
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
+  const [askWhy, setAskWhy] = useState<number | null>(null);
   const key = ["/api/words", word.id, "suggestions"];
   const { data: list } = useQuery<Correction[]>({
     queryKey: key,
     queryFn: async () => (await apiRequest("GET", `/api/words/${word.id}/suggestions`)).json(),
   });
   const vote = useMutation({
-    mutationFn: async ({ id, voteType }: { id: number; voteType: "up" | "down" }) =>
-      (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType })).json(),
+    mutationFn: async ({ id, voteType, reason }: { id: number; voteType: "up" | "down"; reason?: string | null }) =>
+      (await apiRequest("POST", `/api/suggestions/${id}/vote`, { voteType, reason })).json(),
     onSuccess: (data) => {
       if (data.decision === "approved") toast({ title: tr("Сообщество согласно — слово исправлено!", "The community agrees: the word is corrected!") });
       if (data.xpEarned > 0) toast({ title: tr(`🎯 +${data.xpEarned} XP — сообщество решило так же, как вы`, `🎯 +${data.xpEarned} XP, the community decided the same as you`) });
       queryClient.invalidateQueries({ queryKey: key });
       queryClient.invalidateQueries({ queryKey: ["/api/me/checking"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/me/words"] });
       queryClient.invalidateQueries({ queryKey: ["/api/feed"] });
       queryClient.invalidateQueries({ queryKey: ["/api/words"] });
     },
@@ -934,12 +955,22 @@ function Corrections({ word }: { word: FeedItem }) {
                   size="sm" variant="ghost"
                   className={`h-10 px-3 gap-1.5 text-sm ${s.userVoteType === "down" ? "text-destructive bg-destructive/15" : ""}`}
                   disabled={s.mine || vote.isPending}
-                  onClick={() => vote.mutate({ id: s.id, voteType: "down" })}
+                  onClick={() => (s.userVoteType === "down" ? vote.mutate({ id: s.id, voteType: "down" }) : setAskWhy(askWhy === s.id ? null : s.id))}
                 >
                   <ThumbsDown size={15} /> {tr("Нет", "No")} · {s.downVotes}
                 </Button>
                 {s.mine && <span className="text-xs text-muted-foreground">{tr("ваше исправление", "your correction")}</span>}
               </div>
+              {askWhy === s.id && (
+                <ReasonPicker
+                  mode="vote"
+                  busy={vote.isPending}
+                  submitLabel="Не согласен"
+                  options={["meaning", "not_shugni", "other"]}
+                  onCancel={() => setAskWhy(null)}
+                  onSubmit={(reason) => { setAskWhy(null); vote.mutate({ id: s.id, voteType: "down", reason }); }}
+                />
+              )}
             </div>
           ))}
         </div>
