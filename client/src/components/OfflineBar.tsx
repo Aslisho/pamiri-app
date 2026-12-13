@@ -17,7 +17,7 @@ export function OfflineBar() {
   }, []);
   if (!offline) return null;
   return (
-    <div className="fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+12px)] z-[90]" role="status" data-testid="offline-bar">
+    <div className="fixed left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top)+60px)] z-[90]" role="status" data-testid="offline-bar">
       <div className="tile flex items-center gap-2 px-3 py-1.5 text-xs font-bold shadow-lg">
         <WifiOff size={14} className="text-primary" />
         <span>{t("net.offlineBar")}</span>
