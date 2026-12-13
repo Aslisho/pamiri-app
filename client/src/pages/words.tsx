@@ -318,8 +318,8 @@ export default function WordsPage() {
         </h2>
         <div className="flex items-center gap-1">
           {/* One plain "How it works" sheet: the rules, your level and the expert invite */}
-          <button type="button" onClick={() => setShowHow(true)} className="h-11 px-2 rounded-full flex items-center gap-1 text-sm font-bold text-muted-foreground hover:text-foreground" data-testid="button-how-it-works">
-            <HelpCircle size={18} /> {tr("Как это работает", "How it works")}
+          <button type="button" onClick={() => setShowHow(true)} className="h-11 px-2 rounded-full flex items-center gap-1 text-sm font-bold text-muted-foreground hover:text-foreground whitespace-nowrap" data-testid="button-how-it-works" aria-label={tr("Как это работает", "How it works")}>
+            <HelpCircle size={20} /> <span className="hidden min-[360px]:inline">{tr("Как это работает", "How it works")}</span>
           </button>
           <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={tr("Найти слово", "Find a word")} onClick={() => setShowSearch((v) => !v)} data-testid="button-search">
             <Search size={22} />
@@ -370,7 +370,7 @@ export default function WordsPage() {
             aria-selected={tab === t.id}
             data-testid={`feed-tab-${t.id}`}
             onClick={() => setTab(t.id)}
-            className={`rounded-xl py-2.5 text-base font-extrabold transition-colors ${
+            className={`rounded-xl py-2.5 text-[15px] min-[360px]:text-base font-extrabold transition-colors whitespace-nowrap ${
               tab === t.id ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground"
             }`}
           >

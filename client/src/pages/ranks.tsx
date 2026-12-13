@@ -62,10 +62,10 @@ function RankRow({ u, isCurrentUser, t }: { u: RankedUser; isCurrentUser: boolea
             {u.displayName}
             {isCurrentUser && <span className="text-xs text-primary ml-1">{t("ranks.you")}</span>}
           </p>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap">
             <span>{t("ranks.level")} {u.level}</span>
             {u.currentStreak > 0 && (
-              <span className="flex items-center gap-0.5 text-primary font-medium">
+              <span className="flex items-center gap-0.5 text-primary font-medium whitespace-nowrap">
                 <Flame size={11} />
                 {u.currentStreak} {t("ranks.days")}
               </span>

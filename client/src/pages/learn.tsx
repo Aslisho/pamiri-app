@@ -860,7 +860,7 @@ function Trail(props: {
   const playRef = useRef<HTMLDivElement | null>(null);
 
   return (
-    <div className="pt-14 pb-44 max-w-lg mx-auto">
+    <div className="pt-14 pb-44 max-w-lg mx-auto overflow-x-clip">
       {/* Week strip */}
       <div className="sticky top-14 z-30 bg-background/80 dark:bg-[#0e0b16]/75 backdrop-blur-xl px-4 pt-3 pb-2 border-b border-border">
         <Explain
@@ -961,7 +961,11 @@ function Trail(props: {
                 >
                   {c.unlocked ? <span aria-hidden="true">{CATEGORY_ICON[c.category] ?? "⛺"}</span> : <Lock size={24} strokeWidth={2.6} className="text-muted-foreground" />}
                 </button>
-                <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold font-display ${c.unlocked ? "" : "text-muted-foreground"}`}>
+                {/* Kept inside the 320px trail, so small phones never scroll sideways */}
+                <p
+                  className={`absolute top-[84px] w-32 text-center text-[13px] leading-tight font-bold font-display ${c.unlocked ? "" : "text-muted-foreground"}`}
+                  style={{ left: Math.min(Math.max(160 + p.x - 64, 2), 320 - 128 - 2) - (160 + p.x - 36) }}
+                >
                   {getCategoryName(c.category, lang)}
                 </p>
                 {isCurrent && (

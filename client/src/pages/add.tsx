@@ -257,7 +257,11 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
           </motion.div>
         ) : (
           <motion.div initial={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
-            {prefill && (
+            {prefill?.fromSearch ? (
+              <div className="rounded-lg bg-primary/10 border border-primary/20 px-3 py-2 text-sm" data-testid="from-search-hint">
+                {tr("Этого слова ещё нет в словаре. Проверьте, что написано, и допишите значение.", "This word isn't in the dictionary yet. Check what's written and add the meaning.")}
+              </div>
+            ) : prefill && (
               <div className="rounded-lg bg-destructive/10 border border-destructive/20 px-3 py-2 text-xs" data-testid="resend-hint">
                 Это слово не приняли{prefill.hint ? <>: <b>{prefill.hint}</b></> : ""}. Исправьте его и отправьте снова.
               </div>

@@ -89,7 +89,7 @@ export default function DictionaryPage() {
     if (!user) return navigate("/login");
     rememberSearch(q);
     // Cyrillic: most likely the Russian meaning; Latin: most likely the Shugni word
-    try { sessionStorage.setItem(ADD_PREFILL_KEY, JSON.stringify(looksCyrillic(q) ? { russian: q } : { latinPamiri: q })); } catch { /* storage blocked */ }
+    try { sessionStorage.setItem(ADD_PREFILL_KEY, JSON.stringify({ ...(looksCyrillic(q) ? { russian: q } : { latinPamiri: q }), fromSearch: "1" })); } catch { /* storage blocked */ }
     navigate("/add");
   };
   const pickRecent = (s: string) => { setCategory(null); setQuery(s); setQ(s); };
