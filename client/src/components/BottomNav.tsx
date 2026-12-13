@@ -15,7 +15,7 @@ const tabs: { path: string; icon: typeof Mountain; labelKey: TranslationKey; cen
 
 /** Pages reached from a tab keep that tab lit */
 const ACTIVE_ALSO: Record<string, string[]> = {
-  "/learn": ["/games", "/balloons", "/challenge", "/snake"],
+  "/learn": ["/games", "/balloons", "/challenge"],
   "/dictionary": ["/word"],
   "/words": ["/add"],
   "/profile": ["/ranks", "/settings", "/mod"],
