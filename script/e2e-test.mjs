@@ -521,7 +521,7 @@ if (phase === "main") {
 
   section("Search-first dictionary: one search over all words, most trusted first");
   {
-    const search = async (q, extra = "") => (await anon.req("GET", `/api/search?q=${encodeURIComponent(q)}${extra}`)).data;
+    const search = async (q, extra = "") => (await users[5].c.req("GET", `/api/search?q=${encodeURIComponent(q)}${extra}`)).data;
     const find = (r, id) => (r?.results ?? []).find((x) => x.id === id);
     const TRUST = ["confirmed", "dictionary", "community", "unchecked"];
     const wordsBefore = (await anon.req("GET", "/api/words")).data.length;
@@ -529,6 +529,10 @@ if (phase === "main") {
     // Trust levels
     const sPending = await search(rsW.data.latinPamiri);
     check(find(sPending, rsW.data.id)?.trust === "unchecked" && find(sPending, rsW.data.id)?.verified === false, "a waiting word is found too, as «Not checked yet»", sPending);
+    const guestPending = (await anon.req("GET", `/api/search?q=${encodeURIComponent(rsW.data.latinPamiri)}`)).data;
+    check(!find(guestPending, rsW.data.id), "a guest doesn't see words nobody has checked yet", guestPending);
+    check((await anon.req("GET", `/api/dictionary/word/${rsW.data.id}`)).status === 404 && (await users[5].c.req("GET", `/api/dictionary/word/${rsW.data.id}`)).status === 200, "an unchecked word's page is for signed-in people only");
+    check((await anon.req("GET", `/api/dictionary/word/${srcW.data.id}`)).data?.word?.addedByUserId === null, "the word page doesn't show who added the word");
     check(find(await search(exGood.data.latinPamiri), exGood.data.id)?.trust === "community", "once that expert is removed, the word counts as «Community-approved»");
     const sJoga = find(await search("joga"), srcW.data.id);
     check(sJoga?.trust === "dictionary" && sJoga.sources.includes("karamshoev"), "a word found in Karamshoev's dictionary is «In dictionaries»", sJoga);

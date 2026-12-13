@@ -9,7 +9,8 @@
 //   community  — the community voted it in
 //   unchecked  — still waiting for votes ("Is this right?")
 //
-// Search only reads words. A search that finds nothing is written to its own
+// Words nobody has checked yet are shown only to signed-in people, so a guest
+// never sees an unchecked (possibly wrong or rude) word. Search only reads words. A search that finds nothing is written to its own
 // table (search_misses) so the moderator can see which words people miss.
 import type { Express, Request, Response, NextFunction } from "express";
 import { storage } from "./storage";
@@ -60,14 +61,27 @@ export function queryForms(q: string): string[] {
 /** How well a folded query matches one text: 100 same, 70 starts it, 50 starts a word in it,
  *  20 inside it (Shugni only: "мать" should not find "понимать"), 0 not at all */
 export function matchScore(query: string, text: string | null | undefined, inside = true): number {
+  return matchField(query, prepField(text), inside);
+}
+
+/** A text folded and cut into pieces once, so each search only compares strings */
+export interface Field { pieces: string[]; words: string[][] }
+
+export function prepField(text: string | null | undefined): Field {
   const t = foldText(text);
-  if (!query || !t) return 0;
+  if (!t) return { pieces: [], words: [] };
   const pieces = [t, ...t.split(/\s*[,;/()]\s*|\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean)];
+  return { pieces, words: pieces.map((p) => p.split(/[\s-]+/)) };
+}
+
+export function matchField(query: string, f: Field, inside = true): number {
+  if (!query) return 0;
   let best = 0;
-  for (const p of pieces) {
+  for (let i = 0; i < f.pieces.length; i++) {
+    const p = f.pieces[i];
     if (p === query) return 100;
     if (p.startsWith(query)) best = Math.max(best, 70);
-    else if (p.split(/[\s-]+/).some((w) => w.startsWith(query))) best = Math.max(best, 50);
+    else if (f.words[i].some((w) => w.startsWith(query))) best = Math.max(best, 50);
     else if (inside && query.length >= 3 && p.includes(query)) best = Math.max(best, 20);
   }
   return best;
@@ -79,6 +93,7 @@ interface Entry {
   sources: SourceName[];
   also: string[];
   dictionarySpelling: string | null;
+  f: { latin: Field; cyr: Field; also: Field[]; dict: Field | null; ru: Field; en: Field; tj: Field };
 }
 
 /** Dictionaries whose entry matches this spelling and meaning */
@@ -101,9 +116,41 @@ export function trustOf(e: { verified: boolean; expertUp: boolean; settled: bool
   return "community";
 }
 
-/** Every word people can see (rejected ones left out), with its trust level.
- *  Read fresh each time (a few hundred words): a vote or an expert's decision shows at once. */
+// ─── The word list, kept in memory until something changes ──────────────────
+// Building it reads every word, so it is kept and rebuilt only when this small
+// fingerprint changes (a word added, accepted, corrected or turned down, a
+// vote, a spelling, a dictionary check, an expert) or after a minute at most.
+// A vote or an expert's decision still shows in search at once.
+
+const MAX_AGE_MS = 60_000;
+let cache: { key: string; at: number; entries: Entry[] } | null = null;
+let building: Promise<Entry[]> | null = null;
+
+async function fingerprint(): Promise<string> {
+  const r = (await storage.sqlAll(`SELECT
+    (SELECT COUNT(*) FROM words) AS a, (SELECT COALESCE(MAX(id), 0) FROM words) AS b,
+    (SELECT COALESCE(SUM(verified), 0) FROM words) AS c, (SELECT COUNT(*) FROM words WHERE source = 'rejected') AS d,
+    (SELECT COALESCE(MAX(edited_at), '') FROM words) AS e, (SELECT COUNT(*) FROM word_versions) AS f,
+    (SELECT COUNT(*) FROM word_versions WHERE status = 'also') AS g, (SELECT COUNT(*) FROM word_votes) AS h,
+    (SELECT COUNT(*) FROM word_votes WHERE vote_type = 'up') AS i, (SELECT COUNT(*) FROM word_experts) AS j,
+    (SELECT COUNT(*) FROM form_state WHERE settled_id IS NOT NULL) AS k, (SELECT COUNT(*) FROM source_checks) AS l`))[0] ?? {};
+  return Object.values(r).map(String).join("|");
+}
+
 async function loadEntries(): Promise<Entry[]> {
+  const key = await fingerprint();
+  if (cache && cache.key === key && Date.now() - cache.at < MAX_AGE_MS) return cache.entries;
+  // Many searches at the same moment share one rebuild
+  if (!building) {
+    building = buildEntries()
+      .then((entries) => { cache = { key, at: Date.now(), entries }; return entries; })
+      .finally(() => { building = null; });
+  }
+  return building;
+}
+
+/** Every word people can see (rejected ones left out), with its trust level */
+async function buildEntries(): Promise<Entry[]> {
   const [verified, waiting, hits, hints, expertRows, settledRows] = await Promise.all([
     storage.getAllVerifiedWords(),
     storage.getUnverifiedWords(),
@@ -130,6 +177,11 @@ async function loadEntries(): Promise<Entry[]> {
       sources,
       also,
       dictionarySpelling: hint?.dictionary ?? null,
+      f: {
+        latin: prepField(word.latinPamiri), cyr: prepField(word.cyrillicPamiri), also: also.map(prepField),
+        dict: hint?.dictionary ? prepField(hint.dictionary) : null,
+        ru: prepField(word.russian), en: prepField(word.english), tj: prepField(word.tajik),
+      },
       trust: trustOf({ verified: word.verified, expertUp: (expert.get(word.id) ?? 0) > 0, settled: settled.has(word.id), sources }),
     };
   });
@@ -148,13 +200,13 @@ function scoreEntry(e: Entry, forms: string[]): Match | null {
   forms.forEach((q, i) => {
     const typo = i === 0 ? 0 : 5; // keyboard spelling: a little behind what was typed
     const shugni = 5;             // a Shugni match first, then meanings
-    consider(matchScore(q, e.word.latinPamiri), shugni - typo, "shugni");
-    consider(matchScore(q, e.word.cyrillicPamiri), shugni - typo, "shugni", e.word.cyrillicPamiri);
-    for (const a of e.also) consider(matchScore(q, a), shugni - 2 - typo, "shugni", a);
-    if (e.dictionarySpelling) consider(matchScore(q, e.dictionarySpelling), shugni - 2 - typo, "shugni", e.dictionarySpelling);
-    consider(matchScore(q, e.word.russian, false), -typo, "russian");
-    consider(matchScore(q, e.word.english, false), -typo, "english");
-    consider(matchScore(q, e.word.tajik, false), -typo, "tajik");
+    consider(matchField(q, e.f.latin), shugni - typo, "shugni");
+    consider(matchField(q, e.f.cyr), shugni - typo, "shugni", e.word.cyrillicPamiri);
+    e.also.forEach((a, j) => consider(matchField(q, e.f.also[j]), shugni - 2 - typo, "shugni", a));
+    if (e.f.dict) consider(matchField(q, e.f.dict), shugni - 2 - typo, "shugni", e.dictionarySpelling!);
+    consider(matchField(q, e.f.ru, false), -typo, "russian");
+    consider(matchField(q, e.f.en, false), -typo, "english");
+    consider(matchField(q, e.f.tj, false), -typo, "tajik");
   });
   const best = found.best;
   if (best && best.matchedText === e.word.latinPamiri) best.matchedText = undefined;
@@ -168,7 +220,7 @@ function rank(a: { trust: Trust; score: number; latinPamiri: string }, b: { trus
     || a.latinPamiri.localeCompare(b.latinPamiri);
 }
 
-export async function searchWords(q: string, opts: { category?: string; limit?: number } = {}): Promise<{ results: SearchResult[]; total: number }> {
+export async function searchWords(q: string, opts: { category?: string; limit?: number; includeWaiting?: boolean } = {}): Promise<{ results: SearchResult[]; total: number }> {
   const limit = Math.max(1, Math.min(100, opts.limit ?? 40));
   const entries = await loadEntries();
   const forms = queryForms(q.slice(0, 60));
@@ -176,6 +228,8 @@ export async function searchWords(q: string, opts: { category?: string; limit?: 
   const out: SearchResult[] = [];
   for (const e of entries) {
     if (opts.category && e.word.category !== opts.category) continue;
+    // Words nobody has checked yet are shown to signed-in people only
+    if (!e.word.verified && opts.includeWaiting === false) continue;
     let m: Match | null;
     if (forms.length) {
       m = scoreEntry(e, forms);
@@ -197,12 +251,13 @@ export async function searchWords(q: string, opts: { category?: string; limit?: 
 }
 
 /** One word for its own page: main spelling, other spellings, sources */
-export async function wordPage(id: number) {
+export async function wordPage(id: number, includeWaiting = true) {
   const e = (await loadEntries()).find((x) => x.word.id === id);
-  if (!e) return null;
+  if (!e || (!e.word.verified && !includeWaiting)) return null;
   const emojiOf = await emojiResolver();
   return {
-    word: { ...e.word, emoji: emojiOf(e.word) },
+    // Who added the word stays private
+    word: { ...e.word, addedByUserId: null, emoji: emojiOf(e.word) },
     trust: e.trust,
     sources: e.sources,
     also: e.also,
@@ -233,11 +288,22 @@ export async function migrateSearch() {
   )`);
 }
 
+const MISS_ROWS = 2000;
+
 export async function logMiss(q: string): Promise<boolean> {
   const query = q.trim().replace(/\s+/g, " ").slice(0, 60);
   const key = foldText(query);
   if (key.length < 2) return false;
   if ((await searchWords(query, { limit: 1 })).total > 0) return false;
+  // Keep the list small: at most MISS_ROWS different searches, older ones make room
+  const rows = Number((await storage.sqlAll("SELECT COUNT(*) AS c FROM search_misses"))[0]?.c ?? 0);
+  if (rows >= MISS_ROWS) {
+    const known = (await storage.sqlAll("SELECT 1 AS x FROM search_misses WHERE query_key = ?", [key])).length > 0;
+    if (!known) {
+      await storage.sqlRun(`DELETE FROM search_misses WHERE query_key IN
+        (SELECT query_key FROM search_misses ORDER BY dismissed DESC, count ASC, last_at ASC LIMIT 100)`);
+    }
+  }
   const now = new Date().toISOString();
   await storage.sqlRun(
     `INSERT INTO search_misses (query_key, query, count, first_at, last_at, dismissed) VALUES (?, ?, 1, ?, ?, 0)
@@ -247,6 +313,7 @@ export async function logMiss(q: string): Promise<boolean> {
 }
 
 const searchLimiter = makeRateLimiter(120, 60_000);
+const signedIn = (req: Request) => !!(req.session as any)?.userId;
 const missLimiter = makeRateLimiter(30, 10 * 60_000);
 
 export function registerSearchRoutes(app: Express, { requireModerator }: { requireModerator: Mw }) {
@@ -257,7 +324,7 @@ export function registerSearchRoutes(app: Express, { requireModerator }: { requi
     const category = req.query.category ? String(req.query.category) : undefined;
     const limit = Number(req.query.limit) || undefined;
     if (!q.trim() && !category) return res.json({ q, results: [], total: 0 });
-    const { results, total } = await searchWords(q, { category, limit });
+    const { results, total } = await searchWords(q, { category, limit, includeWaiting: signedIn(req) });
     return res.json({ q, results, total });
   });
 
@@ -273,7 +340,7 @@ export function registerSearchRoutes(app: Express, { requireModerator }: { requi
 
   app.get("/api/dictionary/word/:id", async (req, res) => {
     const id = Number(req.params.id);
-    const page = Number.isInteger(id) ? await wordPage(id) : null;
+    const page = Number.isInteger(id) ? await wordPage(id, signedIn(req)) : null;
     if (!page) return res.status(404).json({ error: "Слово не найдено" });
     return res.json(page);
   });
