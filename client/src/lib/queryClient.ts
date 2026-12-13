@@ -1,5 +1,6 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 import { isEnglish } from "@/lib/translations";
+import { netFetch, isNetworkError, isTemporaryStatus } from "@/lib/net";
 
 /** Ask the server for English messages when the screen is in English */
 function langHeaders(): Record<string, string> {
@@ -35,7 +36,7 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const res = await fetch(`${API_BASE}${url}`, {
+  const res = await netFetch(`${API_BASE}${url}`, {
     method,
     headers: { ...(data ? { "Content-Type": "application/json" } : {}), ...langHeaders() },
     body: data ? JSON.stringify(data) : undefined,
@@ -51,10 +52,11 @@ export const getQueryFn: <T>(options: {
   on401: UnauthorizedBehavior;
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
-  async ({ queryKey }) => {
-    const res = await fetch(`${API_BASE}${queryKey.join("/")}`, {
+  async ({ queryKey, signal }) => {
+    const res = await netFetch(`${API_BASE}${queryKey.join("/")}`, {
       credentials: "include",
       headers: langHeaders(),
+      signal,
     });
 
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {
@@ -65,6 +67,13 @@ export const getQueryFn: <T>(options: {
     return await res.json();
   };
 
+/** Errors worth another try: no answer at all, or the server was away */
+function shouldRetry(error: unknown): boolean {
+  if (isNetworkError(error)) return true;
+  const status = Number(String((error as any)?.message || "").split(":")[0]);
+  return isTemporaryStatus(status);
+}
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -72,7 +81,12 @@ export const queryClient = new QueryClient({
       refetchInterval: false,
       refetchOnWindowFocus: false,
       staleTime: Infinity,
-      retry: false,
+      // netFetch already tries a few times; after that, try the whole query
+      // again only when the connection or the server was the problem
+      retry: (failures, error) => failures < 2 && shouldRetry(error),
+      retryDelay: (n) => Math.min(10_000, 1_500 * 2 ** n),
+      // when the phone is back online, load what failed
+      refetchOnReconnect: true,
     },
     mutations: {
       retry: false,

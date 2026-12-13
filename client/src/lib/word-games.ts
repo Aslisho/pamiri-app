@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { netFetch } from "@/lib/net";
 import { useQuery } from "@tanstack/react-query";
 import type { Word } from "@shared/schema";
 import { savedLang } from "@/lib/translations";
@@ -39,7 +40,7 @@ export function useGameWords(maxLength = 12) {
   const query = useQuery<Word[]>({
     queryKey: ["/api/words"],
     queryFn: async () => {
-      const res = await fetch("/api/words", { credentials: "include" });
+      const res = await netFetch("/api/words", { credentials: "include" });
       if (!res.ok) throw new Error(String(res.status));
       return res.json();
     },
