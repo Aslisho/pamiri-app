@@ -67,7 +67,7 @@ export function PamiriKeyboard({ script = "latin", onKeyPress }: PamiriKeyboardP
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="h-9 min-w-[38px] px-2 text-sm font-medium"
+                className="h-11 min-w-[44px] px-2 text-base font-medium"
                 onMouseDown={keepFocus}
                 onClick={() => onKeyPress(char)}
                 data-testid={`key-${char}`}
@@ -81,33 +81,39 @@ export function PamiriKeyboard({ script = "latin", onKeyPress }: PamiriKeyboardP
     );
   }
 
+  // Big letter keys with their sound always visible; the example words fold
+  // out on request (simplified 10 Dec 2026: the full table made the add form
+  // very long, which scared people off).
   return (
-    <div className="bg-muted/60 border border-border rounded-xl p-2" data-testid="pamiri-keyboard">
-      <p className="text-[11px] text-muted-foreground px-0.5 pb-1.5">
-        {tr("Особые буквы · звук · пример. Нажмите букву, чтобы вставить её.", "Special letters · sound · example. Tap a letter to type it.")}
-      </p>
-      <div className="grid grid-cols-2 gap-1">
-        {LATIN_LETTERS.map(({ char, sound, example, meaning, en }) => (
+    <div className="bg-muted/60 border border-border rounded-2xl p-2.5 space-y-2" data-testid="pamiri-keyboard">
+      <p className="text-sm text-muted-foreground px-0.5">{tr("Нет буквы на телефоне? Нажмите её здесь 👇", "Letter not on your phone? Tap it here 👇")}</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {LATIN_LETTERS.map(({ char, sound, example }) => (
           <button
             key={char}
             type="button"
             onMouseDown={keepFocus}
             onClick={() => onKeyPress(char)}
-            className="flex items-center gap-2 rounded-lg bg-background border border-border px-2 py-1 text-left active:scale-[0.98] hover:border-primary/50 transition"
+            className="flex flex-col items-center justify-center rounded-xl bg-background border border-border h-14 active:scale-95 hover:border-primary/50 transition"
             data-testid={`key-${char}`}
             aria-label={tr(`Вставить ${char}, звук ${sound}, например ${example}`, `Type ${char}, sound ${sound}, for example ${example}`)}
           >
-            <span className="text-lg font-bold w-6 text-center shrink-0 leading-none">{char}</span>
-            <span className="min-w-0 leading-tight">
-              <span className="block text-[11px] text-muted-foreground truncate">{tr("как", "like")} {sound}</span>
-              <span className="block text-[11px] leading-snug">
-                <b className="font-semibold">{example}</b>
-                <span className="text-muted-foreground"> — {tr(meaning, en)}</span>
-              </span>
-            </span>
+            <span className="text-xl font-bold leading-none">{char}</span>
+            <span className="text-xs text-muted-foreground leading-tight mt-0.5 truncate max-w-full px-0.5">{tr("как", "like")} {sound}</span>
           </button>
         ))}
       </div>
+      <details className="group">
+        <summary className="list-none cursor-pointer text-sm font-semibold text-primary px-0.5" data-testid="letter-examples-toggle">
+          <span className="group-open:hidden">{tr("Показать примеры слов ▾", "Show example words ▾")}</span>
+          <span className="hidden group-open:inline">{tr("Скрыть примеры ▴", "Hide examples ▴")}</span>
+        </summary>
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-1 pt-2 text-sm">
+          {LATIN_LETTERS.map(({ char, example, meaning, en }) => (
+            <li key={char} className="truncate"><b>{char}</b> · {example} <span className="text-muted-foreground">— {tr(meaning, en)}</span></li>
+          ))}
+        </ul>
+      </details>
     </div>
   );
 }

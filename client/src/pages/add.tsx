@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "wouter";
 import { HelpTip } from "@/components/HelpTip";
+import { Barsik } from "@/components/Barsik";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ import { Check, Sparkles, CheckCircle, ThumbsUp, ThumbsDown, ClipboardList, Aler
 import { motion, AnimatePresence } from "framer-motion";
 import { tr, isEnglish } from "@/lib/translations";
 
-// Example words that help users pick the right category
+// Example words (English) that help users pick the right category
 const CATEGORY_EXAMPLES: Record<string, string> = {
   "Greetings and Basics": "hello, goodbye, yes, no, please, thank you",
   "Numbers and Quantities": "one, two, three, many, few, half",
@@ -46,28 +47,57 @@ const CATEGORY_EXAMPLES: Record<string, string> = {
   "Descriptive and Abstract": "color, shape, idea, truth, fate, spirit, reason",
 };
 
+// The same examples in Russian, shown when the app is not in English
+const CATEGORY_EXAMPLES_RU: Record<string, string> = {
+  "Greetings and Basics": "привет, пока, да, нет, спасибо",
+  "Numbers and Quantities": "один, два, три, много, мало, половина",
+  "Pronouns and Particles": "я, ты, он, она, мы, этот, тот",
+  "Family and Kinship": "мама, папа, брат, сестра, сын, дочь",
+  "The Human Body": "голова, рука, глаз, ухо, нос, сердце, нога",
+  "Adjectives and Qualities": "большой, маленький, хороший, плохой, горячий, новый",
+  "Verbs and Actions": "идти, есть, спать, работать, говорить, давать",
+  "Food and Drink": "хлеб, вода, молоко, мясо, фрукты, чай, соль",
+  "Nature and Landscape": "гора, река, небо, солнце, дождь, камень",
+  "House and Home": "дверь, окно, крыша, комната, кровать, огонь",
+  "Time and Seasons": "день, ночь, утро, весна, год, час, завтра",
+  "Agriculture and Livestock": "поле, семена, корова, овца, урожай, пшеница",
+  "Animals and Birds": "волк, орёл, заяц, рыба, лошадь, коза, медведь",
+  "Household Objects and Tools": "нож, котёл, топор, иголка, верёвка, лампа",
+  "Clothing and Appearance": "рубашка, обувь, шапка, пальто, кольцо, пояс",
+  "Social Life and Ceremonies": "свадьба, гость, молитва, танец, праздник, подарок",
+  "Trade and Money": "купить, продать, цена, базар, золото, долг",
+  "Emotions and Mental States": "радость, грусть, злость, любовь, страх, усталость",
+  "Health and Illness": "больной, боль, врач, лекарство, рана, жар",
+  "Speech and Communication": "слово, сказать, спросить, ответ, имя, голос",
+  "Movement and Travel": "дорога, идти, бежать, мост, далеко, прийти",
+  "War and Conflict": "меч, стрела, битва, враг, щит, победа",
+  "Descriptive and Abstract": "цвет, форма, мысль, правда, судьба, душа",
+};
+
 export default function AddPage() {
   const { user } = useUser();
   const { t } = useLanguage();
   if (!user) return null;
 
   return (
-    <div className="pt-16 pb-20 px-4 max-w-lg mx-auto space-y-4">
-      <div className="pt-2 flex items-start justify-between gap-2">
-        <div>
-          <h2 className="text-xl font-bold flex items-center gap-1">
-            {t("add.addWord")}
-            <HelpTip title={tr("Что будет со словом?", "What happens to the word?")}>
-              {tr("Слово увидят другие участники на странице «Слова» и проголосуют: верно или нет. Когда сообщество согласится, слово попадёт в словарь и уроки, а вы получите опыт.", "Other learners will see the word on the Words page and vote on whether it's right. Once the community agrees, the word goes into the dictionary and lessons, and you get XP.")}
-            </HelpTip>
-          </h2>
-          <p className="text-sm text-muted-foreground">{t("add.addSubtitle")}</p>
-        </div>
+    <div className="pt-16 pb-24 px-4 max-w-lg mx-auto space-y-4">
+      <div className="pt-2">
         <Link href="/words">
-          <Button variant="ghost" size="sm" className="h-8 text-xs shrink-0" data-testid="link-review-words">
-            <ClipboardList size={14} className="mr-1" /> {tr("Проверить слова", "Check words")}
-          </Button>
+          <button className="text-base font-bold text-muted-foreground flex items-center gap-1 h-10" data-testid="link-review-words">← {tr("Слова", "Words")}</button>
         </Link>
+        <h2 className="text-2xl font-black flex items-center gap-1">
+          {t("add.addWord")}
+          <HelpTip title={tr("Что будет со словом?", "What happens to the word?")}>
+            {tr("Слово увидят другие участники и скажут: верно или нет. Когда все согласятся, слово попадёт в словарь и в уроки, а вы получите очки.", "Others will see the word and say whether it's right. Once everyone agrees, it goes into the dictionary and the lessons, and you get points.")}
+          </HelpTip>
+        </h2>
+      </div>
+      <div className="flex items-center gap-3">
+        <Barsik mood="cheer" size={60} />
+        <div className="relative tile flex-1 px-4 py-3">
+          <span className="absolute -left-[7px] top-1/2 -translate-y-1/2 w-3 h-3 rotate-45 bg-card border-l-2 border-b-2 border-border" aria-hidden="true" />
+          <p className="text-sm font-semibold leading-snug">{tr("Напишите шугнанское слово и что оно значит. Другие проверят — и оно попадёт в словарь!", "Write a Shugni word and what it means. Others will check it, and it goes into the dictionary!")}</p>
+        </div>
       </div>
 
       <AddForm user={user} />
@@ -220,10 +250,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
             <Card>
               <CardContent className="pt-4 pb-4 space-y-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                    {t("add.pamiriLatin")}
-                    <HelpTip title={tr("Особые буквы", "Special letters")}>{tr("Под полем — шугнанские буквы (ɣ, δ, ϑ, ẋ, ā…), как они звучат и пример слова. Нажмите на букву, чтобы вставить её.", "Under the field are Shugni letters (ɣ, δ, ϑ, ẋ, ā…), how they sound and an example word. Tap a letter to type it.")}</HelpTip>
-                  </label>
+                  <label className="text-base font-bold">{tr("1. Слово на шугнанском", "1. The word in Shugni")}</label>
                   <Input
                     ref={latinRef}
                     data-testid="input-latin"
@@ -231,7 +258,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     value={latinPamiri}
                     onChange={e => setLatinPamiri(e.target.value)}
                     onFocus={() => setFocusedField("latin")}
-                    className={`h-10 ${duplicateCheck?.exists || duplicateCheck?.similar ? "border-primary focus-visible:ring-primary" : ""}`}
+                    className={`h-12 text-lg ${duplicateCheck?.exists || duplicateCheck?.similar ? "border-primary focus-visible:ring-primary" : ""}`}
                   />
                   {(duplicateCheck?.exists || duplicateCheck?.similar) && (
                     <div className="flex items-start gap-1.5 rounded-lg bg-primary/10 border border-primary/30 px-3 py-2 mt-1" role="status">
@@ -241,7 +268,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                         {duplicateCheck.word && (
                           <span> «{cap(duplicateCheck.word.latinPamiri)}» — {duplicateCheck.word.english} / {duplicateCheck.word.russian}</span>
                         )}
-                        <span className="block text-[11px] mt-0.5 opacity-80">{tr("Вы всё равно можете добавить слово, если это другое значение.", "You can still add the word if it has a different meaning.")}</span>
+                        <span className="block text-xs mt-0.5 opacity-80">{tr("Вы всё равно можете добавить слово, если это другое значение.", "You can still add the word if it has a different meaning.")}</span>
                       </div>
                     </div>
                   )}
@@ -254,31 +281,31 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                   />
                 )}
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.russian")}</label>
+                  <label className="text-base font-bold">{tr("2. Что оно значит по-русски?", "2. What does it mean in Russian?")}</label>
                   <Input
                     data-testid="input-russian"
-                    placeholder={tr("Перевод на русский", "Russian translation")}
+                    placeholder={tr("Например: вода", "For example: вода")}
                     value={russian}
                     onChange={e => setRussian(e.target.value)}
                     onFocus={() => setFocusedField(null)}
-                    className="h-10"
+                    className="h-12 text-base"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.english")}</label>
+                  <label className="text-base font-bold">{tr("3. А по-английски?", "3. And in English?")}</label>
                   <Input
                     data-testid="input-english"
-                    placeholder={tr("Перевод на английский", "English translation")}
+                    placeholder={tr("Например: water", "For example: water")}
                     value={english}
                     onChange={e => setEnglish(e.target.value)}
                     onFocus={() => setFocusedField(null)}
-                    className="h-10"
+                    className="h-12 text-base"
                   />
                 </div>
                 {showMore ? (
                   <>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.pamiriCyrillic")}</label>
+                  <label className="text-base font-bold">{tr("Кириллицей", "In Cyrillic")}</label>
                   <Input
                     ref={cyrillicRef}
                     data-testid="input-cyrillic"
@@ -286,7 +313,7 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                     value={cyrillicPamiri}
                     onChange={e => setCyrillicPamiri(e.target.value)}
                     onFocus={() => setFocusedField("cyrillic")}
-                    className="h-10"
+                    className="h-12 text-base"
                   />
                   {focusedField === "cyrillic" && (
                     <PamiriKeyboard script="cyrillic" onKeyPress={typeCyrillic} />
@@ -294,39 +321,39 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Tajik / Тоҷикӣ</label>
+                  <label className="text-base font-bold">{tr("По-таджикски", "In Tajik")}</label>
                   <Input
                     data-testid="input-tajik"
                     placeholder="Тарҷума ба тоҷикӣ"
                     value={tajik}
                     onChange={e => setTajik(e.target.value)}
                     onFocus={() => setFocusedField(null)}
-                    className="h-10"
+                    className="h-12 text-base"
                   />
                 </div>
                   </>
                 ) : (
-                  <button type="button" className="text-xs text-muted-foreground" onClick={() => setShowMore(true)} data-testid="button-more-fields">
-                    {tr("+ кириллица и тоҷикӣ (по желанию)", "+ Cyrillic and Tajik (optional)")}
+                  <button type="button" className="text-sm font-semibold text-muted-foreground py-1" onClick={() => setShowMore(true)} data-testid="button-more-fields">
+                    {tr("+ кириллицей и по-таджикски (можно пропустить)", "+ Cyrillic and Tajik (you can skip these)")}
                   </button>
                 )}
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">{t("add.category")}</label>
+                  <label className="text-base font-bold">{tr("4. О чём это слово?", "4. What is the word about?")}</label>
                   <Select value={category} onValueChange={setCategory}>
-                    <SelectTrigger data-testid="select-category" className="h-10">
-                      <SelectValue placeholder={t("add.selectCategory")} />
+                    <SelectTrigger data-testid="select-category" className="h-12 text-base">
+                      <SelectValue placeholder={tr("Выберите тему", "Pick a topic")} />
                     </SelectTrigger>
                     <SelectContent>
                       {allCategories.map(c => (
-                        <SelectItem key={c} value={c}>{CATEGORY_RU[c] || c}</SelectItem>
+                        <SelectItem key={c} value={c} className="py-2.5 text-base">{CATEGORY_RU[c] || c}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   {category && CATEGORY_EXAMPLES[category] && (
                     <div className="flex items-start gap-1.5 pt-0.5">
                       <Info size={12} className="text-muted-foreground mt-0.5 shrink-0" />
-                      <p className="text-[11px] text-muted-foreground leading-snug">
-                        {CATEGORY_EXAMPLES[category]}
+                      <p className="text-sm text-muted-foreground leading-snug">
+                        {tr("Например:", "For example:")} {isEnglish() ? CATEGORY_EXAMPLES[category] : CATEGORY_EXAMPLES_RU[category] ?? CATEGORY_EXAMPLES[category]}
                       </p>
                     </div>
                   )}
@@ -334,53 +361,22 @@ function AddForm({ user }: { user: NonNullable<ReturnType<typeof useUser>["user"
               </CardContent>
             </Card>
 
-            {latinPamiri && (
-              <Card className="border-primary/20">
-                <CardContent className="pt-3 pb-3">
-                  <p className="text-xs text-muted-foreground mb-1">{t("add.preview")}</p>
-                  <p className="text-base font-bold">{cap(latinPamiri)}</p>
-                  {cyrillicPamiri && <p className="text-sm text-muted-foreground">{cap(cyrillicPamiri)}</p>}
-                  <div className="flex gap-3 mt-1 text-xs text-muted-foreground">
-                    {english && <span>EN: {cap(english)}</span>}
-                    {russian && <span>RU: {cap(russian)}</span>}
-                    {tajik && <span>TG: {cap(tajik)}</span>}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {latinPamiri.trim() && sameMeaning && (
-              <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 space-y-2" data-testid="meaning-match">
-                <p className="text-sm">
-                  🤔 {tr("В словаре уже есть", "The dictionary already has")} <b className="word-text">{cap(sameMeaning.latinPamiri)}</b> — «{isEnglish() ? sameMeaning.english : sameMeaning.russian}».
-                  {" "}<b>{cap(latinPamiri.trim())}</b> {tr("это другое написание того же слова?", "is another spelling of the same word?")}
-                </p>
-                <div className="flex gap-2">
-                  <Button size="sm" className="h-8" disabled={variantMutation.isPending} onClick={() => variantMutation.mutate(sameMeaning)} data-testid="button-is-variant">
-                    {tr("Да, пишу так ✍️", "Yes, I write it this way ✍️")}
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-8" onClick={() => setNotVariant((v) => [...v, sameMeaning.id])} data-testid="button-not-variant">
-                    {tr("Нет, другое слово", "No, it's a different word")}
-                  </Button>
-                </div>
-              </div>
-            )}
-
             <button
-              className="w-full py-3.5 rounded-2xl text-base font-bold text-white flex items-center justify-center transition-all duration-200 hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
-              style={{
-                background: "linear-gradient(135deg, #fb923c 0%, #f97316 45%, #f59e0b 100%)",
-                boxShadow: "0 4px 16px rgba(240,163,94,0.35)",
-              }}
+              className="btn-3d btn-apricot w-full h-14 text-base font-display font-black"
               disabled={!canSubmit || submitMutation.isPending}
               onClick={() => submitMutation.mutate()}
               data-testid="button-submit-word"
             >
-              {submitMutation.isPending ? "..." : t("add.submit")}
+              {submitMutation.isPending ? "..." : tr("Отправить на проверку ✨", "Send for checking ✨")}
             </button>
 
+            {!canSubmit && (
+              <p className="text-sm text-muted-foreground text-center" data-testid="add-missing">
+                {tr("Заполните ещё:", "Still to fill in:")} {[!latinPamiri.trim() && "1", !russian.trim() && "2", !english.trim() && "3", !category && "4"].filter(Boolean).join(", ")}
+              </p>
+            )}
             {submitMutation.isError && (
-              <p className="text-destructive text-xs text-center">
+              <p className="text-destructive text-sm font-semibold text-center">
                 {submitMutation.error?.message || t("add.error")}
               </p>
             )}
@@ -640,16 +636,16 @@ export function ReviewQueue({ user, isModerator = false }: {
               {/* Translations */}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="space-y-0.5">
-                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{t("add.english")}</p>
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t("add.english")}</p>
                   <p className="font-medium">{cap(word.english)}</p>
                 </div>
                 <div className="space-y-0.5">
-                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{t("add.russian")}</p>
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t("add.russian")}</p>
                   <p className="font-medium">{cap(word.russian)}</p>
                 </div>
                 {word.tajik && (
                   <div className="space-y-0.5">
-                    <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">{tr("Тоҷикӣ", "Tajik")}</p>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{tr("Тоҷикӣ", "Tajik")}</p>
                     <p className="font-medium">{cap(word.tajik)}</p>
                   </div>
                 )}
@@ -662,7 +658,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                     {CATEGORY_RU[word.category] || word.category}
                   </span>
                   {alreadyVoted && (
-                    <Badge variant="secondary" className="text-[10px]">
+                    <Badge variant="secondary" className="text-xs">
                       {word.userVote === "up" ? tr("Вы: +", "You: +") : tr("Вы: -", "You: -")}
                     </Badge>
                   )}
@@ -683,7 +679,7 @@ export function ReviewQueue({ user, isModerator = false }: {
                   <div className="h-full bg-success" style={{ width: `${Math.min(100, (word.upVotes / required) * 100)}%` }} />
                   <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (word.upVotes / required) * 100), (word.downVotes / required) * 100)}%` }} />
                 </div>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {word.upVotes + word.downVotes}/{required} {tr("голосов · нужно", "votes · needs")} {rules?.approvePercent ?? 75}% {tr("«верно»", "right")}
                 </p>
               </div>
@@ -754,7 +750,7 @@ export function ReviewQueue({ user, isModerator = false }: {
 
       {/* XP info */}
       {!alreadyVoted && (
-        <p className="text-[11px] text-center text-muted-foreground">
+        <p className="text-xs text-center text-muted-foreground">
           {rules ? `+${rules.reviewerAgreementXp} ` : ""}{t("add.xpPerReview")}
         </p>
       )}

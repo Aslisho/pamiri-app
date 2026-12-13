@@ -110,10 +110,10 @@ const translations = {
   // ── Profile page ────────────────────────────────────────────────
   "profile.level": { ru: "Уровень", sgh: "Uroven", tj: "Сатҳ", en: "Level" },
   "profile.moderator": { ru: "Модератор", sgh: "Moderator", tj: "Модератор", en: "Moderator" },
-  "profile.totalXp": { ru: "Всего XP", sgh: "Hama XP", tj: "Ҳамаи XP", en: "Total XP" },
-  "profile.streak": { ru: "Серия", sgh: "Pes yakdigarath", tj: "Силсила", en: "Streak" },
+  "profile.totalXp": { ru: "Очки", sgh: "Hama XP", tj: "Ҳамаи XP", en: "Points" },
+  "profile.streak": { ru: "Дней подряд", sgh: "Pes yakdigarath", tj: "Силсила", en: "Days in a row" },
   "profile.maxStreak": { ru: "Макс. серия", sgh: "Sar daroz", tj: "Ҳадди аксар. силсила", en: "Best streak" },
-  "profile.learned": { ru: "Изучено", sgh: "Kheyjen", tj: "Омӯхта шуд", en: "Learned" },
+  "profile.learned": { ru: "Слов выучено", sgh: "Kheyjen", tj: "Омӯхта шуд", en: "Words learned" },
   "profile.contributed": { ru: "Добавлено", sgh: "Yast", tj: "Илова карда шуд", en: "Added" },
   "profile.rank": { ru: "Ранг", sgh: "Zurê", tj: "Рутба", en: "Rank" },
   "profile.badges": { ru: "Значки", sgh: "Značoken", tj: "Нишонаҳо", en: "Badges" },
@@ -139,7 +139,7 @@ const translations = {
 
   // ── Feedback / support (sgh empty: shown in Russian until a native speaker adds it) ──
   "feedback.button": { ru: "Сообщить о проблеме или идее", sgh: "", tj: "Дар бораи мушкил ё ғоя нависед", en: "Report a problem or an idea" },
-  "feedback.loginHelp": { ru: "Не получается войти? Напишите нам", sgh: "", tj: "Ворид шуда наметавонед? Ба мо нависед", en: "Can't log in? Write to us" },
+  "feedback.loginHelp": { ru: "Забыли имя или пароль?", sgh: "", tj: "Ном ё паролро фаромӯш кардед?", en: "Forgot your name or password?" },
   "feedback.title": { ru: "Напишите нам", sgh: "", tj: "Ба мо нависед", en: "Write to us" },
   "feedback.subtitle": { ru: "Нашли ошибку, неверное слово или есть идея? Мы читаем каждое сообщение.", sgh: "", tj: "Хато, калимаи нодуруст ё ғоя доред? Мо ҳар паёмро мехонем.", en: "Found a bug, a wrong word, or have an idea? We read every message." },
   "feedback.typeProblem": { ru: "Ошибка", sgh: "", tj: "Хато", en: "Bug" },

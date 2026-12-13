@@ -57,15 +57,15 @@ export function StudySettings() {
 
   return (
     <div>
-      <h3 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
-        <Target size={14} className="text-primary" /> {tr("Учёба каждый день", "Study every day")}
+      <h3 className="text-base font-bold mb-2 flex items-center gap-1.5">
+        <Target size={16} className="text-primary" /> {tr("Учёба каждый день", "Study every day")}
       </h3>
       <Card>
         <CardContent className="pt-4 pb-4 space-y-4">
           <div>
-            <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
-              {tr("Дневная цель", "Daily goal")}
-              <HelpTip title={tr("Дневная цель", "Daily goal")}>{tr("Сколько опыта (XP) вы хотите набирать в день. Урок даёт 2 XP за каждый верный ответ и +10 XP, если без ошибок. Кольцо на кнопке «Урок по пути» показывает, сколько уже набрано сегодня.", "How much experience (XP) you want to earn a day. A lesson gives 2 XP for each right answer and +10 XP with no mistakes. The ring on the trail lesson button shows how much you've earned today.")}</HelpTip>
+            <p className="text-sm text-muted-foreground mb-2 flex items-center gap-1">
+              {tr("Сколько очков в день", "Points a day")}
+              <HelpTip title={tr("Цель на день", "Daily goal")}>{tr("Сколько очков вы хотите набирать в день. Урок даёт 2 очка за каждый верный ответ и ещё 10, если без ошибок. Кольцо на кнопке «Начать урок» показывает, сколько уже набрано сегодня.", "How many points you want to earn a day. A lesson gives 2 points for each right answer and 10 more with no mistakes. The ring on the Start a lesson button shows how many you have today.")}</HelpTip>
             </p>
             <div className="grid grid-cols-4 gap-2">
               {learning.dailyGoalOptions.map((g) => (
@@ -77,8 +77,8 @@ export function StudySettings() {
                   className={`rounded-xl border px-1 py-2 text-center transition-colors ${learning.dailyGoal === g ? "border-primary bg-primary/10 text-primary" : "border-border hover:border-primary/50"}`}
                   data-testid={`goal-${g}`}
                 >
-                  <span className="block text-sm font-bold">{g} XP</span>
-                  <span className="block text-[10px] text-muted-foreground">{GOAL_LABELS[g] ? tr(GOAL_LABELS[g][0], GOAL_LABELS[g][1]) : ""}</span>
+                  <span className="block text-base font-bold">{g}</span>
+                  <span className="block text-xs text-muted-foreground">{GOAL_LABELS[g] ? tr(GOAL_LABELS[g][0], GOAL_LABELS[g][1]) : ""}</span>
                 </button>
               ))}
             </div>
@@ -112,7 +112,7 @@ export function StudySettings() {
               </select>
             </div>
             {!pushSupported() && needsHomeScreenInstall() && (
-              <p className="text-[11px] text-muted-foreground leading-snug">
+              <p className="text-xs text-muted-foreground leading-snug">
                 {tr("На iPhone напоминания работают, если добавить Deve на экран «Домой»: Поделиться → На экран «Домой».", "On iPhone, reminders work once you add Deve to your Home Screen: Share → Add to Home Screen.")}
               </p>
             )}
