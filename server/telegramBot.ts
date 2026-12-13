@@ -66,7 +66,7 @@ async function statusText(): Promise<string> {
     count("SELECT COUNT(*) AS c FROM app_events WHERE kind != 'feedback' AND created_at >= ?", [day]),
     count("SELECT COUNT(*) AS c FROM app_events WHERE kind != 'feedback' AND status = 'new'"),
     count("SELECT COUNT(*) AS c FROM app_events WHERE kind = 'feedback' AND status = 'new'"),
-    count("SELECT COUNT(*) AS c FROM words WHERE verified = 0"),
+    count("SELECT COUNT(*) AS c FROM words WHERE verified = 0 AND source <> 'rejected'"),
   ]);
   const mem = Math.round(process.memoryUsage().rss / 1024 / 1024);
   const healthy = dbOk && newErrors === 0;
@@ -113,9 +113,9 @@ async function eventsText(kind: "errors" | "feedback"): Promise<string> {
 }
 
 async function wordsText(): Promise<string> {
-  const pending = await count("SELECT COUNT(*) AS c FROM words WHERE verified = 0");
+  const pending = await count("SELECT COUNT(*) AS c FROM words WHERE verified = 0 AND source <> 'rejected'");
   const rows = await storage.sqlAll(
-    "SELECT latin_pamiri, russian, created_at FROM words WHERE verified = 0 ORDER BY created_at DESC LIMIT 5",
+    "SELECT latin_pamiri, russian, created_at FROM words WHERE verified = 0 AND source <> 'rejected' ORDER BY created_at DESC LIMIT 5",
   );
   if (pending === 0) return "📝 No words waiting for review.";
   return [

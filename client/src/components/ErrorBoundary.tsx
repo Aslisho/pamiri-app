@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { reportClientError, isStaleChunkError, reloadForNewVersion } from "@/lib/monitor";
+import { reportClientError, isStaleChunkError, recoverFromStaleVersion, hardRefresh } from "@/lib/monitor";
+import { tr } from "@/lib/translations";
 
 interface Props {
   children: ReactNode;
@@ -24,7 +25,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // A new version was deployed while this tab was open: just load it
-    if (isStaleChunkError(error) && reloadForNewVersion()) return;
+    if (isStaleChunkError(error) && recoverFromStaleVersion()) return;
     reportClientError(error.message, `${error.stack || ""}\n\nComponent:${info.componentStack || ""}`);
   }
 
@@ -34,9 +35,9 @@ export class ErrorBoundary extends Component<Props, State> {
       <div className="min-h-screen flex items-center justify-center px-6 bg-background text-foreground" role="alert">
         <div className="max-w-sm text-center space-y-4">
           <div className="text-4xl" aria-hidden="true">🏔️</div>
-          <h1 className="text-lg font-bold">Что-то пошло не так</h1>
+          <h1 className="text-lg font-bold">{tr("Что-то пошло не так", "Something went wrong")}</h1>
           <p className="text-sm text-muted-foreground">
-            Мы уже получили отчёт об ошибке и скоро её исправим. Ваш прогресс сохранён.
+            {tr("Мы уже получили отчёт об ошибке и скоро её исправим. Ваш прогресс сохранён.", "We've got the error report and will fix it soon. Your progress is saved.")}
           </p>
           <p className="text-sm text-muted-foreground">Чизе нодуруст шуд. Прогресси шумо нигоҳ дошта шуд.</p>
           <button
@@ -44,11 +45,13 @@ export class ErrorBoundary extends Component<Props, State> {
             className="w-full h-11 rounded-lg bg-primary text-primary-foreground font-semibold"
             onClick={() => {
               window.location.hash = "#/";
-              window.location.reload();
+              // Not a plain reload: a phone stuck on an old saved version
+              // would just get the same broken version again
+              hardRefresh();
             }}
             data-testid="button-error-reload"
           >
-            Обновить / Аз нав
+            {tr("Обновить / Аз нав", "Reload / Аз нав")}
           </button>
         </div>
       </div>

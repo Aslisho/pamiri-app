@@ -60,7 +60,7 @@ const SOURCE_LABEL: Record<string, string> = {
   community: "Добавлено участником",
 };
 
-async function insertVersion(v: Omit<WordVersion, "id" | "createdAt" | "decidedAt"> & { createdAt?: string }): Promise<string> {
+export async function insertVersion(v: Omit<WordVersion, "id" | "createdAt" | "decidedAt"> & { createdAt?: string }): Promise<string> {
   const id = randomUUID();
   await storage.sqlRun(
     `INSERT INTO word_versions (id, word_id, latin_pamiri, cyrillic_pamiri, english, russian, tajik, origin, source, status, suggestion_id, created_by, created_at)
@@ -142,7 +142,7 @@ export async function proposeCorrection(suggestionId: number) {
 }
 
 /** Put a version's text into the words table (the form lessons use) */
-async function showVersion(v: WordVersion) {
+export async function showVersion(v: WordVersion) {
   await storage.sqlRun(
     "UPDATE words SET latin_pamiri = ?, cyrillic_pamiri = ?, english = ?, russian = ?, tajik = ?, edited_at = ? WHERE id = ?",
     [v.latinPamiri, v.cyrillicPamiri, v.english, v.russian, v.tajik, nowIso(), v.wordId]);
@@ -156,8 +156,21 @@ export async function makeMain(versionId: string): Promise<WordVersion | null> {
   // The word lessons show comes first, so a stop half way never leaves the
   // word without its new form; then the history catches up.
   await showVersion(v);
+  // Choosing between spellings people use ("также говорят"): the one shown until now
+  // stays one of them. Otherwise (undo, a corrected form) it becomes an old version.
+  const demoteTo = v.status === "also" ? "also" : "old";
   await storage.sqlRun("UPDATE word_versions SET status = 'main', decided_at = ? WHERE id = ?", [nowIso(), v.id]);
-  await storage.sqlRun("UPDATE word_versions SET status = 'old', decided_at = ? WHERE word_id = ? AND status = 'main' AND id <> ?", [nowIso(), v.wordId, v.id]);
+  await storage.sqlRun("UPDATE word_versions SET status = ?, decided_at = ? WHERE word_id = ? AND status = 'main' AND id <> ?", [demoteTo, nowIso(), v.wordId, v.id]);
+  if (v.status === "also") {
+    // The moderator's choice counts as settled: the spelling poll changes it only with a strong, lasting lead
+    const now = nowIso();
+    try {
+      await storage.sqlRun(
+        `INSERT INTO form_state (word_id, leader_id, leader_since, settled_id, settled_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (word_id) DO UPDATE SET settled_id = excluded.settled_id, settled_at = excluded.settled_at`,
+        [v.wordId, v.id, now, v.id, now]);
+    } catch { /* spelling poll not set up yet */ }
+  }
   return { ...v, status: "main" };
 }
 

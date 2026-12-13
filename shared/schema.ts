@@ -339,7 +339,8 @@ export const CATEGORY_SGH: Record<string, string> = {
 };
 
 // Get category name in the correct UI language
-export function getCategoryName(category: string, lang: "ru" | "sgh" | "tj"): string {
+export function getCategoryName(category: string, lang: "ru" | "sgh" | "tj" | "en"): string {
+  if (lang === "en") return category;
   if (lang === "sgh") return CATEGORY_SGH[category] || CATEGORY_RU[category] || category;
   if (lang === "tj") return CATEGORY_TJ[category] || CATEGORY_RU[category] || category;
   return CATEGORY_RU[category] || category;

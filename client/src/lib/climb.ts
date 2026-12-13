@@ -1,3 +1,4 @@
+import { isEnglish } from "@/lib/translations";
 // The climb: learning Shugni as an ascent from Khorog to Ismoil Somoni Peak.
 // XP is the real currency; altitude is how it feels.
 
@@ -17,7 +18,7 @@ export function metresFromXp(xp: number): number {
 }
 
 export function formatMetres(m: number): string {
-  return `${m.toLocaleString("ru-RU")}\u00A0м`;
+  return isEnglish() ? `${m.toLocaleString("en-US")}\u00A0m` : `${m.toLocaleString("ru-RU")}\u00A0м`;
 }
 
 /** One picture per topic, used on the trail */
