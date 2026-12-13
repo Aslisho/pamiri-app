@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { getSaved, setSaved } from "@/lib/storage";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users, PenLine } from "lucide-react";
+import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users, PenLine, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,10 +15,10 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
 import { getCategoryName } from "@shared/schema";
 import { useAbout } from "@/components/AboutYouDialog";
-import { HelpTip } from "@/components/HelpTip";
+import { HowItWorksSheet } from "@/components/HowItWorks";
 import { Barsik } from "@/components/Barsik";
 import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
-import { MyWords, MyWordsNews, ReasonPicker, useMyWordsSummary, WORDS_TAB_KEY } from "@/components/MyWords";
+import { MyWords, MyWordsNews, ReasonPicker, useMyWordsSummary, WORDS_TAB_KEY, WORDS_SEARCH_KEY } from "@/components/MyWords";
 import { tr, isEnglish } from "@/lib/translations";
 
 // "Слова": the community words page. People scroll words like a social feed,
@@ -160,6 +160,17 @@ interface ExpertStatus {
 
 const LEVEL_SEEN_KEY = "deve-trusted-level-seen";
 
+/** Celebrate the level-up once (a toast, even when the How it works sheet is closed) */
+function useLevelUpToast(status: ExpertStatus | undefined) {
+  const { toast } = useToast();
+  useEffect(() => {
+    if (status && status.trusted && !status.expert && getSaved(LEVEL_SEEN_KEY) !== "1") {
+      setSaved(LEVEL_SEEN_KEY, "1");
+      toast({ title: tr("🎉 Новый уровень: Знаток языка!", "🎉 New level: Language expert!"), description: tr("Вы так часто угадываете решение, что ваш голос теперь весит больше. +50 XP", "You guess the decision so often that your vote now counts for more. +50 XP") });
+    }
+  }, [status?.trusted, status?.expert, toast]);
+}
+
 /** The checker's level as a small game: your vote's power, progress to the next level, and the expert invite */
 function ExpertNote({ status, level }: { status: ExpertStatus; level: string | null }) {
   const [open, setOpen] = useState(false);
@@ -174,14 +185,6 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
     },
     onError: (e) => toast({ title: errorText(e), variant: "destructive" }),
   });
-
-  // Celebrate the level-up once
-  useEffect(() => {
-    if (status.trusted && !status.expert && getSaved(LEVEL_SEEN_KEY) !== "1") {
-      setSaved(LEVEL_SEEN_KEY, "1");
-      toast({ title: tr("🎉 Новый уровень: Знаток языка!", "🎉 New level: Language expert!"), description: tr(`Вы так часто угадываете решение, что ваш голос теперь ×${status.trustedWeight}. +50 XP`, `You guess the decision so often that your vote now counts ×${status.trustedWeight}. +50 XP`) });
-    }
-  }, [status.trusted, status.expert, status.trustedWeight, toast]);
 
   if (status.expert) {
     return (
@@ -265,8 +268,16 @@ export default function WordsPage() {
     return "new";
   });
   const { data: mySummary } = useMyWordsSummary(!!user);
-  const [search, setSearch] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
+  // "Is this right?" in the dictionary opens this page searching for that word
+  const [search, setSearch] = useState(() => {
+    try {
+      const w = sessionStorage.getItem(WORDS_SEARCH_KEY) || "";
+      sessionStorage.removeItem(WORDS_SEARCH_KEY);
+      return w;
+    } catch { return ""; }
+  });
+  const [showSearch, setShowSearch] = useState(() => search !== "");
+  const [showHow, setShowHow] = useState(false);
   const q = useDeferredValue(search.trim());
   const { data: about } = useAbout(!!user);
   const { data: expert } = useQuery<ExpertStatus>({
@@ -295,6 +306,7 @@ export default function WordsPage() {
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
   });
+  useLevelUpToast(expert);
   const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
   const tabInfo = TABS.find((t) => t.id === tab)!;
 
@@ -303,18 +315,20 @@ export default function WordsPage() {
       <div className="pt-2 flex items-center justify-between gap-3">
         <h2 className="text-2xl font-black flex items-center gap-1" data-testid="text-words-title">
           {tr("Слова", "Words")}
-          <HelpTip title={tr("Как это работает", "How it works")}>
-            <p>{tr("Люди добавляют шугнанские слова. Вы помогаете проверить: верно или нет.", "People add Shugni words. You help check them: right or wrong.")}</p>
-            <p className="mt-1">{tr("Когда достаточно людей скажут «Верно», слово попадает в словарь и в уроки.", "When enough people say \"Right\", the word goes into the dictionary and the lessons.")}</p>
-            <p className="mt-1">{tr("Если вы ответили так же, как решили все, — получаете +8 очков. Не знаете слово — просто листайте дальше, это не страшно.", "If you answered the way everyone decided, you get +8 points. Don't know a word? Just scroll on, that's fine.")}</p>
-            <p className="mt-1">{tr("Голос носителей языка весит больше. Эксперты 🏅 решают сразу.", "Native speakers' votes count more. Experts 🏅 decide at once.")}</p>
-            <p className="mt-1">{tr("Если носители говорят иначе, чем в словаре, сохраняются оба варианта.", "If native speakers say it differently from the dictionary, both versions are kept.")}</p>
-          </HelpTip>
         </h2>
-        <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={tr("Найти слово", "Find a word")} onClick={() => setShowSearch((v) => !v)} data-testid="button-search">
-          <Search size={22} />
-        </Button>
+        <div className="flex items-center gap-1">
+          {/* One plain "How it works" sheet: the rules, your level and the expert invite */}
+          <button type="button" onClick={() => setShowHow(true)} className="h-11 px-2 rounded-full flex items-center gap-1 text-sm font-bold text-muted-foreground hover:text-foreground" data-testid="button-how-it-works">
+            <HelpCircle size={18} /> {tr("Как это работает", "How it works")}
+          </button>
+          <Button size="icon" variant="ghost" className="h-11 w-11" aria-label={tr("Найти слово", "Find a word")} onClick={() => setShowSearch((v) => !v)} data-testid="button-search">
+            <Search size={22} />
+          </Button>
+        </div>
       </div>
+      <HowItWorksSheet open={showHow} onClose={() => setShowHow(false)}>
+        {user && expert && <ExpertNote status={expert} level={about?.speakerLevel ?? null} />}
+      </HowItWorksSheet>
 
       {/* Barsik explains the page in one sentence */}
       {tab === "new" && (
@@ -368,7 +382,6 @@ export default function WordsPage() {
         ))}
       </div>
 
-      {user && tab === "new" && expert && <ExpertNote status={expert} level={about?.speakerLevel ?? null} />}
 
       {tab === "mine" ? (
         <MyWords />

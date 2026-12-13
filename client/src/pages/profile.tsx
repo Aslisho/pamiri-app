@@ -1,24 +1,14 @@
-import { useState } from "react";
 import { HelpTip } from "@/components/HelpTip";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, KeyRound, CheckCircle, ShieldCheck, Eye, Landmark } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useQuery } from "@tanstack/react-query";
+import { Flame, BookOpen, Star, Trophy, Award, Zap, Shield, Target, Medal, ShieldCheck, Eye, Landmark, Settings } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest } from "@/lib/queryClient";
 import { useLocation, Link } from "wouter";
-import { useTheme } from "@/contexts/ThemeContext";
-import type { UILanguage } from "@/lib/translations";
 import type { Badge as BadgeType, XpLog } from "@shared/schema";
-import { StudySettings } from "@/components/StudySettings";
-import { InstallRow } from "@/components/InstallApp";
-import { FeedbackButton } from "@/components/FeedbackDialog";
-import { AboutYouDialog, useAbout, SPEAKER_OPTIONS, PLACE_EN } from "@/components/AboutYouDialog";
-import { tr, isEnglish } from "@/lib/translations";
+import { tr } from "@/lib/translations";
 import { useMyWordsSummary, WORDS_TAB_KEY } from "@/components/MyWords";
 
 const LEVEL_TITLES: Record<string, { ru: string; sgh: string; tj: string; en: string }> = {
@@ -51,42 +41,14 @@ const BADGE_INFO: Record<string, { label: string; icon: typeof Star; description
   checker_10: { label: "Проверяющий", icon: ShieldCheck, description: "10 голосов совпали с решением сообщества (точность от 70%)", labelEn: "Checker", descriptionEn: "10 votes matched the community's decision (70%+ accuracy)" },
   checker_50: { label: "Зоркий глаз", icon: Eye, description: "50 голосов совпали с решением сообщества (точность от 70%)", labelEn: "Sharp eye", descriptionEn: "50 votes matched the community's decision (70%+ accuracy)" },
   checker_150: { label: "Опора словаря", icon: Landmark, description: "150 голосов совпали с решением сообщества (точность от 70%)", labelEn: "Pillar of the dictionary", descriptionEn: "150 votes matched the community's decision (70%+ accuracy)" },
-  trusted_checker: { label: "Знаток языка", icon: Zap, description: "Ваши голоса так часто совпадают с решением, что голос считается ×5", labelEn: "Language expert", descriptionEn: "Your votes match the decision so often that your vote counts ×5" },
+  trusted_checker: { label: "Знаток языка", icon: Zap, description: "Ваши голоса так часто совпадают с решением, что ваш голос весит больше", labelEn: "Language expert", descriptionEn: "Your votes match the decision so often that your vote counts for more" },
   expert: { label: "Эксперт словаря", icon: Trophy, description: "Ваш голос решает, попадёт ли слово в словарь", labelEn: "Dictionary expert", descriptionEn: "Your vote decides whether a word goes into the dictionary" },
 };
 
 export default function ProfilePage() {
-  const { user, setUser, logout } = useUser();
+  const { user } = useUser();
   const { t, lang } = useLanguage();
   const [, navigate] = useLocation();
-  const [showChangePassword, setShowChangePassword] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [changePasswordError, setChangePasswordError] = useState<string | null>(null);
-  const [changePasswordDone, setChangePasswordDone] = useState(false);
-
-  const changePasswordMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/auth/change-password", {
-        currentPassword,
-        newPassword,
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || tr("Ошибка", "Error"));
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      setChangePasswordError(null);
-      setChangePasswordDone(true);
-      setCurrentPassword("");
-      setNewPassword("");
-    },
-    onError: (err: Error) => {
-      setChangePasswordError(err.message || tr("Что-то пошло не так", "Something went wrong"));
-    },
-  });
 
   const { data: stats, isLoading } = useQuery({
     queryKey: ["/api/users", user?.id, "stats"],
@@ -114,11 +76,6 @@ export default function ProfilePage() {
     },
     enabled: !!user,
   });
-
-  const handleLogout = async () => {
-    await logout();
-    navigate("/");
-  };
 
   const { data: checking } = useQuery<{ decided: number; matched: number; accuracy: number | null; minDecided: number; nextBadge: { type: string; matched: number } | null }>({
     queryKey: ["/api/me/checking"],
@@ -243,148 +200,14 @@ export default function ProfilePage() {
         </div>
       </details>
 
-      <h3 className="text-lg font-black pt-2">{tr("Настройки", "Settings")}</h3>
-      <InstallRow />
-      <LookSettings />
-      <StudySettings />
-
-      <AboutYouEntry />
-
-      {/* Change Password */}
-      <div>
-        <button
-          type="button"
-          className="flex items-center gap-1.5 text-sm font-semibold mb-2 text-muted-foreground hover:text-foreground transition-colors"
-          onClick={() => { setShowChangePassword(v => !v); setChangePasswordError(null); setChangePasswordDone(false); }}
-        >
-          <KeyRound size={14} className="text-primary" />
-          {tr("Сменить пароль", "Change password")}
+      {/* Language, colours, study, password, moderator link: one Settings page (13 Dec 2026) */}
+      <Link href="/settings">
+        <button className="btn-3d btn-snow w-full h-14 flex items-center justify-between px-4 text-base" data-testid="button-settings">
+          <span className="flex items-center gap-2 font-bold"><Settings size={20} className="text-primary" /> {tr("Настройки", "Settings")}</span>
+          <span className="text-muted-foreground font-bold">›</span>
         </button>
-        {showChangePassword && (
-          <Card>
-            <CardContent className="pt-4 pb-4 space-y-3">
-              {changePasswordDone ? (
-                <div className="flex items-center gap-2 text-success text-sm py-2">
-                  <CheckCircle size={16} />
-                  <span>{tr("Пароль успешно изменён!", "Password changed!")}</span>
-                </div>
-              ) : (
-                <>
-                  <Input
-                    type="password"
-                    placeholder={tr("Текущий пароль", "Current password")}
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="h-10"
-                  />
-                  <Input
-                    type="password"
-                    placeholder={tr("Новый пароль (минимум 6 символов)", "New password (at least 6 characters)")}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="h-10"
-                  />
-                  {changePasswordError && (
-                    <p className="text-destructive text-xs">{changePasswordError}</p>
-                  )}
-                  <Button
-                    size="sm"
-                    className="w-full"
-                    disabled={!currentPassword || newPassword.length < 6 || changePasswordMutation.isPending}
-                    onClick={() => changePasswordMutation.mutate()}
-                  >
-                    {changePasswordMutation.isPending ? "..." : tr("Сохранить новый пароль", "Save new password")}
-                  </Button>
-                </>
-              )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
+      </Link>
 
-      {/* Report a problem / send an idea */}
-      <FeedbackButton />
-
-      {/* Logout */}
-      <Button
-        variant="secondary"
-        className="w-full h-12 text-base"
-        onClick={handleLogout}
-        data-testid="button-logout"
-      >
-        {t("profile.logout")}
-      </Button>
-
-    </div>
-  );
-}
-
-/** "О себе": how well you know Shugni and where you are from (only moderators see the place) */
-function AboutYouEntry() {
-  const { data: about } = useAbout();
-  const [open, setOpen] = useState(false);
-  if (!about) return null;
-  const levelOption = SPEAKER_OPTIONS.find((o) => o.value === about.speakerLevel);
-  const level = levelOption ? tr(levelOption.title, levelOption.titleEn) : undefined;
-  return (
-    <>
-      <button
-        type="button"
-        data-testid="button-about-you"
-        onClick={() => setOpen(true)}
-        className="w-full text-left rounded-xl border border-border px-4 py-3 hover:bg-muted/50 transition-colors"
-      >
-        <p className="text-base font-bold">{tr("О себе", "About you")}</p>
-        <p className="text-sm text-muted-foreground">
-          {level ? `${level}${about.hometown ? ` · ${isEnglish() ? PLACE_EN[about.hometown] || about.hometown : about.hometown}` : ""}` : tr("Расскажите, как вы знаете шугнанский", "Tell us how well you know Shugni")}
-        </p>
-      </button>
-      {open && <AboutYouDialog initial={about} onDone={() => setOpen(false)} />}
-    </>
-  );
-}
-
-/** Language and day/night, moved here from the top bar (10 Dec 2026) */
-function LookSettings() {
-  const { lang, setLang } = useLanguage();
-  const { theme, toggleTheme } = useTheme();
-  const langs: [UILanguage, string][] = [["ru", "Русский"], ["tj", "Тоҷикӣ"], ["sgh", "Шугнанский"], ["en", "English"]];
-  return (
-    <div className="rounded-2xl border border-border px-4 py-3 space-y-3" data-testid="look-settings">
-      <div className="space-y-1.5">
-        <p className="text-base font-bold">{tr("Язык приложения", "App language")}</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {langs.map(([code, label]) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => setLang(code)}
-              aria-pressed={lang === code}
-              data-testid={`set-lang-${code}`}
-              className={`h-11 rounded-xl text-sm font-bold border-2 ${lang === code ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <p className="text-base font-bold">{tr("Цвет", "Colours")}</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {([["dark", tr("🌙 Ночь", "🌙 Night")], ["light", tr("☀️ День", "☀️ Day")]] as const).map(([th, label]) => (
-            <button
-              key={th}
-              type="button"
-              onClick={() => { if (theme !== th) toggleTheme(); }}
-              aria-pressed={theme === th}
-              data-testid={`set-theme-${th}`}
-              className={`h-11 rounded-xl text-sm font-bold border-2 ${theme === th ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

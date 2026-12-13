@@ -27,6 +27,7 @@ import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
 import { migrateMyWords, registerMyWordsRoutes, recordWordDecision, recordCorrectionDecision, saveVoteReason } from "./myWords";
 import { isRejectReason } from "@shared/reasons";
 import { migrateExperts, registerExpertRoutes } from "./experts";
+import { migrateSearch, registerSearchRoutes } from "./search";
 import { migrateSources, registerSourceRoutes, startSourceLookups, dictForm } from "./sources";
 import { migrateWordSystem, registerWordSystemRoutes, startFormSettling, suggestionKind, markVariant, applyVariant, DOWN_REASONS } from "./wordSystem";
 import { migrateCommunity, registerCommunityRoutes, saveSuggestionExtras, suggestionExtras, applySuggestionTajik } from "./community";
@@ -232,6 +233,7 @@ export async function registerRoutes(
   await migrateExperts();
   await migrateSources();
   await migrateWordSystem();
+  await migrateSearch();
   // A correction the server was applying when it stopped: decide it again
   await recoverInterruptedCorrections((id) => settleSuggestion(id, () => applySuggestion(id)));
   // The vote bar was lowered (30 -> 10, 9 Dec 2026): accept what already has
@@ -247,6 +249,7 @@ export async function registerRoutes(
   registerExpertRoutes(app, { requireAuth, requireModerator });
   registerSourceRoutes(app);
   registerWordSystemRoutes(app, { requireAuth });
+  registerSearchRoutes(app, { requireModerator });
   // A word found in the dictionaries has more evidence: decide it again
   startSourceLookups(async (latin) => {
     const key = dictForm(latin);

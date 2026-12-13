@@ -63,6 +63,8 @@ export function useMyWordsSummary(enabled = true) {
 export const ADD_PREFILL_KEY = "deve-add-prefill";
 /** Open the words page on this tab */
 export const WORDS_TAB_KEY = "deve-words-tab";
+/** The dictionary's "Is this right?" button opens the words page searching for that word */
+export const WORDS_SEARCH_KEY = "deve-words-search";
 
 type Filter = "all" | "pending" | "approved" | "rejected";
 const inFilter = (s: Status, f: Filter) =>

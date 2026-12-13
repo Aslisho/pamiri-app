@@ -1,14 +1,16 @@
 import { Link } from "wouter";
-import { Shield, Flame, Globe } from "lucide-react";
+import { Flame } from "lucide-react";
 import { AppIcon } from "./AppIcon";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useLearning } from "@/hooks/use-learning";
 import { Explain } from "./HelpTip";
 
+/** Only the logo and the streak (owner, 13 Dec 2026). Language, theme and the
+ *  moderator link are on the Settings page in Profile. */
 export function TopBar() {
   const { user } = useUser();
-  const { lang, toggleLang, l } = useLanguage();
+  const { l } = useLanguage();
   const { data: learning } = useLearning();
 
   if (!user) return null;
@@ -37,23 +39,6 @@ export function TopBar() {
             <Flame size={19} fill={studied ? "currentColor" : "none"} />
             {streak}
           </Explain>
-          <button
-            onClick={toggleLang}
-            className="h-9 px-2.5 rounded-full text-sm font-bold text-muted-foreground hover:text-foreground flex items-center gap-1 border border-border"
-            data-testid="lang-toggle"
-            title={l("Язык: русский, шугнанский, тоҷикӣ, English", "Language: Russian, Shugni, Tajik, English")}
-            aria-label={l("Сменить язык", "Change language")}
-          >
-            <Globe size={15} />
-            {lang === "ru" ? "РУ" : lang === "sgh" ? "ШУ" : lang === "tj" ? "ТҶ" : "EN"}
-          </button>
-          {user.role === "moderator" && (
-            <Link href="/mod">
-              <button className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground" data-testid="mod-link" aria-label={l("Модерация", "Moderation")}>
-                <Shield size={16} />
-              </button>
-            </Link>
-          )}
         </div>
       </div>
     </header>

@@ -25,6 +25,8 @@ const LandingPage = lazyPage(() => import("@/pages/landing"));
 const LearnPage = lazyPage(() => import("@/pages/learn"));
 const AddPage = lazyPage(() => import("@/pages/add"));
 const DictionaryPage = lazyPage(() => import("@/pages/dictionary"));
+const WordPage = lazyPage(() => import("@/pages/word"));
+const SettingsPage = lazyPage(() => import("@/pages/settings"));
 const RanksPage = lazyPage(() => import("@/pages/ranks"));
 const ProfilePage = lazyPage(() => import("@/pages/profile"));
 const ModPage = lazyPage(() => import("@/pages/mod"));
@@ -59,6 +61,8 @@ const Landing = lazyWrap(LandingPage);
 const Learn = lazyWrap(LearnPage);
 const Add = lazyWrap(AddPage);
 const Dictionary = lazyWrap(DictionaryPage);
+const WordView = lazyWrap(WordPage);
+const Settings = lazyWrap(SettingsPage);
 const Ranks = lazyWrap(RanksPage);
 const Profile = lazyWrap(ProfilePage);
 const Mod = lazyWrap(ModPage);
@@ -98,6 +102,7 @@ function AppRouter() {
         <Route path="/signup">{() => <LoginPage startMode="register" />}</Route>
         <Route path="/reset/:token" component={ResetPasswordPage} />
         <Route path="/dictionary" component={Dictionary} />
+        <Route path="/word/:id" component={WordView} />
         {/* Games open only after sign-up */}
         <Route path="/games" component={GamesLocked} />
         <Route path="/balloons" component={GamesLocked} />
@@ -119,8 +124,10 @@ function AppRouter() {
         <Route path="/add" component={Add} />
         <Route path="/words" component={Words} />
         <Route path="/dictionary" component={Dictionary} />
+        <Route path="/word/:id" component={WordView} />
         <Route path="/ranks" component={Ranks} />
         <Route path="/profile" component={Profile} />
+        <Route path="/settings" component={Settings} />
         <Route path="/mod" component={Mod} />
         <Route path="/games" component={Games} />
         <Route path="/balloons" component={Balloons} />

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { InstallBar } from "@/components/InstallApp";
 import { Explain } from "@/components/HelpTip";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { X, Lock, Flag, Flame, Megaphone, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
+import { X, Lock, Flag, Flame, Megaphone, Mountain, Gamepad2, Check, Sparkles, RotateCcw, Shuffle, BookOpen, Loader2 } from "lucide-react";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -10,7 +10,8 @@ import { useLearning, refreshLearning, AUTOSTART_KEY, errorText } from "@/hooks/
 import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { Barsik, type Mood } from "@/components/Barsik";
 import { Chorkhona } from "@/components/Chorkhona";
-import { CATEGORY_ICON } from "@/lib/climb";
+import { CATEGORY_ICON, altitudeFromXp, formatMetres } from "@/lib/climb";
+import { Link } from "wouter";
 import { tr, isEnglish } from "@/lib/translations";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
@@ -855,6 +856,8 @@ function Trail(props: {
 
   const goalPct = learning ? Math.min(1, learning.xpToday / Math.max(1, learning.dailyGoal)) : 0;
   const latestNews = news?.[0];
+  const { user } = useUser();
+  const playRef = useRef<HTMLDivElement | null>(null);
 
   return (
     <div className="pt-14 pb-44 max-w-lg mx-auto">
@@ -881,6 +884,26 @@ function Trail(props: {
           ))}
         </div>
         </Explain>
+        {/* Altitude lives here now, not on the top bar (13 Dec 2026) */}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <Explain
+            title={tr("Высота — ваш опыт", "Altitude is your experience")}
+            text={tr("За каждый урок и проверенное слово вы поднимаетесь выше по тропе: от Хорога к пику Исмоили Сомони. Новые темы открываются по пути.", "Every lesson and checked word takes you higher up the trail, from Khorog to Ismoil Somoni Peak. New topics open along the way.")}
+            className="flex items-center gap-1 h-8 px-2.5 -ml-2.5 rounded-full text-sm font-extrabold text-accent whitespace-nowrap"
+            testId="text-altitude"
+          >
+            <Mountain size={16} />
+            {formatMetres(altitudeFromXp(user?.totalXp ?? 0))}
+          </Explain>
+          <button
+            type="button"
+            onClick={() => playRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            className="flex items-center gap-1.5 h-8 px-2.5 -mr-2.5 rounded-full text-sm font-bold text-primary"
+            data-testid="link-play-row"
+          >
+            <Gamepad2 size={16} /> {tr("Играть", "Play")} ↓
+          </button>
+        </div>
         {latestNews && (
           <button className="mt-2 w-full flex items-center gap-2 text-left text-sm" onClick={() => setNewsOpen((v) => !v)} data-testid="news-banner">
             <Megaphone size={15} className="text-accent shrink-0" />
@@ -956,6 +979,21 @@ function Trail(props: {
       <div className="text-center pt-4 px-4">
         <p className="font-display font-black text-base">{tr("Хорог", "Khorog")}</p>
         <p className="text-sm text-muted-foreground font-semibold mt-1">{tr("Начало пути", "Start of the trail")}</p>
+      </div>
+
+      {/* Play: the word games, inside Learn instead of their own tab (13 Dec 2026) */}
+      <div ref={playRef} className="px-4 pt-8" data-testid="play-row">
+        <p className="mono-label mb-2">{tr("Играть", "Play")}</p>
+        <div className="grid grid-cols-2 gap-3">
+          {PLAY.map((g) => (
+            <Link key={g.href} href={g.href}>
+              <button className="tile w-full h-[88px] px-3 flex flex-col items-center justify-center gap-1 cursor-pointer" data-testid={`play-${g.testid}`}>
+                <span className="text-[32px] leading-none game-bob" aria-hidden="true">{g.icon}</span>
+                <span className="font-display font-black text-base">{tr(g.title[0], g.title[1])}</span>
+              </button>
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* The main action, in thumb reach */}
@@ -1039,6 +1077,12 @@ function Trail(props: {
     </div>
   );
 }
+
+/** The word games in the Play row (Змейка left out: owner, 13 Dec 2026) */
+const PLAY = [
+  { href: "/balloons", testid: "balloons", icon: "🎈", title: ["Шарики", "Balloons"] },
+  { href: "/challenge", testid: "challenge", icon: "⏱", title: ["Минута слов", "Word Minute"] },
+];
 
 /** 1 слово, 2 слова, 5 слов */
 function wordsWord(n: number): string {

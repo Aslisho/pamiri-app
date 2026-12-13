@@ -10,6 +10,7 @@ const translations = {
   "nav.home": { ru: "Главная", sgh: "Pêroyak", tj: "Асосӣ", en: "Home" },
   "nav.learn": { ru: "Учить", sgh: "Ẋeydo", tj: "Омӯзиш", en: "Learn" },
   "nav.words": { ru: "Слова", sgh: "", tj: "Калимаҳо", en: "Words" },
+  "nav.contribute": { ru: "Добавить", sgh: "Naw", tj: "Илова", en: "Contribute" },
   "nav.add": { ru: "Добавить", sgh: "Naw", tj: "Илова", en: "Add" },
   "nav.dictionary": { ru: "Словарь", sgh: "Luɣat", tj: "Луғат", en: "Dictionary" },
   "nav.ranks": { ru: "Рейтинг", sgh: "Fāmchin", tj: "Рейтинг", en: "Ranking" },
