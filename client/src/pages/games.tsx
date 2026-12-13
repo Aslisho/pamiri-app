@@ -70,14 +70,22 @@ export default function GamesPage() {
                 <span className="min-w-0 flex-1">
                   <span className="block font-display font-black text-lg">{l(g.title[0], g.title[1])}</span>
                   <span className="block text-sm text-muted-foreground">{l(g.text[0], g.text[1])}</span>
-                  {best > 0 && <span className="block mono-label mt-1">{l("Рекорд", "Best")}: {best}</span>}
+                  {best > 0 && <span className="block text-sm font-bold text-primary mt-1">{l("Рекорд", "Best")}: {best}</span>}
                 </span>
-                <span className="text-primary font-black text-xl" aria-hidden="true">→</span>
+                <span className="btn-3d btn-apricot h-11 px-4 flex items-center text-base font-black shrink-0">▶ {l("Играть", "Play")}</span>
               </div>
             </Link>
           );
         })}
       </div>
+
+      {isLoggedIn && (
+        <Link href="/ranks">
+          <button className="btn-3d btn-snow w-full h-14 flex items-center justify-center gap-2 text-base font-bold mb-3" data-testid="games-leaderboard">
+            🏆 {l("Таблица лидеров", "Leaderboard")}
+          </button>
+        </Link>
+      )}
 
       <Link href="/new">
         <span className="mt-2 flex items-center justify-center gap-1.5 text-sm font-bold text-primary cursor-pointer" data-testid="link-games-whats-new">

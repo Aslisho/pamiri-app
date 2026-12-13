@@ -8,20 +8,28 @@ import { useLanguage } from "@/contexts/LanguageContext";
 
 const UPDATES = [
   {
-    icon: "🎈",
-    title: ["Игры со словами", "Word games"],
+    icon: "🔎",
+    title: ["Словарь: просто найдите слово", "Dictionary: just search"],
     text: [
-      "Новый раздел «Игры». В «Шариках» лопай шарик с нужным шугнанским словом, в «Минуте слов» угадывай значения на время. Побей свой рекорд и отправь друзьям.",
-      "A new Games tab. In Balloons, pop the balloon with the right Shugni word. In Word Minute, guess meanings against the clock. Beat your best and send it to friends.",
+      "Пишите слово на шугнанском, русском, тоҷикӣ или English — можно без особых букв. Сначала показываем самые проверенные слова. Нет слова? Добавьте его одним касанием.",
+      "Type a word in Shugni, Russian, Tajik or English, special letters not needed. The best-checked words come first. Not there? Add it with one tap.",
     ],
     accent: true,
   },
   {
-    icon: "🇬🇧",
-    title: ["Deve на английском", "Deve in English"],
+    icon: "🧘",
+    title: ["Проще и спокойнее", "Simpler and calmer"],
     text: [
-      "Теперь всё приложение можно переключить на английский. Нажми кнопку языка вверху.",
-      "You can now switch the whole app to English. Tap the language button at the top.",
+      "Внизу теперь четыре кнопки: Учить, Словарь, Добавить, Профиль. Язык, цвет и остальное — в Профиль → Настройки.",
+      "Four buttons at the bottom now: Learn, Dictionary, Add, Profile. Language, colours and the rest are in Profile → Settings.",
+    ],
+  },
+  {
+    icon: "🎈",
+    title: ["Игры со словами", "Word games"],
+    text: [
+      "«Шарики» и «Минута слов» теперь во вкладке «Учить», в ряду «Играть». Побей свой рекорд и отправь друзьям.",
+      "Balloons and Word Minute are now in Learn, in the Play row. Beat your best and send it to friends.",
     ],
   },
   {
@@ -64,7 +72,7 @@ export default function WhatsNewPage() {
   return (
     <div className={`${isLoggedIn ? "pt-16 pb-24" : "pt-4 pb-8"} px-4 max-w-lg mx-auto flex flex-col min-h-[100dvh]`} data-testid="page-whats-new">
       <header className="flex items-center justify-between h-8">
-        <Link href={isLoggedIn ? "/games" : "/"}>
+        <Link href={isLoggedIn ? "/learn" : "/"}>
           <span className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground cursor-pointer" data-testid="link-whats-new-back">
             <ArrowLeft size={18} /> {l("Назад", "Back")}
           </span>

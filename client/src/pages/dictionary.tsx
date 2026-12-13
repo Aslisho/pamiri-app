@@ -1,454 +1,277 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { Search, Lock, ChevronDown, ChevronUp, Edit3, ThumbsUp, ThumbsDown, Send, X, Star } from "lucide-react";
-import { Link } from "wouter";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Search, Star, X, Clock } from "lucide-react";
+import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
 import { cap } from "@/lib/utils";
-import { PamiriKeyboard, insertAtCursor } from "@/components/PamiriKeyboard";
-import { CATEGORY_UNLOCKS, getCategoryName, type Word, type WordSuggestion } from "@shared/schema";
-import { foldedIncludes } from "@shared/text";
+import { BottomSheet } from "@/components/HowItWorks";
+import { ADD_PREFILL_KEY, WORDS_SEARCH_KEY } from "@/components/MyWords";
+import { CATEGORY_UNLOCKS, getCategoryName } from "@shared/schema";
 import { tr, isEnglish } from "@/lib/translations";
+import {
+  TRUST_ORDER, trustLabel, recentSearches, rememberSearch, clearRecentSearches, looksCyrillic,
+  type SearchResult, type WordPageData, type Trust,
+} from "@/lib/search";
 
+/**
+ * Search-first dictionary (owner, 13 Dec 2026): no long list of every word.
+ * A search box, the word of the day and recent searches. Search looks through
+ * all words, approved and waiting, and shows the most trusted first.
+ */
 export default function DictionaryPage() {
   const { user } = useUser();
   const { t, lang } = useLanguage();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [expandedWord, setExpandedWord] = useState<number | null>(null);
-  const [suggestingFor, setSuggestingFor] = useState<number | null>(null);
-  const [wordFlipped, setWordFlipped] = useState(false);
-  const deferredSearch = useDeferredValue(searchTerm);
+  const [, navigate] = useLocation();
+  const [query, setQuery] = useState("");
+  const [q, setQ] = useState(""); // the query after the person stops typing
+  const [category, setCategory] = useState<string | null>(null);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>(() => recentSearches());
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const { data: allWords, isLoading } = useQuery<Word[]>({
-    queryKey: ["/api/words"],
+  useEffect(() => {
+    const id = setTimeout(() => setQ(query.trim()), 250);
+    return () => clearTimeout(id);
+  }, [query]);
+
+  const searching = q !== "" || category !== null;
+  const { data, isFetching, isError, refetch } = useQuery<{ results: SearchResult[]; total: number }>({
+    queryKey: ["/api/search", q, category],
     queryFn: async () => {
-      const res = await apiRequest("GET", "/api/words");
-      return res.json();
+      const params = new URLSearchParams({ q, limit: "60" });
+      if (category) params.set("category", category);
+      return (await apiRequest("GET", `/api/search?${params}`)).json();
     },
+    enabled: searching,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
   });
+
+  const { data: wotd } = useQuery<WordPageData | null>({
+    queryKey: ["/api/dictionary/word-of-day"],
+    queryFn: async () => (await apiRequest("GET", "/api/dictionary/word-of-day")).json(),
+    staleTime: 60 * 60_000,
+  });
+
+  const results = searching ? data?.results ?? [] : [];
+  const noResults = searching && !!data && !isFetching && data.total === 0 && q !== "";
+
+  // Nothing found: tell the moderator which word people are missing (once per search)
+  const logged = useRef(new Set<string>());
+  useEffect(() => {
+    if (!noResults || q.length < 2 || logged.current.has(q)) return;
+    const id = setTimeout(() => {
+      logged.current.add(q);
+      apiRequest("POST", "/api/search/miss", { q }).catch(() => { /* not important */ });
+    }, 1200);
+    return () => clearTimeout(id);
+  }, [noResults, q]);
 
   const script = user?.preferredScript || "latin";
-  const categories = useMemo(() => Object.keys(CATEGORY_UNLOCKS), []);
+  const shugni = (w: { latinPamiri: string; cyrillicPamiri: string }) => cap(script === "cyrillic" && w.cyrillicPamiri ? w.cyrillicPamiri : w.latinPamiri);
+  const meaning = (w: { russian: string; english: string; tajik: string }) =>
+    cap(isEnglish() ? w.english : lang === "tj" && w.tajik ? w.tajik : w.russian);
 
-  // Word of the Day — from unlocked words only (for logged-in users)
-  const { data: unlockedWords } = useQuery<Word[]>({
-    queryKey: ["/api/words/unlocked", user?.id],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/words/unlocked/${user!.id}`);
-      return res.json();
-    },
-    enabled: !!user,
-  });
-  const wordOfTheDay = unlockedWords && unlockedWords.length > 0
-    ? unlockedWords[Math.floor(new Date().getDate() * 7 + new Date().getMonth() * 31) % unlockedWords.length]
-    : null;
+  const open = (id: number) => {
+    if (q) { rememberSearch(q); setRecent(recentSearches()); }
+    navigate(`/word/${id}`);
+  };
+  const isThisRight = (w: SearchResult) => {
+    if (!user) return navigate("/login");
+    try { sessionStorage.setItem(WORDS_SEARCH_KEY, w.latinPamiri); } catch { /* storage blocked */ }
+    navigate("/words");
+  };
+  const addThisWord = () => {
+    if (!user) return navigate("/login");
+    rememberSearch(q);
+    // Cyrillic: most likely the Russian meaning; Latin: most likely the Shugni word
+    try { sessionStorage.setItem(ADD_PREFILL_KEY, JSON.stringify({ ...(looksCyrillic(q) ? { russian: q } : { latinPamiri: q }), fromSearch: "1" })); } catch { /* storage blocked */ }
+    navigate("/add");
+  };
+  const pickRecent = (s: string) => { setCategory(null); setQuery(s); setQ(s); };
 
-  // The dictionary is open to everyone; levels only lock quiz topics
-  const isUnlocked = (_word: Word) => true;
-
-  const sortedWords = useMemo(() => {
-    const words = allWords || [];
-    const q = deferredSearch.trim().toLowerCase();
-
-    const filtered = q || selectedCategory
-      ? words.filter((w) => {
-          const matchesCategory = !selectedCategory || w.category === selectedCategory;
-          if (!matchesCategory) return false;
-          if (!q) return true;
-          // Accent-insensitive: "salomolek" finds "Salōmolek", "zord" finds "zorδ"
-          return foldedIncludes(q, w.latinPamiri, w.cyrillicPamiri, w.english, w.russian, w.tajik);
-        })
-      : words;
-
-    // Sort: unlocked first (by category level asc, then alphabetically), then locked
-    return [...filtered].sort((a, b) => {
-      const aUnlocked = isUnlocked(a);
-      const bUnlocked = isUnlocked(b);
-      if (aUnlocked && !bUnlocked) return -1;
-      if (!aUnlocked && bUnlocked) return 1;
-      const aLevel = CATEGORY_UNLOCKS[a.category]?.level ?? 99;
-      const bLevel = CATEGORY_UNLOCKS[b.category]?.level ?? 99;
-      if (aLevel !== bLevel) return aLevel - bLevel;
-      return a.latinPamiri.localeCompare(b.latinPamiri);
-    });
-  }, [allWords, deferredSearch, selectedCategory, user?.level]);
+  const groups = TRUST_ORDER
+    .map((trust) => ({ trust, items: results.filter((r) => r.trust === trust) }))
+    .filter((g) => g.items.length > 0);
 
   return (
-    <div className={`${user ? "pt-16 pb-20" : "pt-4 pb-8"} px-4 max-w-lg mx-auto space-y-4`}>
+    <div className={`${user ? "pt-16 pb-24" : "pt-4 pb-8"} px-4 max-w-lg mx-auto space-y-4`} data-testid="page-dictionary">
       {!user && (
         <div className="bg-muted/50 border border-border rounded-lg px-4 py-3 flex items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">{tr("Войдите, чтобы голосовать и добавлять слова", "Log in to vote and add words")}</p>
           <Link href="/login">
-            <Button size="sm" variant="outline" className="shrink-0 h-8 text-xs">{tr("Войти", "Log in")}</Button>
+            <Button size="sm" variant="outline" className="shrink-0 h-9 text-sm">{tr("Войти", "Log in")}</Button>
           </Link>
         </div>
       )}
-      <div className="pt-2">
-        <h2 className="text-lg font-bold" data-testid="text-dictionary-title">
-          {t("dict.title")}
-        </h2>
-      </div>
 
-      {/* Word of the Day */}
-      {user && wordOfTheDay && (
-        <Card
-          className="cursor-pointer overflow-hidden border-l-4 border-l-primary"
-          onClick={() => setWordFlipped(f => !f)}
-          data-testid="word-of-day"
-        >
-          <CardContent className="pt-3 pb-3">
-            <div className="flex items-center gap-2 mb-1.5">
-              <Star size={12} className="text-primary" />
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                {t("home.wordOfDay")}
+      <h2 className="pt-2 text-2xl font-black" data-testid="text-dictionary-title">{t("dict.title")}</h2>
+
+      {/* The one main thing on this page: the search box */}
+      <form className="relative" role="search" onSubmit={(e) => { e.preventDefault(); setQ(query.trim()); inputRef.current?.blur(); }}>
+        <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <input
+          ref={inputRef}
+          type="search"
+          inputMode="search"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          data-testid="input-search"
+          placeholder={tr("Найти слово…", "Find a word…")}
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); if (category) setCategory(null); }}
+          className="w-full h-14 rounded-2xl border-2 border-border bg-card pl-12 pr-12 text-base font-semibold focus:outline-none focus:border-primary"
+        />
+        {query && (
+          <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 h-10 w-10 flex items-center justify-center text-muted-foreground" aria-label={tr("Очистить", "Clear")} onClick={() => { setQuery(""); setQ(""); inputRef.current?.focus(); }} data-testid="button-clear-search">
+            <X size={20} />
+          </button>
+        )}
+      </form>
+
+      {!searching && (
+        <>
+          <p className="-mt-2 text-sm text-muted-foreground px-1">{tr("Пишите на шугнанском, русском, тоҷикӣ или English — можно без особых букв.", "Type in Shugni, Russian, Tajik or English, special letters not needed.")}</p>
+          {wotd && (
+            <button
+              className="tile w-full text-left px-5 py-4 border-l-4 border-l-primary"
+              onClick={() => navigate(`/word/${wotd.word.id}`)}
+              data-testid="word-of-day"
+            >
+              <span className="flex items-center gap-1.5 mono-label"><Star size={13} className="text-primary" /> {t("home.wordOfDay")}</span>
+              <span className="mt-1.5 flex items-center gap-3">
+                {wotd.word.emoji && <span className="text-[34px] leading-none" aria-hidden="true">{wotd.word.emoji}</span>}
+                <span className="min-w-0">
+                  <span className="block word-text text-2xl lang-sh leading-tight">{shugni(wotd.word)}</span>
+                  <span className="block text-base text-muted-foreground">{meaning(wotd.word)}</span>
+                </span>
               </span>
+            </button>
+          )}
+
+          {recent.length > 0 && (
+            <div data-testid="recent-searches">
+              <div className="flex items-center justify-between">
+                <p className="mono-label">{tr("Вы искали", "Recent searches")}</p>
+                <button className="text-sm font-bold text-muted-foreground h-9 px-1" onClick={() => { clearRecentSearches(); setRecent([]); }} data-testid="button-clear-recent">
+                  {tr("Очистить", "Clear")}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-1">
+                {recent.map((s) => (
+                  <button key={s} className="h-10 px-3.5 rounded-full border border-border text-base font-semibold flex items-center gap-1.5" onClick={() => pickRecent(s)}>
+                    <Clock size={14} className="text-muted-foreground" /> {s}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex items-center justify-between gap-3 min-h-[40px]">
-              {!wordFlipped ? (
-                <>
-                  <p className="text-xl lang-sh word-text">
-                    {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                      ? wordOfTheDay.cyrillicPamiri
-                      : wordOfTheDay.latinPamiri)}
-                  </p>
-                  <p className="text-[11px] leading-tight text-muted-foreground text-right shrink-0 max-w-[42%]">{t("home.tapToFlip")}</p>
-                </>
-              ) : (
-                <>
-                  <p className="text-base font-semibold text-primary">
-                    {isEnglish() ? `${cap(wordOfTheDay.english)} / ${cap(wordOfTheDay.russian)}` : `${cap(wordOfTheDay.russian)} / ${cap(wordOfTheDay.english)}`}
-                  </p>
-                  {wordOfTheDay.tajik && <p className="text-sm text-muted-foreground">{cap(wordOfTheDay.tajik)}</p>}
-                  <p className="text-xs text-muted-foreground">
-                    {cap(script === "cyrillic" && wordOfTheDay.cyrillicPamiri
-                      ? wordOfTheDay.cyrillicPamiri
-                      : wordOfTheDay.latinPamiri)}
-                  </p>
-                </>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          )}
+
+          {/* Browsing by topic: a small link, the topics open in a sheet */}
+          <button className="w-full text-center text-sm font-bold text-primary h-10" onClick={() => setTopicsOpen(true)} data-testid="button-topics">
+            {tr("Смотреть слова по темам", "Browse words by topic")} ›
+          </button>
+        </>
       )}
 
-      {/* Search */}
-      <div className="relative">
-        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          data-testid="input-search"
-          placeholder={t("dict.search")}
-          value={searchTerm}
-          onChange={e => setSearchTerm(e.target.value)}
-          className="h-10 pl-9"
-        />
-      </div>
-
-      {/* Category filter */}
-      <ScrollArea className="w-full whitespace-nowrap">
-        <div className="flex gap-2 pb-2">
-          <Button
-            variant={selectedCategory === null ? "default" : "secondary"}
-            size="sm"
-            className="h-7 text-xs rounded-full shrink-0"
-            onClick={() => setSelectedCategory(null)}
-            data-testid="filter-all"
-          >
-            {t("dict.all")}
-          </Button>
-          {categories.map(cat => (
-            <Button
+      <BottomSheet open={topicsOpen} onClose={() => setTopicsOpen(false)} title={tr("Темы", "Topics")} testId="topics-sheet">
+        <div className="grid grid-cols-2 gap-2">
+          {Object.keys(CATEGORY_UNLOCKS).map((cat) => (
+            <button
               key={cat}
-              variant={selectedCategory === cat ? "default" : "secondary"}
-              size="sm"
-              className="h-7 text-xs rounded-full shrink-0"
-              onClick={() => setSelectedCategory(selectedCategory === cat ? null : cat)}
+              className="h-12 rounded-xl border-2 border-border text-sm font-bold px-2"
+              onClick={() => { setQuery(""); setQ(""); setCategory(cat); setTopicsOpen(false); }}
               data-testid={`filter-${cat.replace(/\s+/g, "-").toLowerCase()}`}
             >
               {getCategoryName(cat, lang)}
-            </Button>
+            </button>
           ))}
         </div>
-        <ScrollBar orientation="horizontal" />
-      </ScrollArea>
+      </BottomSheet>
 
-      {/* Word list */}
-      {isLoading ? (
-        <div className="space-y-2">
-          {[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-16 rounded-lg" />)}
-        </div>
-      ) : sortedWords.length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground text-sm">
-          {t("dict.noWords")}
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          {sortedWords.map(word => {
-            const unlocked = isUnlocked(word);
-            const isExpanded = expandedWord === word.id;
-
-            if (!unlocked) {
-              return (
-                <Card key={word.id} className="opacity-50" data-testid={`word-locked-${word.id}`}>
-                  <CardContent className="pt-3 pb-3 flex items-center gap-3">
-                    <Lock size={16} className="text-muted-foreground shrink-0" />
-                    <div className="flex-1">
-                      <p className="text-sm font-medium blur-[3px] select-none">
-                        {cap(word.latinPamiri)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {t("dict.needLevel")} {CATEGORY_UNLOCKS[word.category]?.level}
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            }
-
-            return (
-              <Card
-                key={word.id}
-                className="cursor-pointer transition-all hover:border-primary/30"
-                onClick={() => {
-                  setExpandedWord(isExpanded ? null : word.id);
-                  if (isExpanded) setSuggestingFor(null);
-                }}
-                data-testid={`word-${word.id}`}
-              >
-                <CardContent className="py-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-lg lang-sh leading-tight word-text">
-                        {cap(script === "cyrillic" && word.cyrillicPamiri
-                          ? word.cyrillicPamiri
-                          : word.latinPamiri)}
-                      </p>
-                      <p className="text-sm truncate">{cap(isEnglish() ? word.english : word.russian)} <span className="text-muted-foreground">· {isEnglish() ? word.russian : word.english}{word.tajik && ` · ${word.tajik}`}</span></p>
-                    </div>
-                    <div className="flex items-center gap-2 self-start pt-1 text-muted-foreground">
-                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                    </div>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="mt-3 pt-3 border-t border-border space-y-3" onClick={e => e.stopPropagation()}>
-                      <div className="space-y-0.5 text-xs">
-                        <p><span className="text-muted-foreground">{t("dict.latin")}: </span>{cap(word.latinPamiri)}</p>
-                        {word.cyrillicPamiri && <p><span className="text-muted-foreground">{t("dict.cyrillic")}: </span>{cap(word.cyrillicPamiri)}</p>}
-                        {word.tajik && <p><span className="text-muted-foreground">{tr("Тоҷикӣ", "Tajik")}: </span>{cap(word.tajik)}</p>}
-                        <p className="text-muted-foreground">
-                          {getCategoryName(word.category, lang)} · {t("dict.source")}: {word.source === "community" ? t("dict.sourceCommunity") : word.source === "zarubin" ? t("dict.sourceZarubin") : t("dict.sourceDictionary")}
-                        </p>
-                      </div>
-
-                      {/* Suggest correction button — only for logged-in users */}
-                      {user && (
-                        <>
-                          {suggestingFor !== word.id ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="w-full h-8 text-xs gap-1"
-                              onClick={() => setSuggestingFor(word.id)}
-                            >
-                              <Edit3 size={12} /> {t("dict.suggestCorrection")}
-                            </Button>
-                          ) : (
-                            <SuggestionForm word={word} userId={user.id} onClose={() => setSuggestingFor(null)} />
-                          )}
-
-                          {/* Existing suggestions */}
-                          <SuggestionsList wordId={word.id} userId={user.id} />
-                        </>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
+      {category && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-base font-bold">{getCategoryName(category, lang)}</p>
+          <button className="text-sm font-bold text-muted-foreground h-9 flex items-center gap-1" onClick={() => setCategory(null)}>
+            <X size={15} /> {tr("Закрыть тему", "Close topic")}
+          </button>
         </div>
       )}
 
-    </div>
-  );
-}
-
-/* ===== SUGGESTION FORM ===== */
-function SuggestionForm({ word, userId, onClose }: { word: Word; userId: string; onClose: () => void }) {
-  const { t } = useLanguage();
-  const [latin, setLatin] = useState(word.latinPamiri);
-  const latinRef = useRef<HTMLInputElement>(null);
-  const [cyrillic, setCyrillic] = useState(word.cyrillicPamiri);
-  const [english, setEnglish] = useState(word.english);
-  const [russian, setRussian] = useState(word.russian);
-  const [tajik, setTajik] = useState(word.tajik || "");
-  const [submitted, setSubmitted] = useState(false);
-
-  const submitMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", `/api/words/${word.id}/suggest`, {
-        userId,
-        latinPamiri: latin.trim(),
-        cyrillicPamiri: cyrillic.trim(),
-        english: english.trim(),
-        russian: russian.trim(),
-        tajik: tajik.trim(),
-      });
-      return res.json();
-    },
-    onSuccess: () => {
-      setSubmitted(true);
-      queryClient.invalidateQueries({ queryKey: ["/api/words", word.id, "suggestions"] });
-      setTimeout(() => onClose(), 1500);
-    },
-  });
-
-  const hasChanges =
-    latin.trim() !== word.latinPamiri ||
-    cyrillic.trim() !== word.cyrillicPamiri ||
-    english.trim() !== word.english ||
-    russian.trim() !== word.russian ||
-    tajik.trim() !== (word.tajik || "");
-
-  if (submitted) {
-    return (
-      <div className="text-center py-2 text-xs text-success font-medium">
-        {t("dict.correctionSent")}
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-2 bg-muted/50 rounded-lg p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium">{t("dict.yourVariant")}</span>
-        <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={onClose}>
-          <X size={12} />
-        </Button>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Input
-          ref={latinRef}
-          placeholder={t("dict.latin")}
-          value={latin}
-          onChange={e => setLatin(e.target.value)}
-          className="h-8 text-xs"
-        />
-        <Input
-          placeholder={t("dict.cyrillic")}
-          value={cyrillic}
-          onChange={e => setCyrillic(e.target.value)}
-          className="h-8 text-xs"
-        />
-        <Input
-          placeholder="English"
-          value={english}
-          onChange={e => setEnglish(e.target.value)}
-          className="h-8 text-xs"
-        />
-        <Input
-          placeholder={tr("Русский", "Russian")}
-          value={russian}
-          onChange={e => setRussian(e.target.value)}
-          className="h-8 text-xs"
-        />
-        <Input
-          placeholder={tr("Тоҷикӣ", "Tajik")}
-          value={tajik}
-          onChange={e => setTajik(e.target.value)}
-          className="h-8 text-xs col-span-2"
-        />
-      </div>
-      <PamiriKeyboard onKeyPress={(c) => insertAtCursor(latinRef.current, latin, c, setLatin)} />
-      <Button
-        size="sm"
-        className="w-full h-8 text-xs gap-1"
-        disabled={!hasChanges || !latin.trim() || !english.trim() || !russian.trim() || submitMutation.isPending}
-        onClick={() => submitMutation.mutate()}
-      >
-        <Send size={12} /> {t("dict.submit")}
-      </Button>
-    </div>
-  );
-}
-
-/* ===== SUGGESTIONS LIST ===== */
-type SuggestionWithVote = WordSuggestion & { userVoteType?: string | null };
-
-function SuggestionsList({ wordId, userId }: { wordId: number; userId: string }) {
-  const { t } = useLanguage();
-  const { data: suggestions } = useQuery<SuggestionWithVote[]>({
-    queryKey: ["/api/words", wordId, "suggestions", userId],
-    queryFn: async () => {
-      const res = await apiRequest("GET", `/api/words/${wordId}/suggestions?userId=${userId}`);
-      return res.json();
-    },
-  });
-
-  const voteMutation = useMutation({
-    mutationFn: async ({ suggestionId, voteType }: { suggestionId: number; voteType: string }) => {
-      const res = await apiRequest("POST", `/api/suggestions/${suggestionId}/vote`, {
-        userId,
-        voteType,
-      });
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/words", wordId, "suggestions", userId] });
-    },
-  });
-
-  if (!suggestions || suggestions.length === 0) return null;
-
-  return (
-    <div className="space-y-1.5">
-      <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
-        {t("dict.suggestions")} ({suggestions.length})
-      </span>
-      {suggestions.map(s => {
-        const userVoted = s.userVoteType;
-        return (
-          <div key={s.id} className="flex items-center gap-2 bg-muted/40 rounded-md p-2">
-            <div className="flex-1 min-w-0 text-xs">
-              <span className="font-medium">{cap(s.latinPamiri)}</span>
-              <span className="text-muted-foreground"> — {cap(s.russian)} / {cap(s.english)}{s.tajik && ` / ${cap(s.tajik)}`}</span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <Button
-                variant="ghost"
-                size="sm"
-                className={`h-6 w-6 p-0 ${userVoted === "up" ? "text-success bg-success/15" : ""}`}
-                onClick={() => voteMutation.mutate({ suggestionId: s.id, voteType: "up" })}
-                disabled={s.userId === userId}
-              >
-                <ThumbsUp size={11} />
-              </Button>
-              <span className={`text-[10px] font-bold min-w-[16px] text-center ${
-                s.upvotesCount > 0 ? "text-success" : s.upvotesCount < 0 ? "text-destructive" : "text-muted-foreground"
-              }`}>
-                {s.upvotesCount > 0 ? `+${s.upvotesCount}` : s.upvotesCount}
-              </span>
-              <Button
-                variant="ghost"
-                size="sm"
-                className={`h-6 w-6 p-0 ${userVoted === "down" ? "text-destructive bg-destructive/15" : ""}`}
-                onClick={() => voteMutation.mutate({ suggestionId: s.id, voteType: "down" })}
-                disabled={s.userId === userId}
-              >
-                <ThumbsDown size={11} />
-              </Button>
-            </div>
+      {searching && (
+        isError ? (
+          <div className="text-center py-8 space-y-3">
+            <p className="text-base text-muted-foreground">{tr("Не получилось найти. Проверьте интернет.", "Couldn't search. Check your connection.")}</p>
+            <Button variant="secondary" onClick={() => refetch()}>{tr("Ещё раз", "Try again")}</Button>
           </div>
-        );
-      })}
+        ) : !data ? (
+          <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>
+        ) : noResults ? (
+          <div className="text-center py-6 space-y-4" data-testid="search-no-results">
+            <p className="text-base text-muted-foreground">{tr(`Слова «${q}» пока нет в Deve.`, `"${q}" isn't in Deve yet.`)}</p>
+            <button className="btn-3d btn-apricot w-full h-14 text-base font-display font-black" onClick={addThisWord} data-testid="button-add-this-word">
+              ＋ {tr("Добавить это слово", "Add this word")}
+            </button>
+            <p className="text-sm text-muted-foreground">{tr("Мы запомнили, что его искали, — модератор увидит.", "We noted that people look for it, so the moderator will see.")}</p>
+          </div>
+        ) : (
+          <div className={`space-y-5 transition-opacity ${isFetching ? "opacity-60" : ""}`} data-testid="search-results">
+            {groups.map((g) => (
+              <ResultGroup key={g.trust} trust={g.trust} items={g.items} shugni={shugni} meaning={meaning} onOpen={open} onCheck={isThisRight} />
+            ))}
+            {data.total > results.length && (
+              <p className="text-sm text-muted-foreground text-center">{tr(`Показаны первые ${results.length} из ${data.total}. Уточните поиск.`, `Showing ${results.length} of ${data.total}. Try a longer word.`)}</p>
+            )}
+          </div>
+        )
+      )}
     </div>
+  );
+}
+
+/** The query matched a meaning in another language than the one shown: show that one too ("mo" → Kūh · mountain) */
+function otherMeaning(w: SearchResult): string {
+  const shown = isEnglish() ? "english" : document.documentElement.lang === "tg" && w.tajik ? "tajik" : "russian";
+  if (w.matchedIn === "shugni" || w.matchedIn === shown) return "";
+  return w.matchedIn === "english" ? w.english : w.matchedIn === "tajik" ? w.tajik : w.russian;
+}
+
+function ResultGroup({ trust, items, shugni, meaning, onOpen, onCheck }: {
+  trust: Trust; items: SearchResult[];
+  shugni: (w: SearchResult) => string; meaning: (w: SearchResult) => string;
+  onOpen: (id: number) => void; onCheck: (w: SearchResult) => void;
+}) {
+  const tl = trustLabel(trust);
+  return (
+    <section data-testid={`results-${trust}`}>
+      <p className={`text-sm font-extrabold mb-1.5 ${tl.cls}`}>{tl.icon} {tl.label}</p>
+      <div className="space-y-2">
+        {items.map((w) => (
+          <div key={w.id} className="tile flex items-center gap-3 px-4 py-3" data-testid={`result-${w.id}`}>
+            <button className="flex-1 min-w-0 text-left flex items-center gap-3" onClick={() => onOpen(w.id)}>
+              {w.emoji && <span className="text-[26px] leading-none shrink-0" aria-hidden="true">{w.emoji}</span>}
+              <span className="min-w-0">
+                <span className="block word-text text-xl lang-sh leading-tight truncate">{shugni(w)}</span>
+                <span className="block text-base text-muted-foreground truncate">
+                  {meaning(w)}
+                  {w.matchedText && <span className="text-sm"> · {tr("также", "also")} {w.matchedText}</span>}
+                  {!w.matchedText && otherMeaning(w) && <span className="text-sm"> · {otherMeaning(w)}</span>}
+                </span>
+              </span>
+            </button>
+            {trust === "unchecked" && (
+              <button className="btn-3d btn-snow h-10 px-3 text-sm font-bold shrink-0" onClick={() => onCheck(w)} data-testid={`button-check-${w.id}`}>
+                {tr("Это верно?", "Is this right?")}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

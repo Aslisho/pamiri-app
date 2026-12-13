@@ -86,7 +86,7 @@ export default function LandingPage() {
               style={{ left: `${o.x}%`, top: `${o.y}%` }}
             >
               <span className={`block word-text text-[13px] leading-tight ${i === lit ? "text-flame" : "text-foreground/85"}`}>{o.sgh}</span>
-              {i === lit && <span className="block text-[11px] text-muted-foreground font-medium">{tr(o.ru, o.en)}</span>}
+              {i === lit && <span className="block text-xs text-muted-foreground font-medium">{tr(o.ru, o.en)}</span>}
             </div>
           ))}
           <div className="absolute right-0 bottom-[-8px]">
@@ -109,17 +109,17 @@ export default function LandingPage() {
           <div className="mt-5 flex gap-3" data-testid="text-landing-stats">
             <div className="tile flex-1 px-4 py-3">
               <div className="font-display font-black text-2xl text-flame">{stats.wordCount.toLocaleString("ru-RU")}</div>
-              <div className="mono-label mt-0.5">{tr("слов в словаре", "words in the dictionary")}</div>
+              <div className="mono-label !tracking-[0.06em] mt-0.5">{tr("слов в словаре", "words in the dictionary")}</div>
             </div>
             {stats.userCount >= 10 ? (
               <div className="tile flex-1 px-4 py-3">
                 <div className="font-display font-black text-2xl">{stats.userCount.toLocaleString("ru-RU")}</div>
-                <div className="mono-label mt-0.5">{tr("участников", "learners")}</div>
+                <div className="mono-label !tracking-[0.06em] mt-0.5">{tr("участников", "learners")}</div>
               </div>
             ) : (
               <div className="tile flex-1 px-4 py-3">
                 <div className="font-display font-black text-2xl">4</div>
-                <div className="mono-label mt-0.5">{tr("языка: sh · ru · tj · en", "languages: sh · ru · tj · en")}</div>
+                <div className="mono-label !tracking-[0.06em] mt-0.5">{tr("языка: sh · ru · tj · en", "languages: sh · ru · tj · en")}</div>
               </div>
             )}
           </div>
@@ -141,7 +141,7 @@ export default function LandingPage() {
         </Link>
 
         <div className="mt-auto pt-7 space-y-3">
-          <Link href="/login">
+          <Link href="/signup">
             <button className="btn-3d btn-apricot w-full h-14 text-base font-display font-black" data-testid="button-start">
               {tr("Учить шугнанский", "Learn Shugni")}
             </button>

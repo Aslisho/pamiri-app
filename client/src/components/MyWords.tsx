@@ -63,6 +63,8 @@ export function useMyWordsSummary(enabled = true) {
 export const ADD_PREFILL_KEY = "deve-add-prefill";
 /** Open the words page on this tab */
 export const WORDS_TAB_KEY = "deve-words-tab";
+/** The dictionary's "Is this right?" button opens the words page searching for that word */
+export const WORDS_SEARCH_KEY = "deve-words-search";
 
 type Filter = "all" | "pending" | "approved" | "rejected";
 const inFilter = (s: Status, f: Filter) =>
@@ -163,7 +165,7 @@ function MyWordCard({ item, required }: { item: MyItem; required: number }) {
     >
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-lg font-bold word-text truncate">{cap(item.latinPamiri)}</p>
-        <span className={`shrink-0 text-[11px] font-semibold ${view.cls}`} data-testid="my-status">
+        <span className={`shrink-0 text-xs font-semibold ${view.cls}`} data-testid="my-status">
           {item.isNew && <span className="text-primary mr-1">● новое</span>}{view.label}
         </span>
       </div>
@@ -171,7 +173,7 @@ function MyWordCard({ item, required }: { item: MyItem; required: number }) {
         {cap(item.russian)} <span className="text-muted-foreground">· {item.english}</span>
         {item.tajik && <span className="text-muted-foreground"> · {item.tajik}</span>}
       </p>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {isCorrection ? <>Ваше исправление к слову «{cap(item.wordLatin || "—")}»</> : "Ваше слово"}
         {item.decidedBy && <> · {by(item.decidedBy)}</>}
       </p>
@@ -182,7 +184,7 @@ function MyWordCard({ item, required }: { item: MyItem; required: number }) {
             <div className="h-full bg-success" style={{ width: `${Math.min(100, (item.up / required) * 100)}%` }} />
             <div className="h-full bg-destructive" style={{ width: `${Math.min(100 - Math.min(100, (item.up / required) * 100), (item.down / required) * 100)}%` }} />
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Голосов: {total} из {required} · 👍 {item.up} · 👎 {item.down}
           </p>
           {(f.reasons.length > 0 || f.fixes.length > 0) && (
@@ -194,13 +196,13 @@ function MyWordCard({ item, required }: { item: MyItem; required: number }) {
         </div>
       )}
       {item.status === "awaiting_moderator" && (
-        <p className="text-[11px] text-muted-foreground">Сообщество согласилось с вашим исправлением. Модератор решит, показывать ли его вместо словарного варианта.</p>
+        <p className="text-xs text-muted-foreground">Сообщество согласилось с вашим исправлением. Модератор решит, показывать ли его вместо словарного варианта.</p>
       )}
       {item.status === "approved" && (
-        <p className="text-[11px] text-success">{isCorrection ? "Слово исправлено так, как вы предложили." : "Слово в словаре и в уроках. Спасибо!"}</p>
+        <p className="text-xs text-success">{isCorrection ? "Слово исправлено так, как вы предложили." : "Слово в словаре и в уроках. Спасибо!"}</p>
       )}
       {item.status === "also" && (
-        <p className="text-[11px] text-success">Ваш вариант добавлен рядом со словарным: «также говорят».</p>
+        <p className="text-xs text-success">Ваш вариант добавлен рядом со словарным: «также говорят».</p>
       )}
 
       {rejected && (
