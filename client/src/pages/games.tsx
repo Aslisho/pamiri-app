@@ -8,15 +8,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 
 const GAMES = [
   {
-    href: "/snake",
-    testid: "snake",
-    icon: "🐍",
-    title: ["Змейка", "Word Snake"],
-    text: ["Веди змейку и собирай буквы шугнанского слова по порядку.", "Steer the snake and eat the letters of a Shugni word in order."],
-    best: "deve-snake-best",
-    glow: "rgba(34,197,94,.22)",
-  },
-  {
     href: "/balloons",
     testid: "balloons",
     icon: "🎈",

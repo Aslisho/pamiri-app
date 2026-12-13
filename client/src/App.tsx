@@ -34,7 +34,6 @@ const WordsPage = lazyPage(() => import("@/pages/words"));
 const GamesPage = lazyPage(() => import("@/pages/games"));
 const BalloonsPage = lazyPage(() => import("@/pages/balloons"));
 const ChallengePage = lazyPage(() => import("@/pages/challenge"));
-const SnakePage = lazyPage(() => import("@/pages/snake"));
 const WhatsNewPage = lazyPage(() => import("@/pages/whats-new"));
 const GamesLockedPage = lazyPage(() => import("@/pages/games-locked"));
 
@@ -70,7 +69,6 @@ const Words = lazyWrap(WordsPage);
 const Games = lazyWrap(GamesPage);
 const Balloons = lazyWrap(BalloonsPage);
 const Challenge = lazyWrap(ChallengePage);
-const Snake = lazyWrap(SnakePage);
 const WhatsNew = lazyWrap(WhatsNewPage);
 const GamesLocked = lazyWrap(GamesLockedPage);
 
@@ -107,7 +105,6 @@ function AppRouter() {
         <Route path="/games" component={GamesLocked} />
         <Route path="/balloons" component={GamesLocked} />
         <Route path="/challenge" component={GamesLocked} />
-        <Route path="/snake" component={GamesLocked} />
         <Route path="/new" component={WhatsNew} />
         <Route><Redirect to="/" /></Route>
       </Switch>
@@ -132,7 +129,6 @@ function AppRouter() {
         <Route path="/games" component={Games} />
         <Route path="/balloons" component={Balloons} />
         <Route path="/challenge" component={Challenge} />
-        <Route path="/snake" component={Snake} />
         <Route path="/new" component={WhatsNew} />
         <Route component={NotFound} />
       </Switch>
