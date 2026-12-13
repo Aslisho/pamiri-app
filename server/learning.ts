@@ -5,6 +5,7 @@
 // same on SQLite and PostgreSQL.
 import { createSign, generateKeyPairSync, createPublicKey, type KeyObject, createPrivateKey } from "crypto";
 import { storage } from "./storage";
+import { recordWordDecision, recordCorrectionDecision } from "./myWords";
 import { expertVerdict, voteWeightSql, knowsSql, isTrusted, TRUSTED } from "./experts";
 import { sourceSummary } from "./sources";
 import { CATEGORY_UNLOCKS, type Word } from "@shared/schema";
@@ -499,6 +500,7 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
     if (claimed === 1) {
       await onApproved({ ...word, verified: true });
       await settleVoters("word_votes", "word_id", wordId, "up", "word", word.latinPamiri);
+      await recordWordDecision(wordId, "approved", "community");
     }
   } else if (decision === "rejected") {
     // Reward first, then remove the word and its votes
@@ -507,6 +509,8 @@ export async function settleWord(wordId: number, onApproved: (w: Word) => Promis
     const stillThere = await storage.sqlRun("UPDATE words SET source = 'rejected' WHERE id = ? AND verified = 0 AND source <> 'rejected'", [wordId]);
     if (stillThere === 1) {
       await settleVoters("word_votes", "word_id", wordId, "down", "word", word.latinPamiri);
+      // Keep the word and what voters said, so its author can see why
+      await recordWordDecision(wordId, "rejected", "community");
       await closeCorrectionsOf(wordId);
     }
   }
@@ -534,7 +538,10 @@ export async function settleSuggestion(suggestionId: number, onApproved: () => P
     await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "up", "correction", s.latinPamiri);
   } else if (decision === "rejected") {
     const claimed = await storage.sqlRun("UPDATE word_suggestions SET status = 'rejected' WHERE id = ? AND status = 'pending'", [suggestionId]);
-    if (claimed === 1) await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "down", "correction", s.latinPamiri);
+    if (claimed === 1) {
+      await settleVoters("suggestion_votes", "suggestion_id", suggestionId, "down", "correction", s.latinPamiri);
+      await recordCorrectionDecision(suggestionId, "rejected", "community");
+    }
   }
   return decision;
 }
