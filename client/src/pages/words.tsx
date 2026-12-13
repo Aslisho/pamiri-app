@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { getSaved, setSaved } from "@/lib/storage";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ThumbsUp, ThumbsDown, MessageCircle, Edit3, Plus, Send, Trash2, Search, X, Check, History, BookOpen, Users, PenLine } from "lucide-react";
@@ -173,8 +174,8 @@ function ExpertNote({ status, level }: { status: ExpertStatus; level: string | n
 
   // Celebrate the level-up once
   useEffect(() => {
-    if (status.trusted && !status.expert && localStorage.getItem(LEVEL_SEEN_KEY) !== "1") {
-      localStorage.setItem(LEVEL_SEEN_KEY, "1");
+    if (status.trusted && !status.expert && getSaved(LEVEL_SEEN_KEY) !== "1") {
+      setSaved(LEVEL_SEEN_KEY, "1");
       toast({ title: tr("🎉 Новый уровень: Знаток языка!", "🎉 New level: Language expert!"), description: tr(`Вы так часто угадываете решение, что ваш голос теперь ×${status.trustedWeight}. +50 XP`, `You guess the decision so often that your vote now counts ×${status.trustedWeight}. +50 XP`) });
     }
   }, [status.trusted, status.expert, status.trustedWeight, toast]);

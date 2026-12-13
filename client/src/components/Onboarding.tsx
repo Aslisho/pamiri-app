@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getSaved, setSaved } from "@/lib/storage";
 import { motion, AnimatePresence } from "framer-motion";
 import { BookOpen, Users, Zap, ChevronRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,11 +12,11 @@ import { tr } from "@/lib/translations";
 const ONBOARDING_KEY = "deve-onboarded";
 
 export function hasCompletedOnboarding(): boolean {
-  return localStorage.getItem(ONBOARDING_KEY) === "true";
+  return getSaved(ONBOARDING_KEY) === "true";
 }
 
 export function markOnboardingComplete(): void {
-  localStorage.setItem(ONBOARDING_KEY, "true");
+  setSaved(ONBOARDING_KEY, "true");
 }
 
 const STEPS = [
@@ -59,13 +60,15 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   );
   const [saving, setSaving] = useState(false);
 
-  const isLast = step === STEPS.length - 1;
-  const current = STEPS[step];
+  // Clamped: a fast double tap on "Дальше" used to skip past the last step
+  // and crash ("Cannot read properties of undefined (reading 'icon')")
+  const isLast = step >= STEPS.length - 1;
+  const current = STEPS[Math.min(step, STEPS.length - 1)];
   const Icon = current.icon;
 
   const handleNext = async () => {
     if (!isLast) {
-      setStep((s) => s + 1);
+      setStep((s) => Math.min(s + 1, STEPS.length - 1));
       return;
     }
     // Save script preference and mark done

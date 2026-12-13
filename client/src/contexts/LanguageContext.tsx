@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect, Fragment, type ReactNode } from "react";
+import { setSaved } from "@/lib/storage";
 import { type UILanguage, t, type TranslationKey, savedLang, pick, setActiveLang } from "@/lib/translations";
 
 interface LanguageContextType {
@@ -28,13 +29,13 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLang = useCallback((l: UILanguage) => {
     setLangState(l);
-    localStorage.setItem("deve-ui-lang", l);
+    setSaved("deve-ui-lang", l);
   }, []);
 
   const toggleLang = useCallback(() => {
     setLangState((prev) => {
       const next: UILanguage = prev === "ru" ? "sgh" : prev === "sgh" ? "tj" : prev === "tj" ? "en" : "ru";
-      localStorage.setItem("deve-ui-lang", next);
+      setSaved("deve-ui-lang", next);
       return next;
     });
   }, []);
