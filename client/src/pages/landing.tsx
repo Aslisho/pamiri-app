@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { netFetch } from "@/lib/net";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { AppIcon } from "@/components/AppIcon";
@@ -24,7 +25,11 @@ export default function LandingPage() {
   const { lang, setLang } = useLanguage();
   const { data: stats } = useQuery<Stats>({
     queryKey: ["/api/stats"],
-    queryFn: async () => (await fetch("/api/stats")).json(),
+    queryFn: async () => {
+      const res = await netFetch("/api/stats");
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    },
   });
 
   // One phrase at a time lights up and shows its translation

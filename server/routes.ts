@@ -1380,10 +1380,14 @@ export async function registerRoutes(
   });
 
   // The app on a user's phone hit an error (sent by the error screen and window handlers)
+  const CLIENT_NETWORK_ERROR = /^(TypeError: )?(Load failed|Failed to fetch|NetworkError when attempting to fetch resource\.?|Network request failed|The network connection was lost\.?|The Internet connection appears to be offline\.?|cancelled|The request timed out\.?)$|AbortError|signal is aborted/i;
   app.post("/api/client-error", (req, res) => {
     if (isClientErrorLimited(clientIp(req))) return res.status(204).end();
     const message = typeof req.body?.message === "string" ? req.body.message : "";
     if (!message) return res.status(204).end();
+    // A phone that lost its connection is not a bug in Deve. Older copies of
+    // the app still send these, so they are dropped here too.
+    if (CLIENT_NETWORK_ERROR.test(message)) return res.status(204).end();
     const stack = typeof req.body?.stack === "string" ? req.body.stack : "";
     const ua = String(req.headers["user-agent"] || "").slice(0, 300);
     report({

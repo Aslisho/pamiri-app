@@ -144,6 +144,67 @@ await attempt("day", async () => {
   await ctx.close();
 });
 
+// ── Bad connection: these are checks, so a failure fails the job ──
+{
+  const fail = (msg) => { console.log(`[network] FAILED: ${msg}`); process.exitCode = 1; };
+  // Requests made by the service worker can't be intercepted, so block it here
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { localStorage.setItem("deve-theme-v3", "dark"); localStorage.setItem("deve-onboarded", "true"); });
+  const page = await ctx.newPage();
+  const snap = async (name) => { await page.waitForTimeout(500); await page.screenshot({ path: `${out}/dark-${name}.jpg`, type: "jpeg", quality: 72 }); };
+  try {
+    await signUp(page, "net");
+
+    // 1. No connection when the app opens: a signed-in person must not see the sign-up page
+    await page.route("**/api/auth/me", (r) => r.abort("internetdisconnected"));
+    await page.goto(`${base}/#/learn`);
+    await page.reload();
+    const lost = await page.waitForSelector('[data-testid="connection-lost"]', { timeout: 20000 }).catch(() => null);
+    if (!lost) fail("no 'no connection' screen when the app can't reach the server");
+    if (await page.locator('[data-testid="button-start"], [data-testid="link-login"]').count()) fail("signed-in person was shown the sign-up page while offline");
+    await snap("40-connection-lost");
+    await page.unroute("**/api/auth/me");
+    await page.click('[data-testid="button-retry-connection"]').catch(() => {});
+    const back = await page.waitForSelector('[data-testid="button-path-lesson"]', { timeout: 20000 }).catch(() => null);
+    if (!back) fail("the app did not come back signed in when the connection returned");
+    else console.log("[network] ok: offline start shows a retry screen, then the person is still signed in");
+
+    // 2. The server is away for a moment (a deploy): the app waits and opens signed in
+    let away = 2;
+    await page.route("**/api/auth/me", (r) => (away-- > 0 ? r.fulfill({ status: 503, body: "" }) : r.continue()));
+    await page.reload();
+    const after = await page.waitForSelector('[data-testid="button-path-lesson"]', { timeout: 25000 }).catch(() => null);
+    if (!after) fail("the app did not open signed in after the server was away for a moment");
+    else console.log("[network] ok: a short server outage is retried and the person stays signed in");
+    await page.unroute("**/api/auth/me");
+
+    // 3. A dropped request is tried again instead of showing an error
+    let drop = 1;
+    await page.route("**/api/words*", (r) => (drop-- > 0 ? r.abort("connectionreset") : r.continue()));
+    await page.goto(`${base}/#/balloons`);
+    await page.waitForTimeout(4000);
+    if (drop > 0) console.log("[network] note: the games page did not ask for words, so the retry wasn't exercised");
+    if (await page.getByText(/Загрузить слова ещё раз|Load the words again/).count()) fail("one dropped request showed an error instead of trying again");
+    else console.log("[network] ok: a dropped request is tried again");
+    await page.unroute("**/api/words*");
+
+    // 4. Offline bar
+    await page.goto(`${base}/#/learn`);
+    await page.waitForTimeout(1500);
+    await ctx.setOffline(true);
+    const bar = await page.waitForSelector('[data-testid="offline-bar"]', { timeout: 5000 }).catch(() => null);
+    if (!bar) fail("no offline bar when the phone goes offline");
+    await snap("41-offline-bar");
+    await ctx.setOffline(false);
+    await page.waitForTimeout(800);
+    if (await page.locator('[data-testid="offline-bar"]').count()) fail("the offline bar stayed after the connection came back");
+    else if (bar) console.log("[network] ok: offline bar shows and goes away");
+  } catch (e) {
+    fail(e.message.split("\n")[0]);
+  }
+  await ctx.close();
+}
+
 await browser.close();
 console.log("screenshots saved to", out);
 

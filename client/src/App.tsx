@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { UserProvider, useUser } from "@/contexts/UserContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
+import { OfflineBar } from "@/components/OfflineBar";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
@@ -18,7 +19,7 @@ import { AboutYouDialog, useAbout } from "@/components/AboutYouDialog";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
 import ResetPasswordPage from "@/pages/reset-password";
-import { tr } from "@/lib/translations";
+import { tr, t, activeLanguage } from "@/lib/translations";
 
 // lazyPage, not React.lazy: after a new release it reloads instead of crashing
 const LandingPage = lazyPage(() => import("@/pages/landing"));
@@ -69,7 +70,7 @@ const WhatsNew = lazyWrap(WhatsNewPage);
 const GamesLocked = lazyWrap(GamesLockedPage);
 
 function AppRouter() {
-  const { isLoggedIn, isLoading } = useUser();
+  const { isLoggedIn, isLoading, connectionLost, retryConnection } = useUser();
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [aboutClosed, setAboutClosed] = useState(false);
   const { data: about } = useAbout(isLoggedIn);
@@ -82,8 +83,16 @@ function AppRouter() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" aria-label={tr("Загрузка", "Loading")}>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-5 px-8 text-center" aria-label={tr("Загрузка", "Loading")}>
         <div className="w-10 h-10 border-[5px] border-primary border-t-transparent rounded-full animate-spin" />
+        {connectionLost && (
+          <div className="flex flex-col items-center gap-3" data-testid="connection-lost">
+            <p className="text-sm text-muted-foreground max-w-xs">{t("net.reconnecting", activeLanguage())}</p>
+            <button className="btn-3d btn-snow h-10 px-5 text-sm font-bold" onClick={retryConnection} data-testid="button-retry-connection">
+              {t("net.retry", activeLanguage())}
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -143,6 +152,7 @@ function App() {
               <NightSky />
               <Toaster />
               <UpdateBanner />
+              <OfflineBar />
               <Router hook={useHashLocation}>
                 <AppRouter />
               </Router>
