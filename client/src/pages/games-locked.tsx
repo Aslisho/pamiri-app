@@ -39,6 +39,14 @@ export default function GamesLockedPage() {
 
         <div className="w-full mt-5 space-y-2.5 text-left">
           <div className="tile px-4 py-3 flex items-center gap-3">
+            <span className="text-[34px] leading-none" aria-hidden="true">🐍</span>
+            <span className="min-w-0">
+              <span className="block font-display font-black">{l("Змейка", "Word Snake")}</span>
+              <span className="block text-sm text-muted-foreground">{l("Собирай буквы шугнанского слова змейкой", "Eat the letters of a Shugni word with your snake")}</span>
+            </span>
+            <span className="ml-auto text-lg" aria-hidden="true">🔒</span>
+          </div>
+          <div className="tile px-4 py-3 flex items-center gap-3">
             <span className="text-[34px] leading-none game-bob" aria-hidden="true">🎈</span>
             <span className="min-w-0">
               <span className="block font-display font-black">{l("Шарики", "Balloons")}</span>
