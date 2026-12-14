@@ -968,6 +968,21 @@ if (phase === "main") {
     check(ms < 1500, `${name} stays fast under load (${ms} ms)`);
   }
 
+  section("Delete my account (App Store rule)");
+  const leaver = await newUser("leaver");
+  const leaverCom = await leaver.c.req("POST", `/api/words/${cWord.id}/comments`, { body: "e2e comment before leaving" });
+  check(leaverCom.status === 200, "leaver can comment", leaverCom.data);
+  check((await client().req("POST", "/api/auth/delete-account", { password: leaver.password })).status === 401, "delete account needs sign-in");
+  check((await leaver.c.req("POST", "/api/auth/delete-account", { password: "wrong-password" })).status === 401, "delete account refuses a wrong password");
+  check((await leaver.c.req("GET", "/api/auth/me")).status === 200, "wrong password leaves the account alone");
+  const gone = await leaver.c.req("POST", "/api/auth/delete-account", { password: leaver.password });
+  check(gone.status === 200, "delete account with the right password", gone.data);
+  check((await leaver.c.req("GET", "/api/auth/me")).status === 401, "deleted account is signed out");
+  check((await client().req("POST", "/api/auth/login", { usernameOrEmail: leaver.username, password: leaver.password })).status === 401, "deleted account cannot sign in");
+  const afterLeave = await users[13].c.req("GET", `/api/words/${cWord.id}/comments`);
+  check(Array.isArray(afterLeave.data) && !afterLeave.data.some((c) => c.body === "e2e comment before leaving"), "deleted account's comments are gone", afterLeave.data);
+  check((await anon.req("GET", "/api/words")).data.some((w) => w.id === cWord.id), "dictionary words stay after an account is deleted");
+
   section("Errors");
   const garbage = await alice.c.req("POST", "/api/words", { nonsense: true });
   check(garbage.status === 400 && !/\.ts|at |stack/i.test(JSON.stringify(garbage.data)), "bad input gives a clean error");
