@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUser } from "@/contexts/UserContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useLocation } from "wouter";
 import type { Badge as BadgeType, XpLog } from "@shared/schema";
 import { StudySettings } from "@/components/StudySettings";
@@ -311,6 +311,82 @@ export default function ProfilePage() {
         {t("profile.logout")}
       </Button>
 
+      <DeleteAccount
+        onDeleted={() => {
+          setUser(null);
+          navigate("/");
+        }}
+      />
+
+    </div>
+  );
+}
+
+/** "Удалить аккаунт": the person can erase their account from inside the app */
+function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async () => (await apiRequest("POST", "/api/auth/delete-account", { password })).json(),
+    onSuccess: () => {
+      queryClient.clear();
+      onDeleted();
+    },
+    onError: (err: Error) => {
+      setError(err.message.replace(/^\d+:\s*/, "") || tr("Что-то пошло не так", "Something went wrong"));
+    },
+  });
+
+  return (
+    <div className="pt-2 text-center">
+      {!open ? (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground underline hover:text-destructive transition-colors"
+          onClick={() => { setOpen(true); setError(null); }}
+          data-testid="button-delete-account"
+        >
+          {tr("Удалить аккаунт", "Delete account")}
+        </button>
+      ) : (
+        <Card className="text-left">
+          <CardContent className="pt-4 pb-4 space-y-3">
+            <p className="text-sm font-semibold">{tr("Удалить аккаунт навсегда?", "Delete your account for good?")}</p>
+            <p className="text-xs text-muted-foreground">
+              {tr(
+                "Ваш профиль, XP, серия, значки, голоса и комментарии будут удалены. Добавленные вами слова останутся в словаре, но без вашего имени. Это нельзя отменить.",
+                "Your profile, XP, streak, badges, votes and comments will be erased. Words you added stay in the dictionary, without your name. This can't be undone.",
+              )}
+            </p>
+            <Input
+              type="password"
+              placeholder={tr("Ваш пароль", "Your password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-10"
+              data-testid="input-delete-password"
+            />
+            {error && <p className="text-destructive text-xs">{error}</p>}
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" className="flex-1" onClick={() => { setOpen(false); setPassword(""); }}>
+                {tr("Отмена", "Cancel")}
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="flex-1"
+                disabled={!password || mutation.isPending}
+                onClick={() => mutation.mutate()}
+                data-testid="button-confirm-delete-account"
+              >
+                {mutation.isPending ? "..." : tr("Удалить", "Delete")}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

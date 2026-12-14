@@ -23,6 +23,7 @@ import {
   safeUser, publicUser, makeRateLimiter, makeFailureCounter, clientIp, sendError, signIn, moderatorUsernames,
 } from "./security";
 import { endUserSessions } from "./sessions";
+import { deleteAccount } from "./accountDeletion";
 import { emojiResolver, withEmoji, registerEmojiRoutes } from "./emoji";
 import { migrateMyWords, registerMyWordsRoutes, recordWordDecision, recordCorrectionDecision, saveVoteReason } from "./myWords";
 import { isRejectReason } from "@shared/reasons";
@@ -430,6 +431,34 @@ export async function registerRoutes(
       // Sign out every other device that used the old password
       await endUserSessions(userId, req.sessionID);
       return res.json({ success: true });
+    } catch (e: any) {
+      return sendError(res, e);
+    }
+  });
+
+  // Delete my account (the person confirms with their password).
+  // Their words stay in the dictionary without their name; everything else is erased.
+  app.post("/api/auth/delete-account", requireAuth, async (req, res) => {
+    try {
+      const { password } = req.body ?? {};
+      if (typeof password !== "string" || !password || password.length > 128) {
+        return res.status(400).json({ error: "Введите пароль, чтобы подтвердить удаление" });
+      }
+      const userId = req.session.userId!;
+      const key = `delete:${userId}`;
+      if (loginFailures.blocked(key)) {
+        return res.status(429).json({ error: "Слишком много неверных попыток. Попробуйте через 15 минут." });
+      }
+      const storedHash = await storage.getPasswordHash(userId);
+      if (!storedHash || !(await bcrypt.compare(password, storedHash))) {
+        loginFailures.fail(key);
+        return res.status(401).json({ error: "Неверный пароль" });
+      }
+      await deleteAccount(userId);
+      req.session.destroy(() => {
+        res.clearCookie("connect.sid");
+        return res.json({ success: true });
+      });
     } catch (e: any) {
       return sendError(res, e);
     }
@@ -1228,9 +1257,13 @@ export async function registerRoutes(
   });
 
   app.delete("/api/admin/users/:id", requireModerator, async (req, res) => {
-    const deleted = await storage.deleteUser(String(req.params.id));
-    if (!deleted) return res.status(404).json({ error: "User not found" });
-    return res.json({ success: true });
+    try {
+      const deleted = await deleteAccount(String(req.params.id));
+      if (!deleted) return res.status(404).json({ error: "User not found" });
+      return res.json({ success: true });
+    } catch (e: any) {
+      return sendError(res, e);
+    }
   });
 
   app.get("/api/admin/words", requireModerator, async (_req, res) => {
