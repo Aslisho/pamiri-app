@@ -1,3 +1,4 @@
+import { isNetworkError } from "@/lib/net";
 /**
  * Sends errors that happen on a user's phone to the server (/api/client-error),
  * so the owner hears about them at once. Never throws.
@@ -30,6 +31,9 @@ export function reportClientError(message: string, stack?: string): void {
   try {
     const msg = String(message || "").slice(0, 1000);
     if (!msg || IGNORE.some((r) => r.test(msg) || (stack ? r.test(stack) : false))) return;
+    // A lost connection on the person's phone is not a bug in Deve, and these
+    // alerts flooded the owner's Telegram. The app now retries and says so.
+    if (isNetworkError({ message: msg })) return;
     const key = msg.slice(0, 200);
     if (seen.has(key) || sent >= MAX_REPORTS_PER_PAGE_LOAD) return;
     seen.add(key);

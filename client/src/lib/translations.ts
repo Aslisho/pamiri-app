@@ -160,6 +160,10 @@ const translations = {
   // ── New version ready (installed app) ───────────────────────────
   "update.ready": { ru: "Вышла новая версия Deve", sgh: "", tj: "Версияи нави Deve омода аст", en: "A new version of Deve is ready" },
   "update.button": { ru: "Обновить", sgh: "", tj: "Навсозӣ", en: "Update" },
+  "net.offline": { ru: "Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.", sgh: "", tj: "Пайвастшавӣ ба сервер нест. Интернетро санҷед ва боз кӯшиш кунед.", en: "Can't reach Deve. Check your internet and try again." },
+  "net.offlineBar": { ru: "Нет интернета", sgh: "", tj: "Интернет нест", en: "You're offline" },
+  "net.reconnecting": { ru: "Нет связи. Пробуем снова…", sgh: "", tj: "Пайвастшавӣ нест. Боз кӯшиш мекунем…", en: "No connection. Trying again…" },
+  "net.retry": { ru: "Попробовать снова", sgh: "", tj: "Боз кӯшиш кунед", en: "Try again" },
 } as const;
 
 export type TranslationKey = keyof typeof translations;
@@ -183,6 +187,9 @@ export function pick(lang: UILanguage, ru: string, en: string): string {
 let activeLang: UILanguage = savedLang();
 export function setActiveLang(lang: UILanguage) {
   activeLang = lang;
+}
+export function activeLanguage(): UILanguage {
+  return activeLang;
 }
 export function isEnglish(): boolean {
   return activeLang === "en";

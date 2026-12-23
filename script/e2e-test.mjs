@@ -467,6 +467,18 @@ if (phase === "main") {
   check((await mod.c.req("POST", `/api/admin/experts/applications/${decl.id}/decline`)).status === 200, "moderator can say not now");
   check(!(await mod.c.req("GET", "/api/admin/experts")).data.applications.some((a) => a.id === decl.id), "declined application leaves the list");
 
+  section("Lost connections are not reported as bugs");
+  {
+    const probe = `e2e real error ${Date.now()}`;
+    await anon.req("POST", "/api/client-error", { message: probe, page: "#/learn" });
+    await anon.req("POST", "/api/client-error", { message: "TypeError: Load failed", page: "#/learn" });
+    await anon.req("POST", "/api/client-error", { message: "TypeError: Failed to fetch", page: "#/learn" });
+    await new Promise((r) => setTimeout(r, 300));
+    const errs = JSON.stringify((await mod.c.req("GET", "/api/admin/events?kind=client_error&limit=50")).data);
+    check(errs.includes(probe), "a real error in a user's app still reaches the owner");
+    check(!errs.includes("Load failed") && !errs.includes("Failed to fetch"), "a phone losing its connection doesn't alert the owner");
+  }
+
   section("Old dictionaries count as evidence (source_checks.json)");
   const srcW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: "Joga", russian: "посуда" });
   const srcInfo = await anon.req("GET", `/api/words/${srcW.data.id}/sources`);
