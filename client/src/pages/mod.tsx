@@ -83,13 +83,44 @@ export default function ModPage() {
 
       <p className="text-xs text-muted-foreground">{(isEnglish() ? TAB_HELP_EN : TAB_HELP)[activeTab]}</p>
 
-      {activeTab === "review" && <ReviewQueue user={user} isModerator={true} />}
+      {activeTab === "review" && <><MissedSearches /><ReviewQueue user={user} isModerator={true} /></>}
       {activeTab === "suggestions" && <SuggestionsTab />}
       {activeTab === "disputed" && <DisputedTab />}
       {activeTab === "emoji" && <EmojiTab />}
       {activeTab === "users" && <><CommunitySummary /><ExpertsCard /><UsersTab /></>}
       {activeTab === "reports" && <ReportsTab />}
     </div>
+  );
+}
+
+/* ===== SEARCHED BUT NOT FOUND: words people look for in the dictionary ===== */
+function MissedSearches() {
+  const { data } = useQuery<{ key: string; query: string; count: number; lastAt: string }[]>({
+    queryKey: ["/api/mod/search-misses"],
+    queryFn: async () => (await apiRequest("GET", "/api/mod/search-misses")).json(),
+  });
+  const dismiss = useMutation({
+    mutationFn: async (key: string) => (await apiRequest("POST", "/api/mod/search-misses/dismiss", { key })).json(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/mod/search-misses"] }),
+  });
+  if (!data || data.length === 0) return null;
+  return (
+    <Card data-testid="mod-search-misses">
+      <CardContent className="pt-4 pb-4 space-y-2 text-sm">
+        <p className="font-semibold">🔎 {tr("Искали, но не нашли", "Searched but not found")}</p>
+        <p className="text-xs text-muted-foreground">{tr("Эти слова люди искали в словаре. Если знаете их — добавьте; если это ошибка поиска — скройте.", "People searched the dictionary for these. Add the ones you know; hide typos.")}</p>
+        <div className="space-y-1">
+          {data.slice(0, 20).map((m) => (
+            <div key={m.key} className="flex items-center justify-between gap-2">
+              <span className="truncate"><b>{m.query}</b> <span className="text-muted-foreground">× {m.count}</span></span>
+              <Button size="sm" variant="ghost" className="h-8 text-xs shrink-0" disabled={dismiss.isPending} onClick={() => dismiss.mutate(m.key)}>
+                {tr("Скрыть", "Hide")}
+              </Button>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

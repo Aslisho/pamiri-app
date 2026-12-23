@@ -113,10 +113,21 @@ await attempt("night-full", async () => {
   await go("/learn", 1500);
   await attempt("night-lesson", () => playLesson(page, snap, "light-flow"));
   await go("/dictionary"); await snap("20-dictionary");
+  // Search-first dictionary: results grouped by trust, a word page, nothing found
+  await page.fill('[data-testid="input-search"]', "mo").catch(() => {});
+  await page.waitForTimeout(1200); await snap("20b-dictionary-search");
+  await page.click('[data-testid^="result-"] button').catch(() => {});
+  await page.waitForTimeout(1200); await snap("20c-word-page");
+  await go("/dictionary");
+  await page.fill('[data-testid="input-search"]', "zzqx").catch(() => {});
+  await page.waitForTimeout(1200); await snap("20d-dictionary-not-found");
   await go("/words", 1800); await snap("20-words");
+  await page.click('[data-testid="button-how-it-works"]').catch(() => {});
+  await snap("20e-how-it-works");
   await go("/add"); await snap("21-add");
   await go("/ranks"); await snap("22-ranks");
   await go("/profile"); await snap("23-profile");
+  await go("/settings"); await snap("24-settings");
   await ctx.close();
 });
 

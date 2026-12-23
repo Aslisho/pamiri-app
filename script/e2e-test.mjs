@@ -432,6 +432,8 @@ if (phase === "main") {
   const exUp = await expertU.c.req("POST", `/api/words/${exGood.data.id}/vote`, { voteType: "up" });
   check(exUp.status === 200 && exUp.data.decision === "approved" && exUp.data.autoApproved, "one expert 👍 adds the word at once", exUp.data);
   check((await anon.req("GET", "/api/words")).data.some((w) => w.id === exGood.data.id && w.verified), "expert-approved word is in the dictionary");
+  const exSearch = (await anon.req("GET", `/api/search?q=${encodeURIComponent(exGood.data.latinPamiri)}`)).data;
+  check(exSearch.results?.find((r) => r.id === exGood.data.id)?.trust === "confirmed", "search shows an expert-approved word as «Confirmed»", exSearch);
   const exBad = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `exb${rand(5)}` });
   await users[16].c.req("POST", `/api/words/${exBad.data.id}/vote`, { voteType: "up" });
   const exDown = await expertU.c.req("POST", `/api/words/${exBad.data.id}/vote`, { voteType: "down" });
@@ -516,6 +518,79 @@ if (phase === "main") {
   check(pk2.data?.xpEarned === 0, "picking again gives no more XP", pk2.data);
   check(pk1.data.settled === null && pk1.data.rule.minPickers === 15, "one pick does not settle the spelling", pk1.data);
   await setLevel(users[17], null);
+
+  section("Search-first dictionary: one search over all words, most trusted first");
+  {
+    const search = async (q, extra = "") => (await users[5].c.req("GET", `/api/search?q=${encodeURIComponent(q)}${extra}`)).data;
+    const find = (r, id) => (r?.results ?? []).find((x) => x.id === id);
+    const TRUST = ["confirmed", "dictionary", "community", "unchecked"];
+    const wordsBefore = (await anon.req("GET", "/api/words")).data.length;
+
+    // Trust levels
+    const sPending = await search(rsW.data.latinPamiri);
+    check(find(sPending, rsW.data.id)?.trust === "unchecked" && find(sPending, rsW.data.id)?.verified === false, "a waiting word is found too, as «Not checked yet»", sPending);
+    const guestPending = (await anon.req("GET", `/api/search?q=${encodeURIComponent(rsW.data.latinPamiri)}`)).data;
+    check(!find(guestPending, rsW.data.id), "a guest doesn't see words nobody has checked yet", guestPending);
+    check((await anon.req("GET", `/api/dictionary/word/${rsW.data.id}`)).status === 404 && (await users[5].c.req("GET", `/api/dictionary/word/${rsW.data.id}`)).status === 200, "an unchecked word's page is for signed-in people only");
+    check((await anon.req("GET", `/api/dictionary/word/${srcW.data.id}`)).data?.word?.addedByUserId === null, "the word page doesn't show who added the word");
+    check(find(await search(exGood.data.latinPamiri), exGood.data.id)?.trust === "community", "once that expert is removed, the word counts as «Community-approved»");
+    const sJoga = find(await search("joga"), srcW.data.id);
+    check(sJoga?.trust === "dictionary" && sJoga.sources.includes("karamshoev"), "a word found in Karamshoev's dictionary is «In dictionaries»", sJoga);
+    check(find(await search(w2.data.latinPamiri), w2.data.id)?.trust === "community", "a word the community (moderator) accepted is «Community-approved»");
+
+    // Languages and spellings
+    const sRu = await search("тестовое");
+    check(sRu.total > 0 && sRu.results.every((r) => /тестов/i.test(r.russian) || r.matchedIn !== "russian"), "Russian meaning finds words", sRu.total);
+    check(find(await search("test word"), exGood.data.id) !== undefined, "English meaning finds words");
+    check(find(await search("калимаи санчиши"), exGood.data.id) !== undefined, "Tajik meaning without ҷ/ӣ still finds words");
+    const order = sRu.results.map((r) => TRUST.indexOf(r.trust));
+    check(order.every((v, i) => i === 0 || order[i - 1] <= v), "results come most trusted first", sRu.results.map((r) => r.trust));
+    const all = (await anon.req("GET", "/api/words")).data;
+    const nan = all.find((w) => w.latinPamiri === "nān");
+    if (nan) check(find(await search("nan"), nan.id) !== undefined, "no accents typed: «nan» finds nān");
+    const withSh = all.find((w) => /^[a-zāēīōūů]*š[a-zāēīōūů]*$/i.test(w.latinPamiri));
+    if (withSh) {
+      const typed = withSh.latinPamiri.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+      const sh = withSh.latinPamiri.toLowerCase().replace(/š/g, "sh").normalize("NFD").replace(/[̀-ͯ]/g, "");
+      check(find(await search(sh), withSh.id) !== undefined, `phone-keyboard spelling: «${sh}» finds ${withSh.latinPamiri}`);
+      check(find(await search(typed), withSh.id) !== undefined, `plain letters: «${typed}» finds ${withSh.latinPamiri}`);
+    }
+    const cyrForm = "тсткир" + Array.from({ length: 5 }, () => "абвгдежзиклмнопрст"[Math.floor(Math.random() * 18)]).join("");
+    const cyrW = await users[13].c.req("POST", "/api/words", { ...newWord, latinPamiri: `cyr${rand(5)}`, cyrillicPamiri: cyrForm, russian: "кириллический тест" });
+    check(find(await search(cyrForm), cyrW.data?.id) !== undefined, "Shugni written in Cyrillic is found", cyrW.data);
+    const sOld = find(await search(fw.data.latinPamiri), fw.data.id);
+    check(sOld !== undefined && sOld.latinPamiri === altForm && sOld.matchedText === fw.data.latinPamiri, "another spelling of a word finds it, and says which spelling matched", sOld);
+
+    // Empty query, topics
+    check((await search("")).results.length === 0, "an empty search returns nothing (no long list)");
+    const topic = await search("", "&category=" + encodeURIComponent("Family and Kinship"));
+    check(topic.results.length > 0 && topic.results.every((r) => r.category === "Family and Kinship" && r.verified), "browsing a topic shows its words from the dictionary");
+
+    // Word page and word of the day
+    const wp = await anon.req("GET", `/api/dictionary/word/${fw.data.id}`);
+    check(wp.status === 200 && wp.data.word.latinPamiri === altForm && wp.data.also.includes(fw.data.latinPamiri) && TRUST.includes(wp.data.trust), "word page: main spelling, other spellings, trust", wp.data);
+    const wpJoga = await anon.req("GET", `/api/dictionary/word/${srcW.data.id}`);
+    check(wpJoga.data?.sources?.includes("karamshoev"), "word page lists the dictionaries that have it", wpJoga.data);
+    check((await anon.req("GET", `/api/dictionary/word/${w3.data.id}`)).status === 404, "a turned-down word has no page");
+    const wotd = await anon.req("GET", "/api/dictionary/word-of-day");
+    const wotd2 = await anon.req("GET", "/api/dictionary/word-of-day");
+    check(wotd.status === 200 && wotd.data?.word?.verified === true && wotd.data.word.id === wotd2.data.word.id, "word of the day is a dictionary word, the same all day", wotd.data?.word);
+
+    // Nothing found: log it for the moderator
+    const missing = `zzq${rand(6)}`;
+    check((await search(missing)).total === 0, "an unknown word finds nothing");
+    check((await anon.req("POST", "/api/search/miss", { q: missing })).data?.logged === true, "a search that found nothing is noted");
+    await users[5].c.req("POST", "/api/search/miss", { q: missing.toUpperCase() });
+    check((await anon.req("POST", "/api/search/miss", { q: "joga" })).data?.logged === false, "a search that does find words is not noted");
+    check((await users[5].c.req("GET", "/api/mod/search-misses")).status === 403, "only the moderator sees missed searches");
+    const misses = await mod.c.req("GET", "/api/mod/search-misses");
+    const mine = (misses.data ?? []).find((m) => m.query.toLowerCase() === missing);
+    check(mine?.count === 2, "the moderator sees the missed word and how many times it was searched", misses.data);
+    await mod.c.req("POST", "/api/mod/search-misses/dismiss", { key: mine?.key });
+    check(!(await mod.c.req("GET", "/api/mod/search-misses")).data.some((m) => m.key === mine?.key), "the moderator can hide a missed search");
+
+    check((await anon.req("GET", "/api/words")).data.length === wordsBefore, "searching changes no word data");
+  }
 
   section("Experts welcome new experts once there are three");
   const vEx = [users[15], users[16], users[17]];
