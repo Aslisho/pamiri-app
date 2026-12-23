@@ -10,7 +10,7 @@ import { useLearning, refreshLearning, AUTOSTART_KEY, errorText } from "@/hooks/
 import { getCategoryName, type QuizQuestion, type Word } from "@shared/schema";
 import { Barsik, type Mood } from "@/components/Barsik";
 import { Chorkhona } from "@/components/Chorkhona";
-import { altitudeFromXp, metresFromXp, formatMetres, CATEGORY_ICON, BASE_ALTITUDE, PEAK_ALTITUDE } from "@/lib/climb";
+import { CATEGORY_ICON } from "@/lib/climb";
 import { tr, isEnglish } from "@/lib/translations";
 
 type View = "trail" | "intro" | "quiz" | "match" | "results";
@@ -644,22 +644,20 @@ export default function LearnPage() {
             </h1>
             <p className="text-muted-foreground mt-1">{resultScore} {tr("из", "of")} {resultTotal} {tr("правильно", "right")}</p>
 
-            <div className="grid grid-cols-3 gap-3 mt-7">
+            <div className="grid grid-cols-2 gap-3 mt-7">
               {[
-                { label: tr("Опыт", "XP"), value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
-                { label: tr("Подъём", "Climb"), value: `+${metresFromXp(xp)} ${tr("м", "m")}`, cls: "border-accent/50", txt: "text-accent", id: "text-metres" },
-                { label: tr("Точность", "Accuracy"), value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
+                { label: tr("Очки", "Points"), value: `+${xp}`, cls: "border-primary/60", txt: "text-flame", id: "text-xp-earned" },
+                { label: tr("Правильно", "Right"), value: `${pct}%`, cls: "border-success/50", txt: "text-success", id: "text-quiz-score" },
               ].map((s) => (
                 <div key={s.label} className={`tile !rounded-2xl border ${s.cls} overflow-hidden`}>
-                  <div className="mono-label pt-3 !tracking-[0.14em]">{s.label}</div>
+                  <div className="pt-3 text-sm font-bold text-muted-foreground">{s.label}</div>
                   <div className={`font-display font-black text-[22px] pt-1 pb-3 animate-scorepop ${s.txt}`} data-testid={s.id}>{s.value}</div>
                 </div>
               ))}
             </div>
 
             <p className="text-sm text-muted-foreground mt-5">
-              {tr("Ваша высота:", "Your height:")} <b className="text-foreground">{formatMetres(altitudeFromXp(user.totalXp))}</b>
-              {learning && <> · {tr("цель дня", "daily goal")} {Math.min(learning.xpToday, learning.dailyGoal)}/{learning.dailyGoal} XP</>}
+              {learning && <>{tr("Цель на сегодня:", "Today's goal:")} <b className="text-foreground">{Math.min(learning.xpToday, learning.dailyGoal)} {tr("из", "of")} {learning.dailyGoal}</b> {tr("очков", "points")}</>}
             </p>
 
             {(unlocks.length > 0 || badges.length > 0) && (
@@ -667,7 +665,7 @@ export default function LearnPage() {
                 {unlocks.map((c) => (
                   <div key={c} className="tile p-3 flex items-center gap-3 animate-bounce-in">
                     <span className="text-2xl" aria-hidden="true">{CATEGORY_ICON[c] ?? "⛺"}</span>
-                    <span className="font-bold">{tr("Новый лагерь", "New camp")}: {getCategoryName(c, lang)}</span>
+                    <span className="font-bold">{tr("Новая тема открыта", "New topic open")}: {getCategoryName(c, lang)}</span>
                   </div>
                 ))}
                 {badges.map((b) => (
@@ -898,7 +896,7 @@ function Trail(props: {
       <div className="text-center pt-6 pb-2 px-4">
         <Flag className="mx-auto text-primary glow-text" size={28} />
         <p className="font-display font-black text-base mt-1">{tr("Пик Исмоили Сомони", "Ismoil Somoni Peak")}</p>
-        <p className="mono-label mt-1">{formatMetres(PEAK_ALTITUDE)} · {tr("свободный разговор", "fluent conversation")}</p>
+        <p className="text-sm text-muted-foreground font-semibold mt-1">{tr("Вершина · свободный разговор", "The peak · fluent conversation")}</p>
       </div>
 
       {/* The trail */}
@@ -943,9 +941,6 @@ function Trail(props: {
                 <p className={`absolute top-[84px] left-1/2 -translate-x-1/2 w-36 text-center text-[13px] leading-tight font-bold font-display ${c.unlocked ? "" : "text-muted-foreground"}`}>
                   {getCategoryName(c.category, lang)}
                 </p>
-                <span className={`absolute top-7 ${altitudeLeft ? "right-[84px]" : "left-[84px]"} mono-label !tracking-[0.08em] whitespace-nowrap ${isCurrent ? "hidden" : ""}`}>
-                  {formatMetres(altitudeFromXp(c.xpRequired))}
-                </span>
                 {isCurrent && (
                   <span className={`absolute top-2 ${altitudeLeft ? "left-[82px]" : "right-[82px]"}`} aria-hidden="true">
                     <Barsik mood="idle" size={58} />
@@ -960,7 +955,7 @@ function Trail(props: {
       {/* Base camp */}
       <div className="text-center pt-4 px-4">
         <p className="font-display font-black text-base">{tr("Хорог", "Khorog")}</p>
-        <p className="mono-label mt-1">{formatMetres(BASE_ALTITUDE)} · {tr("начало пути", "start of the trail")}</p>
+        <p className="text-sm text-muted-foreground font-semibold mt-1">{tr("Начало пути", "Start of the trail")}</p>
       </div>
 
       {/* The main action, in thumb reach */}
@@ -978,17 +973,17 @@ function Trail(props: {
                 <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(26,13,3,.2)" strokeWidth="5" />
                 <circle cx="22" cy="22" r="18" fill="none" stroke="#1a0d03" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${goalPct * 113} 113`} />
               </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold">
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-extrabold">
                 {learning?.goalReached ? <Check size={16} strokeWidth={3.5} /> : `${learning?.xpToday ?? 0}`}
               </span>
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block font-display font-black text-[17px] leading-tight">{busy ? tr("Собираем рюкзак…", "Packing the backpack…") : tr("Урок по пути", "Trail lesson")}</span>
-              <span className="block text-xs font-bold opacity-75 truncate">
+              <span className="block font-display font-black text-[19px] leading-tight">{busy ? tr("Секунду…", "One moment…") : learning?.goalReached ? tr("Ещё урок", "One more lesson") : tr("▶ Начать урок", "▶ Start a lesson")}</span>
+              <span className="block text-sm font-bold opacity-80 truncate">
                 {learning
                   ? learning.goalReached
-                    ? tr("Цель дня выполнена · можно ещё", "Daily goal met · you can do more")
-                    : `${learning.xpToday}/${learning.dailyGoal} XP ${tr("сегодня", "today")}${learning.dueReviews ? ` · ${learning.dueReviews} ${tr("на повтор", "to review")}` : ""}`
+                    ? tr("Цель на сегодня выполнена! 🎉", "Today's goal is done! 🎉")
+                    : `${tr("Сегодня", "Today")} ${learning.xpToday} ${tr("из", "of")} ${learning.dailyGoal} ${tr("очков", "points")} · ${tr("3 минуты", "3 minutes")}`
                   : tr("3 минуты", "3 minutes")}
               </span>
             </span>
@@ -1006,7 +1001,7 @@ function Trail(props: {
                 <span className="w-16 h-16 rounded-2xl bg-primary/15 flex items-center justify-center text-4xl" aria-hidden="true">{CATEGORY_ICON[sheetCamp.category] ?? "⛺"}</span>
                 <div>
                   <h2 className="font-display font-black text-xl leading-tight">{getCategoryName(sheetCamp.category, lang)}</h2>
-                  <p className="text-sm text-muted-foreground font-semibold">{sheetCamp.wordCount} {wordsWord(sheetCamp.wordCount)} · {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}</p>
+                  <p className="text-base text-muted-foreground font-semibold">{sheetCamp.wordCount} {wordsWord(sheetCamp.wordCount)}</p>
                 </div>
               </div>
               {startError && !busy && (
@@ -1017,25 +1012,23 @@ function Trail(props: {
                   <button className="btn-3d btn-apricot w-full h-14 flex items-center justify-center gap-2 text-base" disabled={busy} onClick={() => { setPressed("learn"); props.onLearnTopic(sheetCamp.category); }} data-testid="button-learn-topic">
                     {pressed === "learn" ? <><Loader2 size={20} className="animate-spin" /> {tr("Загружаем слова…", "Loading words…")}</> : <><BookOpen size={20} /> {tr("Учить слова", "Learn words")}</>}
                   </button>
-                  <p className="text-[11px] text-muted-foreground text-center -mt-1">{tr("Новые слова на карточках, потом короткие вопросы", "New words on cards, then short questions")}</p>
+                  <p className="text-sm text-muted-foreground text-center -mt-1">{tr("Новые слова с картинками, потом простые вопросы", "New words with pictures, then easy questions")}</p>
                   <div className="grid grid-cols-2 gap-3">
-                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
-                      {pressed === "quiz" ? <Loader2 size={18} className="animate-spin" /> : <RotateCcw size={18} />} {tr("Тест", "Test")}
+                    <button className="btn-3d btn-snow h-16 flex flex-col items-center justify-center leading-tight" disabled={busy} onClick={() => { setPressed("quiz"); props.onQuizTopic(sheetCamp.category); }} data-testid="button-quiz-topic">
+                      <span className="flex items-center gap-1.5 text-base font-bold">{pressed === "quiz" ? <Loader2 size={17} className="animate-spin" /> : <RotateCcw size={17} />} {tr("Повторить", "Review")}</span>
+                      <span className="text-xs text-muted-foreground font-semibold">{tr("что уже знаю", "what I know")}</span>
                     </button>
-                    <button className="btn-3d btn-snow h-12 flex items-center justify-center gap-2" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
-                      {pressed === "match" ? <Loader2 size={18} className="animate-spin" /> : <Shuffle size={18} />} {tr("Пары", "Pairs")}
+                    <button className="btn-3d btn-snow h-16 flex flex-col items-center justify-center leading-tight" disabled={busy || sheetCamp.wordCount < 4} onClick={() => { setPressed("match"); props.onMatchTopic(sheetCamp.category); }} data-testid="button-match-topic">
+                      <span className="flex items-center gap-1.5 text-base font-bold">{pressed === "match" ? <Loader2 size={17} className="animate-spin" /> : <Shuffle size={17} />} {tr("Пары", "Pairs")}</span>
+                      <span className="text-xs text-muted-foreground font-semibold">{tr("слово + перевод", "word + meaning")}</span>
                     </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 -mt-1 text-[11px] text-muted-foreground text-center">
-                    <p>{tr("Проверьте, что уже знаете", "Check what you already know")}</p>
-                    <p>{tr("Соедините слово и перевод", "Match a word with its translation")}</p>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl bg-muted p-4">
                   <Lock className="text-muted-foreground shrink-0" />
                   <p className="text-sm font-semibold">
-                    {tr("Лагерь откроется, когда урок по пути дойдёт сюда или вы подниметесь на", "This camp opens when the trail lesson reaches it or you climb to")} {formatMetres(altitudeFromXp(sheetCamp.xpRequired))}.
+                    {tr("Эта тема пока закрыта. Нажимайте «Начать урок» — и она скоро откроется! 🔓", "This topic is closed for now. Keep pressing \"Start a lesson\" and it will open soon! 🔓")}
                   </p>
                 </div>
               )}
